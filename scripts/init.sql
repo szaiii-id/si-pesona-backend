@@ -1,1 +1,1 @@
-CREATE DATABASE sipesona_test;
+CREATE DATABASE sipesona_test OWNER sipesona_dev;

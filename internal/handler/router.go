@@ -7,24 +7,38 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	embedFS "si-pesona-backend/embed" // Sesuaikan dengan nama module Anda
+	embedFS "si-pesona-backend/embed"
+	"si-pesona-backend/internal/repository"
+	"si-pesona-backend/internal/service"
 )
 
-// SetupRouter initializes all API routes and serves the Frontend SPA
 func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	r := chi.NewRouter()
 
-	// Standard middlewares (Global)
+	// ==========================================
+	// 0. INISIALISASI VALIDATOR & WIRING DEPENDENSI
+	// ==========================================
+	validate := validator.New()
+
+	satkerRepo := repository.NewSatkerRepository(db)
+	satkerService := service.NewSatkerService(satkerRepo)
+	satkerHandler := NewSatkerHandler(satkerService, validate)
+
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+
+	// ==========================================
+	// Mendaftarkan CORS Middleware dari middleware.go
+	// ==========================================
+	r.Use(CorsMiddleware())
 
 	// ==========================================
 	// 1. API ROUTES (BACKEND)
 	// ==========================================
 	r.Route("/api/v1", func(r chi.Router) {
-		// Pindahkan middleware JSON hanya untuk endpoint API
 		r.Use(middleware.AllowContentType("application/json"))
 
 		r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
@@ -32,12 +46,13 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 			w.WriteHeader(http.StatusOK)
 			w.Write([]byte(`{"status": "success", "message": "SI-PESONA API V1 is running smoothly!"}`))
 		})
+
+		satkerHandler.RegisterRoutes(r)
 	})
 
 	// ==========================================
 	// 2. FRONTEND SPA ROUTES (SVELTEKIT)
 	// ==========================================
-	// Ekstrak sub-folder "dist" dari hasil embed
 	distFS, err := fs.Sub(embedFS.FrontendFiles, "dist")
 	if err != nil {
 		panic("Gagal memuat frontend statis. Pastikan sudah melakukan 'make build' sebelum kompilasi: " + err.Error())
@@ -45,26 +60,20 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 
 	fileServer := http.FileServer(http.FS(distFS))
 
-	// Tangkap semua rute selain /api/v1
 	r.Handle("/*", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Cegah fallback frontend jika ada typo di endpoint API
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			http.NotFound(w, r)
 			return
 		}
 
-		// Bersihkan path
 		path := strings.TrimPrefix(r.URL.Path, "/")
 
-		// Cek apakah file fisik tersebut ada di folder dist (misal: CSS, JS, logo.png)
 		_, err := fs.Stat(distFS, path)
 		if err == nil && path != "" {
 			fileServer.ServeHTTP(w, r)
 			return
 		}
 
-		// Jika file tidak ada (misal user akses /login atau /dashboard),
-		// paksa kembalikan index.html agar routing ditangani oleh SvelteKit
 		r.URL.Path = "/"
 		fileServer.ServeHTTP(w, r)
 	}))
