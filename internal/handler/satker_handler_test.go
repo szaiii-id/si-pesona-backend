@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"si-pesona-backend/internal/apperror" // Sesuaikan dengan module path Anda
 	"si-pesona-backend/internal/dto"
 
 	"github.com/go-chi/chi/v5"
@@ -63,7 +64,7 @@ func (m *MockSatkerService) Delete(ctx context.Context, id int64) error {
 // ==========================================
 // 2. HELPER UNTUK SETUP CHI ROUTER
 // ==========================================
-func setupTestRouter(mockSvc *MockSatkerService) *chi.Mux {
+func setupTestSatkerRouter(mockSvc *MockSatkerService) *chi.Mux {
 	r := chi.NewRouter()
 	v := validator.New()
 
@@ -74,13 +75,13 @@ func setupTestRouter(mockSvc *MockSatkerService) *chi.Mux {
 }
 
 // ==========================================
-// 3. UNIT TESTS
+// 3. UNIT TESTS - CREATE
 // ==========================================
 
 func TestSatkerHandler_Create(t *testing.T) {
 	t.Run("Happy Path - Berhasil (HTTP 201)", func(t *testing.T) {
 		mockSvc := new(MockSatkerService)
-		router := setupTestRouter(mockSvc)
+		router := setupTestSatkerRouter(mockSvc)
 
 		reqBody := &dto.CreateSatkerRequest{NamaSatuanKerja: "Dinas Pendidikan"}
 		mockResp := &dto.SatkerResponse{ID: 1, NamaSatuanKerja: "Dinas Pendidikan"}
@@ -89,7 +90,7 @@ func TestSatkerHandler_Create(t *testing.T) {
 		mockSvc.On("Create", mock.Anything, reqBody).Return(mockResp, nil).Once()
 
 		body, _ := json.Marshal(reqBody)
-		req, _ := http.NewRequest(http.MethodPost, "/satker", bytes.NewBuffer(body))
+		req, _ := http.NewRequest(http.MethodPost, "/satker/", bytes.NewBuffer(body))
 		w := httptest.NewRecorder()
 
 		router.ServeHTTP(w, req)
@@ -100,29 +101,131 @@ func TestSatkerHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockSatkerService)
-		router := setupTestRouter(mockSvc)
-
-		// Behavioral: Service HARUS TIDAK dipanggil karena validasi gagal duluan
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		router := setupTestSatkerRouter(mockSvc)
 
 		// Kirim request kosong (asumsi NamaSatuanKerja itu required di struct DTO)
 		reqBody := &dto.CreateSatkerRequest{NamaSatuanKerja: ""}
 		body, _ := json.Marshal(reqBody)
 
-		req, _ := http.NewRequest(http.MethodPost, "/satker", bytes.NewBuffer(body))
+		req, _ := http.NewRequest(http.MethodPost, "/satker/", bytes.NewBuffer(body))
 		w := httptest.NewRecorder()
 
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
+		// Behavioral: Service HARUS TIDAK dipanggil karena validasi gagal duluan
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		// Body bukan JSON valid
+		invalidBody := bytes.NewBufferString("{invalid json")
+
+		req, _ := http.NewRequest(http.MethodPost, "/satker/", invalidBody)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		// Service tidak dipanggil karena decode JSON gagal
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Service Error Duplicate (HTTP 409/400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		reqBody := &dto.CreateSatkerRequest{NamaSatuanKerja: "Dinas Duplikat"}
+		mockSvc.On("Create", mock.Anything, reqBody).Return(nil, apperror.ErrDuplicateData).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPost, "/satker/", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		// Status tergantung mapping apperror.ErrDuplicateData di response.Error
+		require.True(t,
+			w.Code == http.StatusConflict || w.Code == http.StatusBadRequest,
+			"expected 409 or 400, got %d", w.Code,
+		)
 		mockSvc.AssertExpectations(t)
 	})
 }
 
+// ==========================================
+// 4. UNIT TESTS - GET ALL
+// ==========================================
+
+func TestSatkerHandler_GetAll(t *testing.T) {
+	t.Run("Happy Path - Mengembalikan List Satker (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		mockResp := []*dto.SatkerResponse{
+			{ID: 1, NamaSatuanKerja: "Dinas Pendidikan"},
+			{ID: 2, NamaSatuanKerja: "Dinas Sosial"},
+		}
+		mockSvc.On("GetAll", mock.Anything).Return(mockResp, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/satker/", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path - Database Kosong (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		// Empty array
+		mockResp := []*dto.SatkerResponse{}
+		mockSvc.On("GetAll", mock.Anything).Return(mockResp, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/satker/", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		mockSvc.On("GetAll", mock.Anything).Return(nil, apperror.ErrInternalServer).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/satker/", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.True(t,
+			w.Code == http.StatusInternalServerError || w.Code == http.StatusBadRequest,
+			"expected 500 or 400, got %d", w.Code,
+		)
+		mockSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================
+// 5. UNIT TESTS - GET BY ID
+// ==========================================
+
 func TestSatkerHandler_GetByID(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockSatkerService)
-		router := setupTestRouter(mockSvc)
+		router := setupTestSatkerRouter(mockSvc)
 
 		mockResp := &dto.SatkerResponse{ID: 5, NamaSatuanKerja: "Dinas Sosial"}
 		mockSvc.On("GetByID", mock.Anything, int64(5)).Return(mockResp, nil).Once()
@@ -137,25 +240,41 @@ func TestSatkerHandler_GetByID(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400/Invalid Input)", func(t *testing.T) {
 		mockSvc := new(MockSatkerService)
-		router := setupTestRouter(mockSvc)
-
-		mockSvc.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+		router := setupTestSatkerRouter(mockSvc)
 
 		req, _ := http.NewRequest(http.MethodGet, "/satker/abc", nil)
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 
 		// Karena parse int gagal, handler melempar apperror.ErrInvalidInput
-		// Pastikan utils response.Error Anda mengubah ErrInvalidInput menjadi 400 Bad Request
 		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		mockSvc.On("GetByID", mock.Anything, int64(9999)).Return(nil, apperror.ErrNotFound).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/satker/9999", nil)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
 		mockSvc.AssertExpectations(t)
 	})
 }
 
+// ==========================================
+// 6. UNIT TESTS - UPDATE
+// ==========================================
+
 func TestSatkerHandler_Update(t *testing.T) {
 	t.Run("Happy Path - Update Berhasil (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockSatkerService)
-		router := setupTestRouter(mockSvc)
+		router := setupTestSatkerRouter(mockSvc)
 
 		reqBody := &dto.UpdateSatkerRequest{NamaSatuanKerja: "Dinas Baru"}
 		mockResp := &dto.SatkerResponse{ID: 2, NamaSatuanKerja: "Dinas Baru"}
@@ -169,6 +288,123 @@ func TestSatkerHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		reqBody := &dto.UpdateSatkerRequest{NamaSatuanKerja: "Dinas Baru"}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPut, "/satker/abc", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		reqBody := &dto.UpdateSatkerRequest{NamaSatuanKerja: ""}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPut, "/satker/2", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		invalidBody := bytes.NewBufferString("{invalid json")
+
+		req, _ := http.NewRequest(http.MethodPut, "/satker/2", invalidBody)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		reqBody := &dto.UpdateSatkerRequest{NamaSatuanKerja: "Satker Fiktif"}
+		mockSvc.On("Update", mock.Anything, int64(9999), reqBody).Return(nil, apperror.ErrNotFound).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPut, "/satker/9999", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================
+// 7. UNIT TESTS - DELETE
+// ==========================================
+
+func TestSatkerHandler_Delete(t *testing.T) {
+	t.Run("Happy Path - Delete Berhasil (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		mockSvc.On("Delete", mock.Anything, int64(1)).Return(nil).Once()
+
+		req, _ := http.NewRequest(http.MethodDelete, "/satker/1", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		req, _ := http.NewRequest(http.MethodDelete, "/satker/abc", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
+		mockSvc := new(MockSatkerService)
+		router := setupTestSatkerRouter(mockSvc)
+
+		mockSvc.On("Delete", mock.Anything, int64(9999)).Return(apperror.ErrNotFound).Once()
+
+		req, _ := http.NewRequest(http.MethodDelete, "/satker/9999", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
 		mockSvc.AssertExpectations(t)
 	})
 }

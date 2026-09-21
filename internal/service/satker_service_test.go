@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"si-pesona-backend/internal/apperror"
@@ -57,7 +58,7 @@ func (m *MockSatkerRepository) Delete(ctx context.Context, id int64) error {
 }
 
 // ==========================================
-// 2. UNIT TESTS
+// 2. UNIT TESTS - CREATE
 // ==========================================
 
 func TestSatkerService_Create(t *testing.T) {
@@ -71,7 +72,7 @@ func TestSatkerService_Create(t *testing.T) {
 			NamaSatuanKerja: "  Dinas Kesehatan  ", // Spasi di awal & akhir harus di-trim oleh Service
 		}
 
-		// Behavioral Testing: Kita ekspektasikan fungsi Create dipanggil dengan nama yang sudah bersih
+		// Behavioral Testing: Ekspektasikan fungsi Create dipanggil dengan nama yang sudah bersih
 		expectedEntity := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Kesehatan"}
 		mockRepo.On("Create", ctx, expectedEntity).Return(nil)
 
@@ -81,7 +82,7 @@ func TestSatkerService_Create(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, int64(1), res.ID)
 		assert.Equal(t, "Dinas Kesehatan", res.NamaSatuanKerja)
-		mockRepo.AssertExpectations(t) // Verifikasi bahwa repo.Create benar-benar dipanggil
+		mockRepo.AssertExpectations(t)
 	})
 
 	t.Run("Negative Path - Error Duplicate Data", func(t *testing.T) {
@@ -103,7 +104,31 @@ func TestSatkerService_Create(t *testing.T) {
 		assert.Nil(t, res)
 		mockRepo.AssertExpectations(t)
 	})
+
+	t.Run("Negative Path - Error Generic (bukan unique constraint)", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		req := &dto.CreateSatkerRequest{NamaSatuanKerja: "Dinas Baru"}
+		expectedEntity := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Baru"}
+
+		// Simulasi error generic (bukan pgErr 23505)
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("Create", ctx, expectedEntity).Return(genericErr)
+
+		res, err := svc.Create(ctx, req)
+
+		assert.Error(t, err)
+		// Service harus return error aslinya (bukan ErrDuplicateData)
+		assert.Equal(t, genericErr, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
 }
+
+// ==========================================
+// 3. UNIT TESTS - GET BY ID
+// ==========================================
 
 func TestSatkerService_GetByID(t *testing.T) {
 	ctx := context.Background()
@@ -118,6 +143,8 @@ func TestSatkerService_GetByID(t *testing.T) {
 		res, err := svc.GetByID(ctx, 1)
 
 		assert.NoError(t, err)
+		assert.NotNil(t, res)
+		assert.Equal(t, mockEntity.ID, res.ID)
 		assert.Equal(t, mockEntity.NamaSatuanKerja, res.NamaSatuanKerja)
 		mockRepo.AssertExpectations(t)
 	})
@@ -138,6 +165,10 @@ func TestSatkerService_GetByID(t *testing.T) {
 	})
 }
 
+// ==========================================
+// 4. UNIT TESTS - GET ALL
+// ==========================================
+
 func TestSatkerService_GetAll(t *testing.T) {
 	ctx := context.Background()
 
@@ -155,6 +186,8 @@ func TestSatkerService_GetAll(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Len(t, res, 2)
+		assert.Equal(t, "Dinas A", res[0].NamaSatuanKerja)
+		assert.Equal(t, "Dinas B", res[1].NamaSatuanKerja)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -172,10 +205,52 @@ func TestSatkerService_GetAll(t *testing.T) {
 		assert.Len(t, res, 0)
 		mockRepo.AssertExpectations(t)
 	})
+
+	t.Run("Negative Path - Error dari Repository", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("FindAll", ctx).Return(nil, genericErr)
+
+		res, err := svc.GetAll(ctx)
+
+		assert.Error(t, err)
+		assert.Equal(t, genericErr, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
 }
+
+// ==========================================
+// 5. UNIT TESTS - UPDATE
+// ==========================================
 
 func TestSatkerService_Update(t *testing.T) {
 	ctx := context.Background()
+
+	t.Run("Happy Path - Update Berhasil (dengan trim spasi)", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		existing := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Lama"}
+		req := &dto.UpdateSatkerRequest{NamaSatuanKerja: "  Dinas Baru  "}
+
+		// Step 1: FindByID mengembalikan entity yang ada
+		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
+
+		// Step 2: Update dipanggil dengan nama yang sudah di-trim
+		expectedUpdated := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Baru"}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.NoError(t, err)
+		assert.NotNil(t, res)
+		assert.Equal(t, int64(1), res.ID)
+		assert.Equal(t, "Dinas Baru", res.NamaSatuanKerja)
+		mockRepo.AssertExpectations(t)
+	})
 
 	t.Run("Negative Path - Error Not Found saat Update", func(t *testing.T) {
 		mockRepo := new(MockSatkerRepository)
@@ -186,14 +261,82 @@ func TestSatkerService_Update(t *testing.T) {
 		// Validasi pertama: FindByID ternyata gagal karena data tidak ada
 		mockRepo.On("FindByID", ctx, int64(1)).Return(nil, pgx.ErrNoRows)
 
-		// Behavioral: Kita PASTIKAN repo.Update() TIDAK pernah dipanggil
-		// karena logika harusnya langsung return error dari FindByID.
-
 		res, err := svc.Update(ctx, 1, req)
 
 		assert.Error(t, err)
 		assert.Equal(t, apperror.ErrNotFound, err)
 		assert.Nil(t, res)
+		// Behavioral: Pastikan repo.Update() TIDAK pernah dipanggil
+		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Duplicate saat Update", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		existing := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Lama"}
+		req := &dto.UpdateSatkerRequest{NamaSatuanKerja: "Dinas Duplikat"}
+
+		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
+
+		// Simulasi unique constraint violation saat update
+		pgErr := &pgconn.PgError{Code: "23505"}
+		expectedUpdated := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Duplikat"}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(pgErr)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.Error(t, err)
+		assert.Equal(t, apperror.ErrDuplicateData, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
+}
+
+// ==========================================
+// 6. UNIT TESTS - DELETE
+// ==========================================
+
+func TestSatkerService_Delete(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Happy Path - Delete Berhasil", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		mockRepo.On("Delete", ctx, int64(1)).Return(nil)
+
+		err := svc.Delete(ctx, 1)
+
+		assert.NoError(t, err)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Not Found saat Delete", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		mockRepo.On("Delete", ctx, int64(99)).Return(pgx.ErrNoRows)
+
+		err := svc.Delete(ctx, 99)
+
+		assert.Error(t, err)
+		assert.Equal(t, apperror.ErrNotFound, err)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Generic saat Delete", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("Delete", ctx, int64(1)).Return(genericErr)
+
+		err := svc.Delete(ctx, 1)
+
+		assert.Error(t, err)
+		assert.Equal(t, genericErr, err)
 		mockRepo.AssertExpectations(t)
 	})
 }

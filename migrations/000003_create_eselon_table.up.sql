@@ -1,0 +1,4 @@
+CREATE TABLE eselon (
+    id SERIAL PRIMARY KEY,
+    nama_eselon VARCHAR(100) NOT NULL UNIQUE
+);

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"si-pesona-backend/internal/apperror" // Sesuaikan module path
@@ -57,7 +58,7 @@ func (m *MockJenisRepository) Delete(ctx context.Context, id int) error {
 }
 
 // ==========================================
-// 2. UNIT TESTS
+// 2. UNIT TESTS - CREATE
 // ==========================================
 
 func TestJenisService_Create(t *testing.T) {
@@ -103,7 +104,31 @@ func TestJenisService_Create(t *testing.T) {
 		assert.Nil(t, res)
 		mockRepo.AssertExpectations(t)
 	})
+
+	t.Run("Negative Path - Error Generic (bukan unique constraint)", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		req := &dto.JenisRequest{NamaJenis: "Jenis Baru"}
+		expectedEntity := &entity.Jenis{NamaJenis: "Jenis Baru"}
+
+		// Simulasi error generic (bukan pgErr 23505)
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("Create", ctx, expectedEntity).Return(genericErr)
+
+		res, err := svc.Create(ctx, req)
+
+		assert.Error(t, err)
+		// Service harus return error aslinya (bukan ErrDuplicateData)
+		assert.Equal(t, genericErr, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
 }
+
+// ==========================================
+// 3. UNIT TESTS - GET BY ID
+// ==========================================
 
 func TestJenisService_GetByID(t *testing.T) {
 	ctx := context.Background()
@@ -118,6 +143,8 @@ func TestJenisService_GetByID(t *testing.T) {
 		res, err := svc.GetByID(ctx, 1)
 
 		assert.NoError(t, err)
+		assert.NotNil(t, res)
+		assert.Equal(t, mockEntity.ID, res.ID)
 		assert.Equal(t, mockEntity.NamaJenis, res.NamaJenis)
 		mockRepo.AssertExpectations(t)
 	})
@@ -138,6 +165,10 @@ func TestJenisService_GetByID(t *testing.T) {
 	})
 }
 
+// ==========================================
+// 4. UNIT TESTS - GET ALL
+// ==========================================
+
 func TestJenisService_GetAll(t *testing.T) {
 	ctx := context.Background()
 
@@ -155,6 +186,8 @@ func TestJenisService_GetAll(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Len(t, res, 2)
+		assert.Equal(t, "Struktural", res[0].NamaJenis)
+		assert.Equal(t, "JFU", res[1].NamaJenis)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -172,10 +205,52 @@ func TestJenisService_GetAll(t *testing.T) {
 		assert.Len(t, res, 0)
 		mockRepo.AssertExpectations(t)
 	})
+
+	t.Run("Negative Path - Error dari Repository", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("FindAll", ctx).Return(nil, genericErr)
+
+		res, err := svc.GetAll(ctx)
+
+		assert.Error(t, err)
+		assert.Equal(t, genericErr, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
 }
+
+// ==========================================
+// 5. UNIT TESTS - UPDATE
+// ==========================================
 
 func TestJenisService_Update(t *testing.T) {
 	ctx := context.Background()
+
+	t.Run("Happy Path - Update Berhasil (dengan trim spasi)", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		existing := &entity.Jenis{ID: 1, NamaJenis: "Jenis Lama"}
+		req := &dto.JenisRequest{NamaJenis: "  Jenis Baru  "}
+
+		// Step 1: FindByID mengembalikan entity yang ada
+		mockRepo.On("FindByID", ctx, 1).Return(existing, nil)
+
+		// Step 2: Update dipanggil dengan nama yang sudah di-trim
+		expectedUpdated := &entity.Jenis{ID: 1, NamaJenis: "Jenis Baru"}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.NoError(t, err)
+		assert.NotNil(t, res)
+		assert.Equal(t, 1, res.ID)
+		assert.Equal(t, "Jenis Baru", res.NamaJenis)
+		mockRepo.AssertExpectations(t)
+	})
 
 	t.Run("Negative Path - Error Not Found saat Update", func(t *testing.T) {
 		mockRepo := new(MockJenisRepository)
@@ -186,14 +261,82 @@ func TestJenisService_Update(t *testing.T) {
 		// Validasi pertama: FindByID ternyata gagal karena data tidak ada
 		mockRepo.On("FindByID", ctx, 1).Return(nil, pgx.ErrNoRows)
 
-		// Behavioral: Kita PASTIKAN repo.Update() TIDAK pernah dipanggil
-		// karena logika harusnya langsung return error dari FindByID.
-
 		res, err := svc.Update(ctx, 1, req)
 
 		assert.Error(t, err)
 		assert.Equal(t, apperror.ErrNotFound, err)
 		assert.Nil(t, res)
+		// Behavioral: Pastikan repo.Update() TIDAK pernah dipanggil
+		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Duplicate saat Update", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		existing := &entity.Jenis{ID: 1, NamaJenis: "Jenis Lama"}
+		req := &dto.JenisRequest{NamaJenis: "Jenis Duplikat"}
+
+		mockRepo.On("FindByID", ctx, 1).Return(existing, nil)
+
+		// Simulasi unique constraint violation saat update
+		pgErr := &pgconn.PgError{Code: "23505"}
+		expectedUpdated := &entity.Jenis{ID: 1, NamaJenis: "Jenis Duplikat"}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(pgErr)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.Error(t, err)
+		assert.Equal(t, apperror.ErrDuplicateData, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
+}
+
+// ==========================================
+// 6. UNIT TESTS - DELETE
+// ==========================================
+
+func TestJenisService_Delete(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Happy Path - Delete Berhasil", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		mockRepo.On("Delete", ctx, 1).Return(nil)
+
+		err := svc.Delete(ctx, 1)
+
+		assert.NoError(t, err)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Not Found saat Delete", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		mockRepo.On("Delete", ctx, 99).Return(pgx.ErrNoRows)
+
+		err := svc.Delete(ctx, 99)
+
+		assert.Error(t, err)
+		assert.Equal(t, apperror.ErrNotFound, err)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Generic saat Delete", func(t *testing.T) {
+		mockRepo := new(MockJenisRepository)
+		svc := NewJenisService(mockRepo)
+
+		genericErr := errors.New("koneksi database terputus")
+		mockRepo.On("Delete", ctx, 1).Return(genericErr)
+
+		err := svc.Delete(ctx, 1)
+
+		assert.Error(t, err)
+		assert.Equal(t, genericErr, err)
 		mockRepo.AssertExpectations(t)
 	})
 }

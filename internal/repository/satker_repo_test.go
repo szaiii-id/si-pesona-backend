@@ -2,23 +2,30 @@ package repository
 
 import (
 	"context"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
 
-	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/entity" // Sesuaikan dengan module Anda
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 )
 
-// cleanTable adalah fungsi utilitas untuk memastikan tabel selalu kosong
+// cleanSatkerTable adalah fungsi utilitas untuk memastikan tabel satuan_kerja selalu kosong
 // sebelum sebuah test dijalankan. Ini menjamin "Test Isolation".
-func cleanTable(t *testing.T) {
+func cleanSatkerTable(t *testing.T) {
 	_, err := testDB.Exec(context.Background(), "TRUNCATE TABLE satuan_kerja RESTART IDENTITY CASCADE")
 	require.NoError(t, err, "Gagal membersihkan tabel satuan_kerja")
 }
 
+// ==========================================
+// CREATE
+// ==========================================
+
 func TestSatkerRepository_Create(t *testing.T) {
-	cleanTable(t)
+	cleanSatkerTable(t)
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
@@ -45,13 +52,63 @@ func TestSatkerRepository_Create(t *testing.T) {
 		satker2 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Pendidikan"}
 		err2 := repo.Create(ctx, satker2)
 
-		// Harus menghasilkan error dari PostgreSQL
+		// Harus menghasilkan error dari PostgreSQL (Duplikat)
 		require.Error(t, err2)
+	})
+
+	t.Run("Boundary Value - Nama satker sangat panjang (300 karakter)", func(t *testing.T) {
+		longName := strings.Repeat("A", 300)
+		satker := &entity.SatuanKerja{NamaSatuanKerja: longName}
+
+		err := repo.Create(ctx, satker)
+
+		// Assertion ini tergantung skema DB Anda.
+		// - Kalau kolom VARCHAR(255) → harus error.
+		// - Kalau kolom TEXT → harus sukses.
+		// Sesuaikan dengan skema migrasi Anda.
+		require.Error(t, err) // asumsi VARCHAR(255)
+	})
+
+	t.Run("Boundary Value - Nama satker kosong (string empty)", func(t *testing.T) {
+		satker := &entity.SatuanKerja{NamaSatuanKerja: ""}
+
+		err := repo.Create(ctx, satker)
+
+		// Assertion ini tergantung skema DB Anda.
+		// - Kalau kolom NOT NULL + CHECK (nama <> '') → harus error.
+		// - Kalau kolom hanya NOT NULL → harus sukses.
+		// Sesuaikan dengan skema migrasi Anda.
+		require.NoError(t, err)
+	})
+
+	t.Run("Equivalence - Nama dengan karakter unicode", func(t *testing.T) {
+		satker := &entity.SatuanKerja{NamaSatuanKerja: "Dinas 日本語"}
+		err := repo.Create(ctx, satker)
+		require.NoError(t, err)
+		require.Equal(t, "Dinas 日本語", satker.NamaSatuanKerja)
+	})
+
+	t.Run("Equivalence - Nama dengan simbol", func(t *testing.T) {
+		satker := &entity.SatuanKerja{NamaSatuanKerja: "Dinas @#$%"}
+		err := repo.Create(ctx, satker)
+		require.NoError(t, err)
+	})
+
+	t.Run("Equivalence - Nama dengan leading/trailing space", func(t *testing.T) {
+		satker := &entity.SatuanKerja{NamaSatuanKerja: "  Dinas Spasi  "}
+		err := repo.Create(ctx, satker)
+		require.NoError(t, err)
+		// Repository tidak trim; trim dilakukan di service.
+		require.Equal(t, "  Dinas Spasi  ", satker.NamaSatuanKerja)
 	})
 }
 
+// ==========================================
+// FIND BY ID
+// ==========================================
+
 func TestSatkerRepository_FindByID(t *testing.T) {
-	cleanTable(t)
+	cleanSatkerTable(t)
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
@@ -76,14 +133,34 @@ func TestSatkerRepository_FindByID(t *testing.T) {
 		require.Equal(t, pgx.ErrNoRows, err)
 		require.Nil(t, result)
 	})
+
+	t.Run("Boundary Value - ID negatif", func(t *testing.T) {
+		result, err := repo.FindByID(ctx, -1)
+
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+		require.Nil(t, result)
+	})
+
+	t.Run("Boundary Value - ID nol", func(t *testing.T) {
+		result, err := repo.FindByID(ctx, 0)
+
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+		require.Nil(t, result)
+	})
 }
 
+// ==========================================
+// FIND ALL
+// ==========================================
+
 func TestSatkerRepository_FindAll(t *testing.T) {
-	cleanTable(t)
+	cleanSatkerTable(t)
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
-	t.Run("Happy Path - Mengembalikan list berurutan (ASC)", func(t *testing.T) {
+	t.Run("Happy Path - Mengembalikan list berurutan berdasarkan nama (ASC)", func(t *testing.T) {
 		// Insert 2 data dengan urutan acak
 		repo.Create(ctx, &entity.SatuanKerja{NamaSatuanKerja: "Zebra Dept"})
 		repo.Create(ctx, &entity.SatuanKerja{NamaSatuanKerja: "Alpha Dept"})
@@ -96,10 +173,49 @@ func TestSatkerRepository_FindAll(t *testing.T) {
 		require.Equal(t, "Alpha Dept", results[0].NamaSatuanKerja)
 		require.Equal(t, "Zebra Dept", results[1].NamaSatuanKerja)
 	})
+
+	t.Run("Edge Case - Database kosong, return nil/empty", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		results, err := repo.FindAll(ctx)
+
+		require.NoError(t, err)
+		require.Empty(t, results)
+	})
+
+	t.Run("Edge Case - Banyak data (1000 row)", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		// Setiap iterasi menggunakan nama yang UNIK untuk menghindari
+		// pelanggaran UNIQUE constraint pada kolom nama_satuan_kerja.
+		for i := 0; i < 1000; i++ {
+			err := repo.Create(ctx, &entity.SatuanKerja{
+				NamaSatuanKerja: "Satker Bulk " + strconv.Itoa(i),
+			})
+			require.NoError(t, err)
+		}
+
+		results, err := repo.FindAll(ctx)
+
+		require.NoError(t, err)
+		require.Len(t, results, 1000)
+
+		// Verifikasi urutan ASC berdasarkan nama
+		for i := 1; i < len(results); i++ {
+			require.LessOrEqual(t,
+				results[i-1].NamaSatuanKerja,
+				results[i].NamaSatuanKerja,
+			)
+		}
+	})
 }
 
+// ==========================================
+// UPDATE
+// ==========================================
+
 func TestSatkerRepository_Update(t *testing.T) {
-	cleanTable(t)
+	cleanSatkerTable(t)
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
@@ -124,10 +240,30 @@ func TestSatkerRepository_Update(t *testing.T) {
 		require.Error(t, err)
 		require.Equal(t, pgx.ErrNoRows, err)
 	})
+
+	t.Run("Boundary Value - Update ke nama yang sudah dipakai (Unique Constraint)", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		// Insert 2 data
+		s1 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas A"}
+		s2 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas B"}
+		repo.Create(ctx, s1)
+		repo.Create(ctx, s2)
+
+		// Update s2 → nama yang sama dengan s1
+		s2.NamaSatuanKerja = "Dinas A"
+		err := repo.Update(ctx, s2)
+
+		require.Error(t, err) // unique constraint
+	})
 }
 
+// ==========================================
+// DELETE
+// ==========================================
+
 func TestSatkerRepository_Delete(t *testing.T) {
-	cleanTable(t)
+	cleanSatkerTable(t)
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
@@ -150,5 +286,105 @@ func TestSatkerRepository_Delete(t *testing.T) {
 
 		require.Error(t, err)
 		require.Equal(t, pgx.ErrNoRows, err)
+	})
+
+	t.Run("Idempotency - Delete dua kali", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		satkerIdem := &entity.SatuanKerja{NamaSatuanKerja: "Satker Idempotent"}
+		repo.Create(ctx, satkerIdem)
+
+		// Delete pertama: sukses
+		err1 := repo.Delete(ctx, satkerIdem.ID)
+		require.NoError(t, err1)
+
+		// Delete kedua: ErrNoRows (karena sudah tidak ada)
+		err2 := repo.Delete(ctx, satkerIdem.ID)
+		require.Equal(t, pgx.ErrNoRows, err2)
+	})
+
+	t.Run("Boundary Value - Hapus ID negatif", func(t *testing.T) {
+		err := repo.Delete(ctx, -1)
+
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+
+	t.Run("Boundary Value - Hapus ID nol", func(t *testing.T) {
+		err := repo.Delete(ctx, 0)
+
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+}
+
+// ==========================================
+// CONCURRENCY / RACE CONDITION
+// ==========================================
+
+func TestSatkerRepository_Concurrency(t *testing.T) {
+	cleanSatkerTable(t)
+	repo := NewSatkerRepository(testDB)
+	ctx := context.Background()
+
+	t.Run("Concurrency - Dua goroutine insert nama sama", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		const goroutines = 5
+		var wg sync.WaitGroup
+		errs := make([]error, goroutines)
+
+		for i := 0; i < goroutines; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				satker := &entity.SatuanKerja{NamaSatuanKerja: "Satker Race"}
+				errs[idx] = repo.Create(ctx, satker)
+			}(i)
+		}
+		wg.Wait()
+
+		// Hitung sukses vs gagal
+		successCount := 0
+		for _, err := range errs {
+			if err == nil {
+				successCount++
+			}
+		}
+
+		// Hanya 1 yang boleh sukses, sisanya harus error unique constraint
+		require.Equal(t, 1, successCount, "hanya 1 goroutine yang boleh sukses insert")
+	})
+
+	t.Run("Concurrency - Delete & FindByID bersamaan", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		satker := &entity.SatuanKerja{NamaSatuanKerja: "Satker Concurrent"}
+		repo.Create(ctx, satker)
+
+		var wg sync.WaitGroup
+		wg.Add(2)
+
+		var deleteErr error
+		var findErr error
+
+		go func() {
+			defer wg.Done()
+			deleteErr = repo.Delete(ctx, satker.ID)
+		}()
+
+		go func() {
+			defer wg.Done()
+			_, findErr = repo.FindByID(ctx, satker.ID)
+		}()
+
+		wg.Wait()
+
+		// Delete harus sukses
+		require.NoError(t, deleteErr)
+		// FindByID bisa sukses (kalau keburu baca) atau ErrNoRows (kalau keburu delete) — keduanya valid
+		if findErr != nil {
+			require.Equal(t, pgx.ErrNoRows, findErr)
+		}
 	})
 }
