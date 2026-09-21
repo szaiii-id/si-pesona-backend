@@ -1,0 +1,4 @@
+CREATE TABLE jenis (
+    id SERIAL PRIMARY KEY,
+    nama_jenis VARCHAR(100) NOT NULL UNIQUE
+);

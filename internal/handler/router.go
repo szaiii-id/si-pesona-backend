@@ -23,9 +23,15 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	// ==========================================
 	validate := validator.New()
 
+	// --- Wiring Satuan Kerja ---
 	satkerRepo := repository.NewSatkerRepository(db)
 	satkerService := service.NewSatkerService(satkerRepo)
 	satkerHandler := NewSatkerHandler(satkerService, validate)
+
+	// --- Wiring Jenis ---
+	jenisRepo := repository.NewJenisRepository(db)
+	jenisService := service.NewJenisService(jenisRepo)
+	jenisHandler := NewJenisHandler(jenisService, validate)
 
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
@@ -47,7 +53,9 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 			w.Write([]byte(`{"status": "success", "message": "SI-PESONA API V1 is running smoothly!"}`))
 		})
 
+		// Register semua routes
 		satkerHandler.RegisterRoutes(r)
+		jenisHandler.RegisterRoutes(r)
 	})
 
 	// ==========================================
