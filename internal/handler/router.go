@@ -38,6 +38,11 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	eselonService := service.NewEselonService(eselonRepo)
 	eselonHandler := NewEselonHandler(eselonService, validate)
 
+	// --- Wiring Jabatan ---
+	jabatanRepo := repository.NewJabatanRepository(db)
+	jabatanService := service.NewJabatanService(jabatanRepo)
+	jabatanHandler := NewJabatanHandler(jabatanService, validate)
+
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
@@ -62,6 +67,7 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 		satkerHandler.RegisterRoutes(r)
 		jenisHandler.RegisterRoutes(r)
 		eselonHandler.RegisterRoutes(r)
+		jabatanHandler.RegisterRoutes(r)
 	})
 
 	// ==========================================
