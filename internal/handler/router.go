@@ -53,6 +53,11 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	statusPegawaiService := service.NewStatusPegawaiService(statusPegawaiRepo)
 	statusPegawaiHandler := NewStatusPegawaiHandler(statusPegawaiService, validate)
 
+	// --- Wiring Auth ---
+	userRepo := repository.NewUserRepository(db)
+	authService := service.NewAuthService(userRepo)
+	authHandler := NewAuthHandler(authService, validate)
+
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
@@ -73,13 +78,24 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 			w.Write([]byte(`{"status": "success", "message": "SI-PESONA API V1 is running smoothly!"}`))
 		})
 
-		// Register semua routes
-		satkerHandler.RegisterRoutes(r)
-		jenisHandler.RegisterRoutes(r)
-		eselonHandler.RegisterRoutes(r)
-		jabatanHandler.RegisterRoutes(r)
-		golonganHandler.RegisterRoutes(r)
-		statusPegawaiHandler.RegisterRoutes(r)
+		// ==========================================
+		// ENDPOINT PUBLIK (tanpa auth)
+		// ==========================================
+		authHandler.RegisterRoutes(r)
+
+		// ==========================================
+		// ENDPOINT MASTER DATA (dengan JWT middleware)
+		// ==========================================
+		r.Group(func(r chi.Router) {
+			r.Use(AuthMiddleware)
+
+			satkerHandler.RegisterRoutes(r)
+			jenisHandler.RegisterRoutes(r)
+			eselonHandler.RegisterRoutes(r)
+			jabatanHandler.RegisterRoutes(r)
+			golonganHandler.RegisterRoutes(r)
+			statusPegawaiHandler.RegisterRoutes(r)
+		})
 	})
 
 	// ==========================================
