@@ -48,6 +48,11 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	golonganService := service.NewGolonganService(golonganRepo)
 	golonganHandler := NewGolonganHandler(golonganService, validate)
 
+	// --- Wiring Status Pegawai ---
+	statusPegawaiRepo := repository.NewStatusPegawaiRepository(db)
+	statusPegawaiService := service.NewStatusPegawaiService(statusPegawaiRepo)
+	statusPegawaiHandler := NewStatusPegawaiHandler(statusPegawaiService, validate)
+
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
 
@@ -74,6 +79,7 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 		eselonHandler.RegisterRoutes(r)
 		jabatanHandler.RegisterRoutes(r)
 		golonganHandler.RegisterRoutes(r)
+		statusPegawaiHandler.RegisterRoutes(r)
 	})
 
 	// ==========================================
