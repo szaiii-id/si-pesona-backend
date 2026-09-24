@@ -27,27 +27,26 @@ type Config struct {
 //
 // Alur:
 //
-//  1. Coba load file .env (opsional)
-//     - Lokal : file .env ada → di-load
-//     - CI    : file .env tidak ada → skip (env dari workflow)
-//     - Prod  : file .env tidak ada → skip (env dari systemd/docker)
+//  1. Coba load file .env dari beberapa lokasi (opsional)
+//     - Lokal (go run dari backend/) : ../.env
+//     - Binary dari root project     : .env
+//     - Binary dari folder bin/      : ../.env
+//     - CI/Prod (tanpa .env)         : skip, pakai env dari OS
 //
 //  2. Baca semua env via os.Getenv()
 //
 //  3. Validasi env yang wajib (fail-fast)
 func Load() (*Config, error) {
 	// ==========================================
-	// 1. Coba load .env (silent kalau tidak ada)
+	// 1. Coba load .env dari beberapa lokasi
 	// ==========================================
-	// godotenv.Load tidak error kalau file tidak ada? SALAH.
-	// Dia return error, tapi kita abaikan supaya CI tetap jalan.
-	//
-	// Path relatif: karena `go run cmd/api/main.go` dijalankan dari
-	// folder `backend/`, dan `.env` ada di root project,
-	// path-nya adalah `../.env`.
-	_ = godotenv.Load("../.env")
-	// Alternatif: coba juga di lokasi umum (opsional)
-	// _ = godotenv.Load(".env")
+	// Loop berhenti di file pertama yang ketemu.
+	// Kalau tidak ada satupun, lanjut baca env dari OS (untuk CI/Prod).
+	for _, path := range []string{".env", "../.env", "../../.env"} {
+		if err := godotenv.Load(path); err == nil {
+			break
+		}
+	}
 
 	// ==========================================
 	// 2. Baca env

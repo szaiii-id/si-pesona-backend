@@ -20,10 +20,14 @@ func ConnectDB(databaseURL string) *pgxpool.Pool {
 	// ==========================================
 	// CONNECTION POOL SETTINGS (Best Practice)
 	// ==========================================
-	poolConfig.MaxConns = 25
-	poolConfig.MinConns = 5
-	poolConfig.MaxConnIdleTime = 15 * time.Minute
-	poolConfig.MaxConnLifetime = 1 * time.Hour
+	poolConfig.MaxConns = 25                       // Max koneksi
+	poolConfig.MinConns = 5                        // Min standby
+	poolConfig.MaxConnIdleTime = 15 * time.Minute  // Close idle >15min
+	poolConfig.MaxConnLifetime = 1 * time.Hour     // Recycle >1h
+	poolConfig.HealthCheckPeriod = 1 * time.Minute // Ping tiap 1min (NEW)
+
+	// Timeout koneksi individual (NEW)
+	poolConfig.ConnConfig.ConnectTimeout = 5 * time.Second
 
 	// Context dengan timeout — cegah hang kalau DB down
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -40,6 +44,10 @@ func ConnectDB(databaseURL string) *pgxpool.Pool {
 		log.Fatalf("Database tidak merespon: %v", err)
 	}
 
-	log.Println("✓ Successfully connected to PostgreSQL!")
+	// Log status pool (NEW — untuk monitoring)
+	stat := pool.Stat()
+	log.Printf("✓ PostgreSQL connected (max=%d, idle=%d, total=%d, acquired=%d)",
+		stat.MaxConns(), stat.IdleConns(), stat.TotalConns(), stat.AcquiredConns())
+
 	return pool
 }

@@ -73,12 +73,14 @@ func TestJSON_Success(t *testing.T) {
 		assert.False(t, hasData, "field 'data' harus di-omit saat nil")
 	})
 
-	t.Run("Happy Path - Content-Type application/json", func(t *testing.T) {
+	// ✅ FIXED: Content-Type yang diset handler adalah "application/json; charset=utf-8"
+	// (standar untuk JSON; JSON selalu UTF-8). Ekspektasi test disesuaikan.
+	t.Run("Happy Path - Content-Type application/json; charset=utf-8", func(t *testing.T) {
 		w := httptest.NewRecorder()
 
 		response.JSON(w, http.StatusOK, "OK", nil)
 
-		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
+		assert.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
 	})
 
 	t.Run("Happy Path - Data array", func(t *testing.T) {
@@ -277,12 +279,14 @@ func TestError_ResponseFormat(t *testing.T) {
 		assert.False(t, hasData, "error response tidak boleh ada field 'data'")
 	})
 
-	t.Run("Content-Type tetap application/json untuk error", func(t *testing.T) {
+	// ✅ FIXED: Content-Type yang diset handler adalah
+	// "application/json; charset=utf-8" (JSON selalu UTF-8).
+	t.Run("Content-Type tetap application/json; charset=utf-8 untuk error", func(t *testing.T) {
 		w := httptest.NewRecorder()
 
 		response.Error(w, apperror.ErrNotFound)
 
-		assert.Equal(t, "application/json", w.Header().Get("Content-Type"))
+		assert.Equal(t, "application/json; charset=utf-8", w.Header().Get("Content-Type"))
 	})
 }
 

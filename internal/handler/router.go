@@ -53,10 +53,27 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	statusPegawaiService := service.NewStatusPegawaiService(statusPegawaiRepo)
 	statusPegawaiHandler := NewStatusPegawaiHandler(statusPegawaiService, validate)
 
-	// --- Wiring Auth ---
+	// --- Wiring User (dibutuhkan oleh Pegawai & Auth) ---
 	userRepo := repository.NewUserRepository(db)
+
+	// --- Wiring Auth ---
 	authService := service.NewAuthService(userRepo)
 	authHandler := NewAuthHandler(authService, validate)
+
+	// --- Wiring Pegawai ---
+	pegawaiRepo := repository.NewPegawaiRepository(db)
+	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo)
+	pegawaiHandler := NewPegawaiHandler(pegawaiService, validate)
+
+	// --- Wiring Riwayat Golongan ---
+	riwayatGolonganRepo := repository.NewRiwayatGolonganRepository(db)
+	riwayatGolonganService := service.NewRiwayatGolonganService(riwayatGolonganRepo, pegawaiRepo)
+	riwayatGolonganHandler := NewRiwayatGolonganHandler(riwayatGolonganService, validate)
+
+	// --- Wiring Riwayat Jabatan ---
+	riwayatJabatanRepo := repository.NewRiwayatJabatanRepository(db)
+	riwayatJabatanService := service.NewRiwayatJabatanService(riwayatJabatanRepo, pegawaiRepo)
+	riwayatJabatanHandler := NewRiwayatJabatanHandler(riwayatJabatanService, validate)
 
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
@@ -84,17 +101,25 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 		authHandler.RegisterRoutes(r)
 
 		// ==========================================
-		// ENDPOINT MASTER DATA (dengan JWT middleware)
+		// ENDPOINT DENGAN JWT MIDDLEWARE
 		// ==========================================
 		r.Group(func(r chi.Router) {
 			r.Use(AuthMiddleware)
 
+			// Master data
 			satkerHandler.RegisterRoutes(r)
 			jenisHandler.RegisterRoutes(r)
 			eselonHandler.RegisterRoutes(r)
 			jabatanHandler.RegisterRoutes(r)
 			golonganHandler.RegisterRoutes(r)
 			statusPegawaiHandler.RegisterRoutes(r)
+
+			// Pegawai
+			pegawaiHandler.RegisterRoutes(r)
+
+			// Riwayat
+			riwayatGolonganHandler.RegisterRoutes(r)
+			riwayatJabatanHandler.RegisterRoutes(r)
 		})
 	})
 
