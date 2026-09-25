@@ -48,6 +48,7 @@ func (s *eselonService) Create(ctx context.Context, req *dto.EselonRequest) (*dt
 
 	eselon := &entity.Eselon{
 		NamaEselon: cleanName,
+		Tingkat:    req.Tingkat,
 	}
 
 	err := s.repo.Create(ctx, eselon)
@@ -103,6 +104,7 @@ func (s *eselonService) Update(ctx context.Context, id int, req *dto.EselonReque
 
 	// Update field yang diperbolehkan
 	eselon.NamaEselon = strings.TrimSpace(req.NamaEselon)
+	eselon.Tingkat = req.Tingkat
 
 	err = s.repo.Update(ctx, eselon)
 	if err != nil {
@@ -135,5 +137,6 @@ func (s *eselonService) toResponse(eselon *entity.Eselon) *dto.EselonResponse {
 	return &dto.EselonResponse{
 		ID:         eselon.ID,
 		NamaEselon: eselon.NamaEselon,
+		Tingkat:    eselon.Tingkat,
 	}
 }

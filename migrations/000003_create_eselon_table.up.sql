@@ -1,4 +1,5 @@
 CREATE TABLE eselon (
     id SERIAL PRIMARY KEY,
-    nama_eselon VARCHAR(100) NOT NULL UNIQUE
+    nama_eselon VARCHAR(100) NOT NULL UNIQUE,
+    tingkat INTEGER NOT NULL CHECK (tingkat BETWEEN 1 AND 10)
 );

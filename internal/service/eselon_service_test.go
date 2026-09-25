@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"si-pesona-backend/internal/apperror" // Sesuaikan module path
+	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
 	"si-pesona-backend/internal/entity"
 
@@ -69,11 +69,12 @@ func TestEselonService_Create(t *testing.T) {
 		svc := NewEselonService(mockRepo)
 
 		req := &dto.EselonRequest{
-			NamaEselon: "  Eselon I.a  ", // Spasi di awal & akhir harus di-trim oleh Service
+			NamaEselon: "  Eselon I.a  ",
+			Tingkat:    3,
 		}
 
 		// Behavioral Testing: Ekspektasikan fungsi Create dipanggil dengan nama yang sudah bersih
-		expectedEntity := &entity.Eselon{NamaEselon: "Eselon I.a"}
+		expectedEntity := &entity.Eselon{NamaEselon: "Eselon I.a", Tingkat: 3}
 		mockRepo.On("Create", ctx, expectedEntity).Return(nil)
 
 		res, err := svc.Create(ctx, req)
@@ -82,6 +83,7 @@ func TestEselonService_Create(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, 1, res.ID)
 		assert.Equal(t, "Eselon I.a", res.NamaEselon)
+		assert.Equal(t, 3, res.Tingkat)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -89,8 +91,8 @@ func TestEselonService_Create(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		req := &dto.EselonRequest{NamaEselon: "Eselon II.a"}
-		expectedEntity := &entity.Eselon{NamaEselon: "Eselon II.a"}
+		req := &dto.EselonRequest{NamaEselon: "Eselon II.a", Tingkat: 2}
+		expectedEntity := &entity.Eselon{NamaEselon: "Eselon II.a", Tingkat: 2}
 
 		// Simulasi PostgreSQL melemparkan error Unique Violation (23505)
 		pgErr := &pgconn.PgError{Code: "23505"}
@@ -109,8 +111,8 @@ func TestEselonService_Create(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		req := &dto.EselonRequest{NamaEselon: "Eselon Baru"}
-		expectedEntity := &entity.Eselon{NamaEselon: "Eselon Baru"}
+		req := &dto.EselonRequest{NamaEselon: "Eselon Baru", Tingkat: 1}
+		expectedEntity := &entity.Eselon{NamaEselon: "Eselon Baru", Tingkat: 1}
 
 		// Simulasi error generic (bukan pgErr 23505)
 		genericErr := errors.New("koneksi database terputus")
@@ -137,7 +139,7 @@ func TestEselonService_GetByID(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		mockEntity := &entity.Eselon{ID: 1, NamaEselon: "Eselon III.a"}
+		mockEntity := &entity.Eselon{ID: 1, NamaEselon: "Eselon III.a", Tingkat: 3}
 		mockRepo.On("FindByID", ctx, 1).Return(mockEntity, nil)
 
 		res, err := svc.GetByID(ctx, 1)
@@ -146,6 +148,7 @@ func TestEselonService_GetByID(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, mockEntity.ID, res.ID)
 		assert.Equal(t, mockEntity.NamaEselon, res.NamaEselon)
+		assert.Equal(t, mockEntity.Tingkat, res.Tingkat)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -177,8 +180,8 @@ func TestEselonService_GetAll(t *testing.T) {
 		svc := NewEselonService(mockRepo)
 
 		mockList := []*entity.Eselon{
-			{ID: 1, NamaEselon: "Eselon I"},
-			{ID: 2, NamaEselon: "Eselon II"},
+			{ID: 1, NamaEselon: "Eselon I", Tingkat: 1},
+			{ID: 2, NamaEselon: "Eselon II", Tingkat: 2},
 		}
 		mockRepo.On("FindAll", ctx).Return(mockList, nil)
 
@@ -187,7 +190,9 @@ func TestEselonService_GetAll(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Len(t, res, 2)
 		assert.Equal(t, "Eselon I", res[0].NamaEselon)
+		assert.Equal(t, 1, res[0].Tingkat)
 		assert.Equal(t, "Eselon II", res[1].NamaEselon)
+		assert.Equal(t, 2, res[1].Tingkat)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -233,14 +238,14 @@ func TestEselonService_Update(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		existing := &entity.Eselon{ID: 1, NamaEselon: "Eselon Lama"}
-		req := &dto.EselonRequest{NamaEselon: "  Eselon Baru  "}
+		existing := &entity.Eselon{ID: 1, NamaEselon: "Eselon Lama", Tingkat: 2}
+		req := &dto.EselonRequest{NamaEselon: "  Eselon Baru  ", Tingkat: 5}
 
 		// Step 1: FindByID mengembalikan entity yang ada
 		mockRepo.On("FindByID", ctx, 1).Return(existing, nil)
 
-		// Step 2: Update dipanggil dengan nama yang sudah di-trim
-		expectedUpdated := &entity.Eselon{ID: 1, NamaEselon: "Eselon Baru"}
+		// Step 2: Update dipanggil dengan nama yang sudah di-trim + tingkat baru
+		expectedUpdated := &entity.Eselon{ID: 1, NamaEselon: "Eselon Baru", Tingkat: 5}
 		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
 
 		res, err := svc.Update(ctx, 1, req)
@@ -249,6 +254,7 @@ func TestEselonService_Update(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, 1, res.ID)
 		assert.Equal(t, "Eselon Baru", res.NamaEselon)
+		assert.Equal(t, 5, res.Tingkat)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -256,7 +262,7 @@ func TestEselonService_Update(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		req := &dto.EselonRequest{NamaEselon: "Eselon I.b"}
+		req := &dto.EselonRequest{NamaEselon: "Eselon I.b", Tingkat: 1}
 
 		// Validasi pertama: FindByID ternyata gagal karena data tidak ada
 		mockRepo.On("FindByID", ctx, 1).Return(nil, pgx.ErrNoRows)
@@ -277,14 +283,14 @@ func TestEselonService_Update(t *testing.T) {
 		mockRepo := new(MockEselonRepository)
 		svc := NewEselonService(mockRepo)
 
-		existing := &entity.Eselon{ID: 1, NamaEselon: "Eselon Lama"}
-		req := &dto.EselonRequest{NamaEselon: "Eselon Duplikat"}
+		existing := &entity.Eselon{ID: 1, NamaEselon: "Eselon Lama", Tingkat: 2}
+		req := &dto.EselonRequest{NamaEselon: "Eselon Duplikat", Tingkat: 3}
 
 		mockRepo.On("FindByID", ctx, 1).Return(existing, nil)
 
 		// Simulasi unique constraint violation saat update
 		pgErr := &pgconn.PgError{Code: "23505"}
-		expectedUpdated := &entity.Eselon{ID: 1, NamaEselon: "Eselon Duplikat"}
+		expectedUpdated := &entity.Eselon{ID: 1, NamaEselon: "Eselon Duplikat", Tingkat: 3}
 		mockRepo.On("Update", ctx, expectedUpdated).Return(pgErr)
 
 		res, err := svc.Update(ctx, 1, req)

@@ -40,9 +40,9 @@ func NewEselonRepository(db *pgxpool.Pool) EselonRepository {
 // ==========================================
 
 func (r *eselonRepository) Create(ctx context.Context, eselon *entity.Eselon) error {
-	query := `INSERT INTO eselon (nama_eselon) VALUES ($1) RETURNING id`
+	query := `INSERT INTO eselon (nama_eselon, tingkat) VALUES ($1, $2) RETURNING id`
 
-	err := r.db.QueryRow(ctx, query, eselon.NamaEselon).Scan(&eselon.ID)
+	err := r.db.QueryRow(ctx, query, eselon.NamaEselon, eselon.Tingkat).Scan(&eselon.ID)
 	if err != nil {
 		return err
 	}
@@ -51,10 +51,10 @@ func (r *eselonRepository) Create(ctx context.Context, eselon *entity.Eselon) er
 }
 
 func (r *eselonRepository) FindByID(ctx context.Context, id int) (*entity.Eselon, error) {
-	query := `SELECT id, nama_eselon FROM eselon WHERE id = $1`
+	query := `SELECT id, nama_eselon, tingkat FROM eselon WHERE id = $1`
 
 	var e entity.Eselon
-	err := r.db.QueryRow(ctx, query, id).Scan(&e.ID, &e.NamaEselon)
+	err := r.db.QueryRow(ctx, query, id).Scan(&e.ID, &e.NamaEselon, &e.Tingkat)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, err
@@ -66,7 +66,7 @@ func (r *eselonRepository) FindByID(ctx context.Context, id int) (*entity.Eselon
 }
 
 func (r *eselonRepository) FindAll(ctx context.Context) ([]*entity.Eselon, error) {
-	query := `SELECT id, nama_eselon FROM eselon ORDER BY id ASC`
+	query := `SELECT id, nama_eselon, tingkat FROM eselon ORDER BY tingkat ASC, id ASC`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -78,7 +78,7 @@ func (r *eselonRepository) FindAll(ctx context.Context) ([]*entity.Eselon, error
 
 	for rows.Next() {
 		var e entity.Eselon
-		if err := rows.Scan(&e.ID, &e.NamaEselon); err != nil {
+		if err := rows.Scan(&e.ID, &e.NamaEselon, &e.Tingkat); err != nil {
 			return nil, err
 		}
 		listEselon = append(listEselon, &e)
@@ -92,9 +92,9 @@ func (r *eselonRepository) FindAll(ctx context.Context) ([]*entity.Eselon, error
 }
 
 func (r *eselonRepository) Update(ctx context.Context, eselon *entity.Eselon) error {
-	query := `UPDATE eselon SET nama_eselon = $1 WHERE id = $2`
+	query := `UPDATE eselon SET nama_eselon = $1, tingkat = $2 WHERE id = $3`
 
-	commandTag, err := r.db.Exec(ctx, query, eselon.NamaEselon, eselon.ID)
+	commandTag, err := r.db.Exec(ctx, query, eselon.NamaEselon, eselon.Tingkat, eselon.ID)
 	if err != nil {
 		return err
 	}
