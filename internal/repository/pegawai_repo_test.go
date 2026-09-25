@@ -18,7 +18,6 @@ import (
 // ==========================================
 func cleanPegawaiTables(t *testing.T) {
 	ctx := context.Background()
-	// CASCADE akan hapus riwayat_golongan & riwayat_jabatan juga
 	_, err := testDB.Exec(ctx, "TRUNCATE TABLE pegawai RESTART IDENTITY CASCADE")
 	require.NoError(t, err, "Gagal membersihkan tabel pegawai")
 }
@@ -53,11 +52,12 @@ func setupPegawaiForeignKey(t *testing.T) (statusID, golonganID, jabatanID, satk
 	require.NoError(t, err, "Gagal seed master")
 
 	// Pastikan jenis & eselon ada untuk jabatan
+	// ← UPDATE: tambah tingkat di INSERT eselon
 	_, err = testDB.Exec(ctx, `
 		INSERT INTO jenis (id, nama_jenis) VALUES (1, 'Struktural')
 		ON CONFLICT (id) DO NOTHING;
 
-		INSERT INTO eselon (id, nama_eselon) VALUES (1, 'JPT Pratama')
+		INSERT INTO eselon (id, nama_eselon, tingkat) VALUES (1, 'JPT Pratama', 1)
 		ON CONFLICT (id) DO NOTHING;
 
 		INSERT INTO jabatan (id, nama_jabatan, jenis_id, eselon_id)
@@ -84,7 +84,7 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			UserID:          nil, // tanpa user
+			UserID:          nil,
 			StatusPegawaiID: statusID,
 			Nama:            "Budi Santoso",
 			GelarBelakang:   "S.Kom",
@@ -99,7 +99,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		require.NoError(t, err)
 		require.Greater(t, p.ID, 0)
 
-		// Verifikasi riwayat_golongan terbuat & aktif
 		var rgCount int
 		err = testDB.QueryRow(ctx,
 			"SELECT COUNT(*) FROM riwayat_golongan WHERE pegawai_id = $1 AND is_active = true", p.ID,
@@ -107,7 +106,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, 1, rgCount, "harus ada 1 riwayat golongan aktif")
 
-		// Verifikasi riwayat_jabatan terbuat & aktif
 		var rjCount int
 		err = testDB.QueryRow(ctx,
 			"SELECT COUNT(*) FROM riwayat_jabatan WHERE pegawai_id = $1 AND is_active = true", p.ID,
@@ -120,7 +118,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
-		// Buat user dulu
 		var userID int
 		err := testDB.QueryRow(ctx, `
 			INSERT INTO users (nip, password, role, is_active)
@@ -163,7 +160,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		require.NoError(t, err)
 		require.Greater(t, p.ID, 0)
 
-		// Cek riwayat_golongan TMT
 		var tmtGol, skGol string
 		err = testDB.QueryRow(ctx,
 			"SELECT tmt_golongan::text, nomor_sk FROM riwayat_golongan WHERE pegawai_id = $1", p.ID,
@@ -172,7 +168,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		require.Equal(t, "2020-01-15", tmtGol)
 		require.Equal(t, "SK-GOL/2020", skGol)
 
-		// Cek riwayat_jabatan TMT
 		var tmtJab, skJab string
 		err = testDB.QueryRow(ctx,
 			"SELECT tmt_jabatan::text, nomor_sk FROM riwayat_jabatan WHERE pegawai_id = $1", p.ID,
@@ -187,7 +182,7 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: 99999, // tidak ada
+			StatusPegawaiID: 99999,
 			Nama:            "Test FK",
 		}
 
@@ -221,7 +216,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		)
 		require.Error(t, err)
 
-		// Pastikan pegawai TIDAK tersimpan (rollback berhasil)
 		var count int
 		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai WHERE nama = 'Rollback Test'").Scan(&count)
 		require.Equal(t, 0, count, "pegawai harus ter-rollback")
@@ -244,7 +238,6 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		)
 		require.Error(t, err)
 
-		// Rollback pegawai + riwayat_golongan
 		var count int
 		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai WHERE nama = 'Rollback Jabatan'").Scan(&count)
 		require.Equal(t, 0, count)
@@ -283,7 +276,6 @@ func TestPegawaiRepository_FindByID(t *testing.T) {
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	// Setup 1 pegawai
 	p := &entity.Pegawai{
 		StatusPegawaiID: statusID,
 		Nama:            "Find Test",
@@ -302,7 +294,7 @@ func TestPegawaiRepository_FindByID(t *testing.T) {
 		require.NotNil(t, result)
 		require.Equal(t, "Find Test", result.Nama)
 		require.Equal(t, "Aktif", result.StatusPegawai)
-		require.Empty(t, result.NIP) // tanpa user
+		require.Empty(t, result.NIP)
 	})
 
 	t.Run("Negative Path - Tidak ditemukan", func(t *testing.T) {
@@ -338,7 +330,6 @@ func TestPegawaiRepository_FindByNIP(t *testing.T) {
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	// Buat user + pegawai
 	var userID int
 	testDB.QueryRow(ctx, `
 		INSERT INTO users (nip, password, role, is_active)
@@ -385,7 +376,6 @@ func TestPegawaiRepository_FindAll(t *testing.T) {
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	// Seed 25 pegawai
 	for i := 1; i <= 25; i++ {
 		p := &entity.Pegawai{
 			StatusPegawaiID: statusID,
@@ -546,12 +536,10 @@ func TestPegawaiRepository_Delete(t *testing.T) {
 		err := repo.Delete(ctx, p.ID)
 		require.NoError(t, err)
 
-		// Pastikan pegawai hilang
 		result, errFind := repo.FindByID(ctx, p.ID)
 		require.Error(t, errFind)
 		require.Nil(t, result)
 
-		// Pastikan riwayat ikut terhapus (CASCADE)
 		var rgCount, rjCount int
 		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_golongan WHERE pegawai_id = $1", p.ID).Scan(&rgCount)
 		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_jabatan WHERE pegawai_id = $1", p.ID).Scan(&rjCount)
@@ -643,7 +631,7 @@ func TestPegawaiRepository_NullUserID(t *testing.T) {
 
 	t.Run("Happy Path - Pegawai tanpa user_id bisa di-select", func(t *testing.T) {
 		p := &entity.Pegawai{
-			UserID:          nil, // NULL
+			UserID:          nil,
 			StatusPegawaiID: statusID,
 			Nama:            "Tanpa User",
 		}
@@ -656,7 +644,6 @@ func TestPegawaiRepository_NullUserID(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		// Test: SELECT harus handle NULL u.nip tanpa error
 		result, err := repo.FindByID(ctx, p.ID)
 		require.NoError(t, err, "harus bisa scan NULL u.nip")
 		require.NotNil(t, result)
@@ -668,7 +655,6 @@ func TestPegawaiRepository_NullUserID(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
-		// Pegawai tanpa user
 		repo.CreateWithRiwayat(ctx, &entity.Pegawai{
 			UserID:          nil,
 			StatusPegawaiID: statusID,
@@ -677,7 +663,6 @@ func TestPegawaiRepository_NullUserID(t *testing.T) {
 			"2026-01-01", "",
 			"2026-01-01", "")
 
-		// Pegawai dengan user
 		var userID int
 		testDB.QueryRow(ctx, `
 			INSERT INTO users (nip, password, role, is_active)

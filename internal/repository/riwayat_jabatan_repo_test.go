@@ -41,10 +41,11 @@ func setupRiwayatJabatanMaster(t *testing.T) (pegawaiID, jabatanID, satkerID1, s
 	require.NoError(t, err, "Gagal truncate master")
 
 	// Seed status_pegawai
+	// ← UPDATE: tambah tingkat di INSERT eselon
 	_, err = testDB.Exec(ctx, `
 		INSERT INTO status_pegawai (id, nama_status) VALUES (1, 'Aktif');
 		INSERT INTO jenis (id, nama_jenis) VALUES (1, 'Struktural');
-		INSERT INTO eselon (id, nama_eselon) VALUES (1, 'JPT Pratama');
+		INSERT INTO eselon (id, nama_eselon, tingkat) VALUES (1, 'JPT Pratama', 1);
 		INSERT INTO jabatan (id, nama_jabatan, jenis_id, eselon_id) VALUES
 			(1, 'Kepala Dinas', 1, 1),
 			(2, 'Sekretaris', 1, 1);
@@ -224,7 +225,6 @@ func TestRiwayatJabatanRepository_FindByPegawaiID(t *testing.T) {
 	pegawaiID, jabID, satkerID1, satkerID2 := setupRiwayatJabatanMaster(t)
 
 	t.Run("Happy Path - Urut: aktif dulu, lalu TMT DESC", func(t *testing.T) {
-		// Insert 3 riwayat
 		rj1 := &entity.RiwayatJabatan{
 			PegawaiID:     pegawaiID,
 			JabatanID:     jabID,
@@ -255,11 +255,9 @@ func TestRiwayatJabatanRepository_FindByPegawaiID(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, results, 3)
 
-		// Yang aktif di depan
 		require.True(t, results[0].IsActive)
 		require.Equal(t, satkerID1, results[0].SatuanKerjaID)
 
-		// Sisanya urut TMT DESC
 		require.False(t, results[1].IsActive)
 		require.Equal(t, satkerID2, results[1].SatuanKerjaID)
 		require.False(t, results[2].IsActive)
@@ -302,7 +300,6 @@ func TestRiwayatJabatanRepository_Update(t *testing.T) {
 		}
 		repo.Create(ctx, rj)
 
-		// Update: pindah satker & aktifkan
 		rj.SatuanKerjaID = satkerID2
 		rj.NomorSK = "SK-Baru"
 		rj.IsActive = true
@@ -310,7 +307,6 @@ func TestRiwayatJabatanRepository_Update(t *testing.T) {
 		err := repo.Update(ctx, rj)
 		require.NoError(t, err)
 
-		// Verifikasi
 		updated, _ := repo.FindByID(ctx, rj.ID)
 		require.Equal(t, satkerID2, updated.SatuanKerjaID)
 		require.Equal(t, "SK-Baru", updated.NomorSK)
@@ -448,7 +444,6 @@ func TestRiwayatJabatanRepository_DeactivateAllByPegawaiID(t *testing.T) {
 	pegawaiID, jabID, satkerID1, satkerID2 := setupRiwayatJabatanMaster(t)
 
 	t.Run("Happy Path - Semua riwayat aktif jadi non-aktif", func(t *testing.T) {
-		// Insert 3 riwayat aktif (skenario kotor)
 		for i, skID := range []int{satkerID1, satkerID2, satkerID1} {
 			rj := &entity.RiwayatJabatan{
 				PegawaiID:     pegawaiID,
@@ -461,11 +456,9 @@ func TestRiwayatJabatanRepository_DeactivateAllByPegawaiID(t *testing.T) {
 			repo.Create(ctx, rj)
 		}
 
-		// Deactivate semua
 		err := repo.DeactivateAllByPegawaiID(ctx, pegawaiID)
 		require.NoError(t, err)
 
-		// Verifikasi
 		results, _ := repo.FindByPegawaiID(ctx, pegawaiID)
 		for _, rj := range results {
 			require.False(t, rj.IsActive, "semua riwayat harus non-aktif")
@@ -517,7 +510,6 @@ func TestRiwayatJabatanRepository_SingleActiveLogic(t *testing.T) {
 	pegawaiID, jabID, satkerID1, satkerID2 := setupRiwayatJabatanMaster(t)
 
 	t.Run("State Transition - Mutasi jabatan 3x", func(t *testing.T) {
-		// Riwayat 1: Staf di Dinas Pendidikan
 		rj1 := &entity.RiwayatJabatan{
 			PegawaiID:     pegawaiID,
 			JabatanID:     jabID,
@@ -527,7 +519,6 @@ func TestRiwayatJabatanRepository_SingleActiveLogic(t *testing.T) {
 		}
 		repo.Create(ctx, rj1)
 
-		// Riwayat 2: Pindah ke Dinas Kesehatan
 		repo.DeactivateAllByPegawaiID(ctx, pegawaiID)
 		rj2 := &entity.RiwayatJabatan{
 			PegawaiID:     pegawaiID,
@@ -538,7 +529,6 @@ func TestRiwayatJabatanRepository_SingleActiveLogic(t *testing.T) {
 		}
 		repo.Create(ctx, rj2)
 
-		// Riwayat 3: Kembali ke Dinas Pendidikan
 		repo.DeactivateAllByPegawaiID(ctx, pegawaiID)
 		rj3 := &entity.RiwayatJabatan{
 			PegawaiID:     pegawaiID,
@@ -549,7 +539,6 @@ func TestRiwayatJabatanRepository_SingleActiveLogic(t *testing.T) {
 		}
 		repo.Create(ctx, rj3)
 
-		// Verifikasi: hanya 1 yang aktif
 		results, _ := repo.FindByPegawaiID(ctx, pegawaiID)
 		require.Len(t, results, 3)
 
@@ -609,7 +598,6 @@ func TestRiwayatJabatanRepository_Concurrency(t *testing.T) {
 		cleanRiwayatJabatanTable(t)
 		pID, jID, sID, _ := setupRiwayatJabatanMaster(t)
 
-		// Seed 1 riwayat aktif
 		rj := &entity.RiwayatJabatan{
 			PegawaiID:     pID,
 			JabatanID:     jID,
@@ -641,7 +629,6 @@ func TestRiwayatJabatanRepository_Concurrency(t *testing.T) {
 
 		wg.Wait()
 
-		// Verifikasi: tidak crash, hasil bervariasi
 		results, err := repo.FindByPegawaiID(ctx, pID)
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, len(results), 2)

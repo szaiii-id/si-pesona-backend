@@ -32,7 +32,9 @@ func setupForeignKey(t *testing.T) (jenisID, eselonID int) {
 	_, err := testDB.Exec(ctx, `
 		INSERT INTO jenis (id, nama_jenis) VALUES (1, 'Struktural'), (2, 'JFU')
 		ON CONFLICT (id) DO NOTHING;
-		INSERT INTO eselon (id, nama_eselon) VALUES (1, 'JPT Pratama'), (2, 'Non Eselon')
+		INSERT INTO eselon (id, nama_eselon, tingkat) VALUES 
+			(1, 'JPT Pratama', 1), 
+			(2, 'Non Eselon', 4)
 		ON CONFLICT (id) DO NOTHING;
 	`)
 	require.NoError(t, err, "Gagal seeding data master jenis & eselon")
@@ -73,7 +75,6 @@ func TestJabatanRepository_Create(t *testing.T) {
 
 		require.Error(t, err2)
 
-		// Verifikasi error PostgreSQL Unique Violation (23505)
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err2, &pgErr)
 		require.Equal(t, "23505", pgErr.Code, "Harus Unique Violation")
@@ -82,7 +83,7 @@ func TestJabatanRepository_Create(t *testing.T) {
 	t.Run("Negative Path - Foreign Key Violation (23503)", func(t *testing.T) {
 		jabatan := &entity.Jabatan{
 			NamaJabatan: "Jabatan Hantu",
-			JenisID:     99999, // tidak ada
+			JenisID:     99999,
 			EselonID:    eselonID,
 		}
 
@@ -103,7 +104,6 @@ func TestJabatanRepository_Create(t *testing.T) {
 		}
 
 		err := repo.Create(ctx, jabatan)
-		// Sesuaikan dengan skema: VARCHAR(255) → error, TEXT → sukses
 		require.Error(t, err)
 	})
 
@@ -115,9 +115,6 @@ func TestJabatanRepository_Create(t *testing.T) {
 		}
 
 		err := repo.Create(ctx, jabatan)
-		// Sesuaikan dengan skema
-		// NOT NULL + CHECK(nama <> '') → error
-		// NOT NULL saja → sukses
 		_ = err
 	})
 
@@ -129,7 +126,7 @@ func TestJabatanRepository_Create(t *testing.T) {
 		}
 
 		err := repo.Create(ctx, jabatan)
-		require.Error(t, err) // FK violation
+		require.Error(t, err)
 
 		var pgErr *pgconn.PgError
 		require.ErrorAs(t, err, &pgErr)
@@ -165,7 +162,6 @@ func TestJabatanRepository_Create(t *testing.T) {
 		}
 		err := repo.Create(ctx, jabatan)
 		require.NoError(t, err)
-		// Repository tidak trim; trim dilakukan di service.
 		require.Equal(t, "  Jabatan Spasi  ", jabatan.NamaJabatan)
 	})
 }
@@ -180,7 +176,6 @@ func TestJabatanRepository_FindByID(t *testing.T) {
 	ctx := context.Background()
 	jenisID, eselonID := setupForeignKey(t)
 
-	// Setup data awal
 	jabatan := &entity.Jabatan{NamaJabatan: "Sekretaris", JenisID: jenisID, EselonID: eselonID}
 	repo.Create(ctx, jabatan)
 
@@ -269,7 +264,6 @@ func TestJabatanRepository_FindAll(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, results, 1000)
 
-		// Verifikasi urutan ASC
 		for i := 1; i < len(results); i++ {
 			require.Less(t, results[i-1].ID, results[i].ID)
 		}
@@ -294,7 +288,6 @@ func TestJabatanRepository_Update(t *testing.T) {
 		err := repo.Update(ctx, jabatan)
 		require.NoError(t, err)
 
-		// Verifikasi Data Integrity
 		updated, _ := repo.FindByID(ctx, jabatan.ID)
 		require.Equal(t, "Staf Luar Biasa", updated.NamaJabatan)
 	})
@@ -330,7 +323,7 @@ func TestJabatanRepository_Update(t *testing.T) {
 		jabatan := &entity.Jabatan{NamaJabatan: "Update FK", JenisID: jenisID, EselonID: eselonID}
 		repo.Create(ctx, jabatan)
 
-		jabatan.JenisID = 99999 // tidak ada
+		jabatan.JenisID = 99999
 		err := repo.Update(ctx, jabatan)
 
 		require.Error(t, err)
@@ -492,12 +485,10 @@ func TestJabatanRepository_Concurrency(t *testing.T) {
 		}
 		wg.Wait()
 
-		// Semua harus sukses karena nama unik
 		for i, err := range errs {
 			require.NoError(t, err, "goroutine %d gagal", i)
 		}
 
-		// Verifikasi total data
 		results, err := repo.FindAll(ctx)
 		require.NoError(t, err)
 		require.Len(t, results, goroutines)

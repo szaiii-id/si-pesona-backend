@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"si-pesona-backend/internal/apperror" // Sesuaikan dengan module path Anda
+	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
 
 	"github.com/go-chi/chi/v5"
@@ -83,10 +83,10 @@ func TestEselonHandler_Create(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: "Eselon I.a"}
-		mockResp := &dto.EselonResponse{ID: 1, NamaEselon: "Eselon I.a"}
+		// ← UPDATE: tambah Tingkat
+		reqBody := &dto.EselonRequest{NamaEselon: "Eselon I.a", Tingkat: 1}
+		mockResp := &dto.EselonResponse{ID: 1, NamaEselon: "Eselon I.a", Tingkat: 1}
 
-		// Expectation: Service dipanggil tepat 1x
 		mockSvc.On("Create", mock.Anything, reqBody).Return(mockResp, nil).Once()
 
 		body, _ := json.Marshal(reqBody)
@@ -103,8 +103,8 @@ func TestEselonHandler_Create(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		// Kirim request kosong (karena NamaEselon di-tag dengan validate:"required")
-		reqBody := &dto.EselonRequest{NamaEselon: ""}
+		// Kirim request kosong
+		reqBody := &dto.EselonRequest{NamaEselon: "", Tingkat: 1}
 		body, _ := json.Marshal(reqBody)
 
 		req, _ := http.NewRequest(http.MethodPost, "/eselon/", bytes.NewBuffer(body))
@@ -113,7 +113,6 @@ func TestEselonHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		// Behavioral: Service HARUS TIDAK dipanggil karena validasi gagal duluan
 		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
@@ -122,7 +121,6 @@ func TestEselonHandler_Create(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		// Body bukan JSON valid
 		invalidBody := bytes.NewBufferString("{invalid json")
 
 		req, _ := http.NewRequest(http.MethodPost, "/eselon/", invalidBody)
@@ -131,7 +129,6 @@ func TestEselonHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		// Service tidak dipanggil karena decode JSON gagal
 		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
@@ -140,7 +137,8 @@ func TestEselonHandler_Create(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: "Eselon Duplikat"}
+		// ← UPDATE: tambah Tingkat
+		reqBody := &dto.EselonRequest{NamaEselon: "Eselon Duplikat", Tingkat: 2}
 		mockSvc.On("Create", mock.Anything, reqBody).Return(nil, apperror.ErrDuplicateData).Once()
 
 		body, _ := json.Marshal(reqBody)
@@ -149,8 +147,6 @@ func TestEselonHandler_Create(t *testing.T) {
 
 		router.ServeHTTP(w, req)
 
-		// Status tergantung mapping apperror.ErrDuplicateData di response.Error
-		// Umumnya 409 Conflict atau 400 Bad Request
 		require.True(t,
 			w.Code == http.StatusConflict || w.Code == http.StatusBadRequest,
 			"expected 409 or 400, got %d", w.Code,
@@ -168,9 +164,10 @@ func TestEselonHandler_GetAll(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
+		// ← UPDATE: tambah Tingkat di response
 		mockResp := []*dto.EselonResponse{
-			{ID: 1, NamaEselon: "Eselon I"},
-			{ID: 2, NamaEselon: "Eselon II"},
+			{ID: 1, NamaEselon: "Eselon I", Tingkat: 1},
+			{ID: 2, NamaEselon: "Eselon II", Tingkat: 2},
 		}
 		mockSvc.On("GetAll", mock.Anything).Return(mockResp, nil).Once()
 
@@ -187,7 +184,6 @@ func TestEselonHandler_GetAll(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		// Empty array
 		mockResp := []*dto.EselonResponse{}
 		mockSvc.On("GetAll", mock.Anything).Return(mockResp, nil).Once()
 
@@ -228,7 +224,8 @@ func TestEselonHandler_GetByID(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		mockResp := &dto.EselonResponse{ID: 5, NamaEselon: "Eselon II.a"}
+		// ← UPDATE: tambah Tingkat di response
+		mockResp := &dto.EselonResponse{ID: 5, NamaEselon: "Eselon II.a", Tingkat: 2}
 		mockSvc.On("GetByID", mock.Anything, 5).Return(mockResp, nil).Once()
 
 		req, _ := http.NewRequest(http.MethodGet, "/eselon/5", nil)
@@ -247,7 +244,6 @@ func TestEselonHandler_GetByID(t *testing.T) {
 		w := httptest.NewRecorder()
 		router.ServeHTTP(w, req)
 
-		// Karena parse int gagal (Atoi), handler melempar apperror.ErrInvalidInput
 		require.Equal(t, http.StatusBadRequest, w.Code)
 		mockSvc.AssertNotCalled(t, "GetByID", mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
@@ -277,8 +273,9 @@ func TestEselonHandler_Update(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: "Eselon III.a"}
-		mockResp := &dto.EselonResponse{ID: 2, NamaEselon: "Eselon III.a"}
+		// ← UPDATE: tambah Tingkat
+		reqBody := &dto.EselonRequest{NamaEselon: "Eselon III.a", Tingkat: 3}
+		mockResp := &dto.EselonResponse{ID: 2, NamaEselon: "Eselon III.a", Tingkat: 3}
 
 		mockSvc.On("Update", mock.Anything, 2, reqBody).Return(mockResp, nil).Once()
 
@@ -296,7 +293,8 @@ func TestEselonHandler_Update(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: "Eselon III.a"}
+		// ← UPDATE: tambah Tingkat
+		reqBody := &dto.EselonRequest{NamaEselon: "Eselon III.a", Tingkat: 3}
 		body, _ := json.Marshal(reqBody)
 
 		req, _ := http.NewRequest(http.MethodPut, "/eselon/abc", bytes.NewBuffer(body))
@@ -313,7 +311,8 @@ func TestEselonHandler_Update(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: ""}
+		// ← UPDATE: tambah Tingkat (nama kosong, tingkat valid)
+		reqBody := &dto.EselonRequest{NamaEselon: "", Tingkat: 1}
 		body, _ := json.Marshal(reqBody)
 
 		req, _ := http.NewRequest(http.MethodPut, "/eselon/2", bytes.NewBuffer(body))
@@ -346,7 +345,8 @@ func TestEselonHandler_Update(t *testing.T) {
 		mockSvc := new(MockEselonService)
 		router := setupTestEselonRouter(mockSvc)
 
-		reqBody := &dto.EselonRequest{NamaEselon: "Eselon Fiktif"}
+		// ← UPDATE: tambah Tingkat
+		reqBody := &dto.EselonRequest{NamaEselon: "Eselon Fiktif", Tingkat: 1}
 		mockSvc.On("Update", mock.Anything, 9999, reqBody).Return(nil, apperror.ErrNotFound).Once()
 
 		body, _ := json.Marshal(reqBody)
