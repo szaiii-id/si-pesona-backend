@@ -40,9 +40,9 @@ func NewSatkerRepository(db *pgxpool.Pool) SatkerRepository {
 // ==========================================
 
 func (r *satkerRepository) Create(ctx context.Context, satker *entity.SatuanKerja) error {
-	query := `INSERT INTO satuan_kerja (nama_satuan_kerja) VALUES ($1) RETURNING id`
+	query := `INSERT INTO satuan_kerja (nama_satuan_kerja, alias) VALUES ($1, NULLIF($2, '')) RETURNING id`
 
-	err := r.db.QueryRow(ctx, query, satker.NamaSatuanKerja).Scan(&satker.ID)
+	err := r.db.QueryRow(ctx, query, satker.NamaSatuanKerja, satker.Alias).Scan(&satker.ID)
 	if err != nil {
 		return err
 	}
@@ -51,10 +51,10 @@ func (r *satkerRepository) Create(ctx context.Context, satker *entity.SatuanKerj
 }
 
 func (r *satkerRepository) FindByID(ctx context.Context, id int64) (*entity.SatuanKerja, error) {
-	query := `SELECT id, nama_satuan_kerja FROM satuan_kerja WHERE id = $1`
+	query := `SELECT id, nama_satuan_kerja, COALESCE(alias, '') FROM satuan_kerja WHERE id = $1`
 
 	var satker entity.SatuanKerja
-	err := r.db.QueryRow(ctx, query, id).Scan(&satker.ID, &satker.NamaSatuanKerja)
+	err := r.db.QueryRow(ctx, query, id).Scan(&satker.ID, &satker.NamaSatuanKerja, &satker.Alias)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, err
@@ -66,7 +66,7 @@ func (r *satkerRepository) FindByID(ctx context.Context, id int64) (*entity.Satu
 }
 
 func (r *satkerRepository) FindAll(ctx context.Context) ([]*entity.SatuanKerja, error) {
-	query := `SELECT id, nama_satuan_kerja FROM satuan_kerja ORDER BY nama_satuan_kerja ASC`
+	query := `SELECT id, nama_satuan_kerja, COALESCE(alias, '') FROM satuan_kerja ORDER BY nama_satuan_kerja ASC`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -78,7 +78,7 @@ func (r *satkerRepository) FindAll(ctx context.Context) ([]*entity.SatuanKerja, 
 
 	for rows.Next() {
 		var satker entity.SatuanKerja
-		if err := rows.Scan(&satker.ID, &satker.NamaSatuanKerja); err != nil {
+		if err := rows.Scan(&satker.ID, &satker.NamaSatuanKerja, &satker.Alias); err != nil {
 			return nil, err
 		}
 		listSatker = append(listSatker, &satker)
@@ -92,9 +92,9 @@ func (r *satkerRepository) FindAll(ctx context.Context) ([]*entity.SatuanKerja, 
 }
 
 func (r *satkerRepository) Update(ctx context.Context, satker *entity.SatuanKerja) error {
-	query := `UPDATE satuan_kerja SET nama_satuan_kerja = $1 WHERE id = $2`
+	query := `UPDATE satuan_kerja SET nama_satuan_kerja = $1, alias = NULLIF($2, '') WHERE id = $3`
 
-	commandTag, err := r.db.Exec(ctx, query, satker.NamaSatuanKerja, satker.ID)
+	commandTag, err := r.db.Exec(ctx, query, satker.NamaSatuanKerja, satker.Alias, satker.ID)
 	if err != nil {
 		return err
 	}

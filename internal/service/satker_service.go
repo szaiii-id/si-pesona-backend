@@ -45,9 +45,11 @@ func NewSatkerService(repo repository.SatkerRepository) SatkerService {
 func (s *satkerService) Create(ctx context.Context, req *dto.CreateSatkerRequest) (*dto.SatkerResponse, error) {
 	// Bisnis Logika: Bersihkan spasi kosong di awal/akhir input
 	cleanName := strings.TrimSpace(req.NamaSatuanKerja)
+	cleanAlias := strings.TrimSpace(req.Alias)
 
 	satker := &entity.SatuanKerja{
 		NamaSatuanKerja: cleanName,
+		Alias:           cleanAlias,
 	}
 
 	err := s.repo.Create(ctx, satker)
@@ -103,6 +105,7 @@ func (s *satkerService) Update(ctx context.Context, id int64, req *dto.UpdateSat
 
 	// Update field yang diperbolehkan
 	satker.NamaSatuanKerja = strings.TrimSpace(req.NamaSatuanKerja)
+	satker.Alias = strings.TrimSpace(req.Alias)
 
 	err = s.repo.Update(ctx, satker)
 	if err != nil {
@@ -130,10 +133,10 @@ func (s *satkerService) Delete(ctx context.Context, id int64) error {
 // ==========================================
 // 4. HELPER FUNCTION (PRIVATE)
 // ==========================================
-// Memisahkan fungsi mapping agar kode lebih bersih dan dapat digunakan ulang (DRY)
 func (s *satkerService) toResponse(satker *entity.SatuanKerja) *dto.SatkerResponse {
 	return &dto.SatkerResponse{
 		ID:              satker.ID,
 		NamaSatuanKerja: satker.NamaSatuanKerja,
+		Alias:           satker.Alias,
 	}
 }

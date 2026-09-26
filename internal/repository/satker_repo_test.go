@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"si-pesona-backend/internal/entity" // Sesuaikan dengan module Anda
+	"si-pesona-backend/internal/entity"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
@@ -36,23 +36,70 @@ func TestSatkerRepository_Create(t *testing.T) {
 
 		err := repo.Create(ctx, satker)
 
-		// Memastikan tidak ada error saat insert
 		require.NoError(t, err)
-		// Memastikan ID terisi dari RETURNING id PostgreSQL
 		require.Greater(t, satker.ID, int64(0))
 	})
 
+	t.Run("Happy Path - Berhasil menyimpan dengan alias", func(t *testing.T) {
+		satker := &entity.SatuanKerja{
+			NamaSatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+			Alias:           "Unpeg",
+		}
+
+		err := repo.Create(ctx, satker)
+
+		require.NoError(t, err)
+		require.Greater(t, satker.ID, int64(0))
+
+		// Verify: alias tersimpan benar
+		result, err := repo.FindByID(ctx, satker.ID)
+		require.NoError(t, err)
+		require.Equal(t, "Unpeg", result.Alias)
+	})
+
+	t.Run("Happy Path - Alias kosong disimpan sebagai NULL", func(t *testing.T) {
+		satker := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Tanpa Alias",
+			Alias:           "",
+		}
+
+		err := repo.Create(ctx, satker)
+		require.NoError(t, err)
+
+		// Verify: alias di DB = '' (COALESCE)
+		result, err := repo.FindByID(ctx, satker.ID)
+		require.NoError(t, err)
+		require.Equal(t, "", result.Alias)
+	})
+
 	t.Run("Negative Path - Error duplikat data (Unique Constraint)", func(t *testing.T) {
-		// Insert data pertama
+		cleanSatkerTable(t)
+
 		satker1 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Pendidikan"}
 		err1 := repo.Create(ctx, satker1)
 		require.NoError(t, err1)
 
-		// Insert data kedua dengan nama yang sama persis
 		satker2 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Pendidikan"}
 		err2 := repo.Create(ctx, satker2)
 
-		// Harus menghasilkan error dari PostgreSQL (Duplikat)
+		require.Error(t, err2)
+	})
+
+	t.Run("Negative Path - Alias duplikat (Unique Constraint)", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		s1 := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas A",
+			Alias:           "DA",
+		}
+		err1 := repo.Create(ctx, s1)
+		require.NoError(t, err1)
+
+		s2 := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas B",
+			Alias:           "DA",
+		}
+		err2 := repo.Create(ctx, s2)
 		require.Error(t, err2)
 	})
 
@@ -62,11 +109,7 @@ func TestSatkerRepository_Create(t *testing.T) {
 
 		err := repo.Create(ctx, satker)
 
-		// Assertion ini tergantung skema DB Anda.
-		// - Kalau kolom VARCHAR(255) → harus error.
-		// - Kalau kolom TEXT → harus sukses.
-		// Sesuaikan dengan skema migrasi Anda.
-		require.Error(t, err) // asumsi VARCHAR(255)
+		require.Error(t, err)
 	})
 
 	t.Run("Boundary Value - Nama satker kosong (string empty)", func(t *testing.T) {
@@ -74,11 +117,20 @@ func TestSatkerRepository_Create(t *testing.T) {
 
 		err := repo.Create(ctx, satker)
 
-		// Assertion ini tergantung skema DB Anda.
-		// - Kalau kolom NOT NULL + CHECK (nama <> '') → harus error.
-		// - Kalau kolom hanya NOT NULL → harus sukses.
-		// Sesuaikan dengan skema migrasi Anda.
 		require.NoError(t, err)
+	})
+
+	t.Run("Boundary Value - Alias sangat panjang (100 karakter)", func(t *testing.T) {
+		longAlias := strings.Repeat("X", 100)
+		satker := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Alias Panjang",
+			Alias:           longAlias,
+		}
+
+		err := repo.Create(ctx, satker)
+
+		// Asumsi VARCHAR(50) → error
+		require.Error(t, err)
 	})
 
 	t.Run("Equivalence - Nama dengan karakter unicode", func(t *testing.T) {
@@ -100,6 +152,19 @@ func TestSatkerRepository_Create(t *testing.T) {
 		require.NoError(t, err)
 		// Repository tidak trim; trim dilakukan di service.
 		require.Equal(t, "  Dinas Spasi  ", satker.NamaSatuanKerja)
+	})
+
+	t.Run("Equivalence - Alias dengan leading/trailing space", func(t *testing.T) {
+		satker := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Alias Spasi",
+			Alias:           "  DAS  ",
+		}
+		err := repo.Create(ctx, satker)
+		require.NoError(t, err)
+
+		// Repository tidak trim; trim dilakukan di service.
+		result, _ := repo.FindByID(ctx, satker.ID)
+		require.Equal(t, "  DAS  ", result.Alias)
 	})
 }
 
@@ -124,12 +189,25 @@ func TestSatkerRepository_FindByID(t *testing.T) {
 		require.Equal(t, satker.NamaSatuanKerja, result.NamaSatuanKerja)
 	})
 
+	t.Run("Happy Path - Data dengan alias ditemukan", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		s := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Pariwisata",
+			Alias:           "Disparda",
+		}
+		repo.Create(ctx, s)
+
+		result, err := repo.FindByID(ctx, s.ID)
+
+		require.NoError(t, err)
+		require.Equal(t, "Disparda", result.Alias)
+	})
+
 	t.Run("Negative Path - Data tidak ditemukan (Error Handling)", func(t *testing.T) {
-		// Menggunakan ID sembarang yang belum pernah di-insert
 		result, err := repo.FindByID(ctx, 9999)
 
 		require.Error(t, err)
-		// Memastikan error yang dikembalikan benar-benar pgx.ErrNoRows
 		require.Equal(t, pgx.ErrNoRows, err)
 		require.Nil(t, result)
 	})
@@ -161,7 +239,6 @@ func TestSatkerRepository_FindAll(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("Happy Path - Mengembalikan list berurutan berdasarkan nama (ASC)", func(t *testing.T) {
-		// Insert 2 data dengan urutan acak
 		repo.Create(ctx, &entity.SatuanKerja{NamaSatuanKerja: "Zebra Dept"})
 		repo.Create(ctx, &entity.SatuanKerja{NamaSatuanKerja: "Alpha Dept"})
 
@@ -169,9 +246,39 @@ func TestSatkerRepository_FindAll(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Len(t, results, 2)
-		// Memastikan hasil terurut berdasarkan nama (Alpha duluan, lalu Zebra)
 		require.Equal(t, "Alpha Dept", results[0].NamaSatuanKerja)
 		require.Equal(t, "Zebra Dept", results[1].NamaSatuanKerja)
+	})
+
+	t.Run("Happy Path - List dengan alias", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		repo.Create(ctx, &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas A",
+			Alias:           "DA",
+		})
+		repo.Create(ctx, &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas B",
+			Alias:           "",
+		})
+
+		results, err := repo.FindAll(ctx)
+
+		require.NoError(t, err)
+		require.Len(t, results, 2)
+
+		var dinasA, dinasB *entity.SatuanKerja
+		for _, r := range results {
+			if r.NamaSatuanKerja == "Dinas A" {
+				dinasA = r
+			}
+			if r.NamaSatuanKerja == "Dinas B" {
+				dinasB = r
+			}
+		}
+
+		require.Equal(t, "DA", dinasA.Alias)
+		require.Equal(t, "", dinasB.Alias)
 	})
 
 	t.Run("Edge Case - Database kosong, return nil/empty", func(t *testing.T) {
@@ -186,8 +293,6 @@ func TestSatkerRepository_FindAll(t *testing.T) {
 	t.Run("Edge Case - Banyak data (1000 row)", func(t *testing.T) {
 		cleanSatkerTable(t)
 
-		// Setiap iterasi menggunakan nama yang UNIK untuk menghindari
-		// pelanggaran UNIQUE constraint pada kolom nama_satuan_kerja.
 		for i := 0; i < 1000; i++ {
 			err := repo.Create(ctx, &entity.SatuanKerja{
 				NamaSatuanKerja: "Satker Bulk " + strconv.Itoa(i),
@@ -200,7 +305,6 @@ func TestSatkerRepository_FindAll(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, results, 1000)
 
-		// Verifikasi urutan ASC berdasarkan nama
 		for i := 1; i < len(results); i++ {
 			require.LessOrEqual(t,
 				results[i-1].NamaSatuanKerja,
@@ -219,7 +323,6 @@ func TestSatkerRepository_Update(t *testing.T) {
 	repo := NewSatkerRepository(testDB)
 	ctx := context.Background()
 
-	// Setup data awal
 	satker := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Pariwisata"}
 	repo.Create(ctx, satker)
 
@@ -228,9 +331,42 @@ func TestSatkerRepository_Update(t *testing.T) {
 		err := repo.Update(ctx, satker)
 		require.NoError(t, err)
 
-		// Verifikasi Data Integrity: Tarik ulang dari DB untuk memastikan benar-benar berubah
 		updatedSatker, _ := repo.FindByID(ctx, satker.ID)
 		require.Equal(t, "Dinas Pariwisata & Budaya", updatedSatker.NamaSatuanKerja)
+	})
+
+	t.Run("Happy Path - Update alias berhasil", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		s := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas C",
+			Alias:           "DC",
+		}
+		repo.Create(ctx, s)
+
+		s.Alias = "DC-New"
+		err := repo.Update(ctx, s)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, s.ID)
+		require.Equal(t, "DC-New", updated.Alias)
+	})
+
+	t.Run("Happy Path - Update alias ke kosong (NULL)", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		s := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas D",
+			Alias:           "DD",
+		}
+		repo.Create(ctx, s)
+
+		s.Alias = ""
+		err := repo.Update(ctx, s)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, s.ID)
+		require.Equal(t, "", updated.Alias)
 	})
 
 	t.Run("Negative Path - Update ID yang tidak ada", func(t *testing.T) {
@@ -244,17 +380,29 @@ func TestSatkerRepository_Update(t *testing.T) {
 	t.Run("Boundary Value - Update ke nama yang sudah dipakai (Unique Constraint)", func(t *testing.T) {
 		cleanSatkerTable(t)
 
-		// Insert 2 data
 		s1 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas A"}
 		s2 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas B"}
 		repo.Create(ctx, s1)
 		repo.Create(ctx, s2)
 
-		// Update s2 → nama yang sama dengan s1
 		s2.NamaSatuanKerja = "Dinas A"
 		err := repo.Update(ctx, s2)
 
-		require.Error(t, err) // unique constraint
+		require.Error(t, err)
+	})
+
+	t.Run("Boundary Value - Update ke alias yang sudah dipakai (Unique Constraint)", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		s1 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas A", Alias: "DA"}
+		s2 := &entity.SatuanKerja{NamaSatuanKerja: "Dinas B", Alias: "DB"}
+		repo.Create(ctx, s1)
+		repo.Create(ctx, s2)
+
+		s2.Alias = "DA"
+		err := repo.Update(ctx, s2)
+
+		require.Error(t, err)
 	})
 }
 
@@ -274,7 +422,6 @@ func TestSatkerRepository_Delete(t *testing.T) {
 		err := repo.Delete(ctx, satker.ID)
 		require.NoError(t, err)
 
-		// Verifikasi Data Integrity: Tarik ulang, pastikan sudah hilang (ErrNoRows)
 		result, errFind := repo.FindByID(ctx, satker.ID)
 		require.Error(t, errFind)
 		require.Equal(t, pgx.ErrNoRows, errFind)
@@ -294,11 +441,9 @@ func TestSatkerRepository_Delete(t *testing.T) {
 		satkerIdem := &entity.SatuanKerja{NamaSatuanKerja: "Satker Idempotent"}
 		repo.Create(ctx, satkerIdem)
 
-		// Delete pertama: sukses
 		err1 := repo.Delete(ctx, satkerIdem.ID)
 		require.NoError(t, err1)
 
-		// Delete kedua: ErrNoRows (karena sudah tidak ada)
 		err2 := repo.Delete(ctx, satkerIdem.ID)
 		require.Equal(t, pgx.ErrNoRows, err2)
 	})
@@ -344,7 +489,6 @@ func TestSatkerRepository_Concurrency(t *testing.T) {
 		}
 		wg.Wait()
 
-		// Hitung sukses vs gagal
 		successCount := 0
 		for _, err := range errs {
 			if err == nil {
@@ -352,8 +496,37 @@ func TestSatkerRepository_Concurrency(t *testing.T) {
 			}
 		}
 
-		// Hanya 1 yang boleh sukses, sisanya harus error unique constraint
 		require.Equal(t, 1, successCount, "hanya 1 goroutine yang boleh sukses insert")
+	})
+
+	t.Run("Concurrency - Dua goroutine insert alias sama", func(t *testing.T) {
+		cleanSatkerTable(t)
+
+		const goroutines = 5
+		var wg sync.WaitGroup
+		errs := make([]error, goroutines)
+
+		for i := 0; i < goroutines; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				satker := &entity.SatuanKerja{
+					NamaSatuanKerja: "Satker Alias Race " + strconv.Itoa(idx),
+					Alias:           "RACE",
+				}
+				errs[idx] = repo.Create(ctx, satker)
+			}(i)
+		}
+		wg.Wait()
+
+		successCount := 0
+		for _, err := range errs {
+			if err == nil {
+				successCount++
+			}
+		}
+
+		require.Equal(t, 1, successCount, "hanya 1 goroutine yang boleh sukses insert alias")
 	})
 
 	t.Run("Concurrency - Delete & FindByID bersamaan", func(t *testing.T) {
@@ -380,9 +553,7 @@ func TestSatkerRepository_Concurrency(t *testing.T) {
 
 		wg.Wait()
 
-		// Delete harus sukses
 		require.NoError(t, deleteErr)
-		// FindByID bisa sukses (kalau keburu baca) atau ErrNoRows (kalau keburu delete) — keduanya valid
 		if findErr != nil {
 			require.Equal(t, pgx.ErrNoRows, findErr)
 		}

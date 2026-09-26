@@ -24,7 +24,6 @@ type MockSatkerRepository struct {
 
 func (m *MockSatkerRepository) Create(ctx context.Context, satker *entity.SatuanKerja) error {
 	args := m.Called(ctx, satker)
-	// Simulasi mengisi ID jika berhasil (karena di repo asli ada RETURNING id)
 	if args.Error(0) == nil {
 		satker.ID = 1
 	}
@@ -69,10 +68,9 @@ func TestSatkerService_Create(t *testing.T) {
 		svc := NewSatkerService(mockRepo)
 
 		req := &dto.CreateSatkerRequest{
-			NamaSatuanKerja: "  Dinas Kesehatan  ", // Spasi di awal & akhir harus di-trim oleh Service
+			NamaSatuanKerja: "  Dinas Kesehatan  ",
 		}
 
-		// Behavioral Testing: Ekspektasikan fungsi Create dipanggil dengan nama yang sudah bersih
 		expectedEntity := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Kesehatan"}
 		mockRepo.On("Create", ctx, expectedEntity).Return(nil)
 
@@ -82,24 +80,92 @@ func TestSatkerService_Create(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, int64(1), res.ID)
 		assert.Equal(t, "Dinas Kesehatan", res.NamaSatuanKerja)
+		assert.Equal(t, "", res.Alias)
 		mockRepo.AssertExpectations(t)
 	})
 
-	t.Run("Negative Path - Error Duplicate Data", func(t *testing.T) {
+	t.Run("Happy Path - Create dengan alias (trim spasi)", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		req := &dto.CreateSatkerRequest{
+			NamaSatuanKerja: "  Sub Bagian Umum dan Kepegawaian  ",
+			Alias:           "  Unpeg  ",
+		}
+
+		expectedEntity := &entity.SatuanKerja{
+			NamaSatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+			Alias:           "Unpeg",
+		}
+		mockRepo.On("Create", ctx, expectedEntity).Return(nil)
+
+		res, err := svc.Create(ctx, req)
+
+		assert.NoError(t, err)
+		assert.NotNil(t, res)
+		assert.Equal(t, "Unpeg", res.Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path - Create dengan alias kosong", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		req := &dto.CreateSatkerRequest{
+			NamaSatuanKerja: "Dinas Kesehatan",
+			Alias:           "   ",
+		}
+
+		expectedEntity := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Kesehatan",
+			Alias:           "",
+		}
+		mockRepo.On("Create", ctx, expectedEntity).Return(nil)
+
+		res, err := svc.Create(ctx, req)
+
+		assert.NoError(t, err)
+		assert.Equal(t, "", res.Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Duplicate Nama", func(t *testing.T) {
 		mockRepo := new(MockSatkerRepository)
 		svc := NewSatkerService(mockRepo)
 
 		req := &dto.CreateSatkerRequest{NamaSatuanKerja: "Dinas Sosial"}
 		expectedEntity := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Sosial"}
 
-		// Simulasi PostgreSQL melemparkan error Unique Violation (23505)
 		pgErr := &pgconn.PgError{Code: "23505"}
 		mockRepo.On("Create", ctx, expectedEntity).Return(pgErr)
 
 		res, err := svc.Create(ctx, req)
 
 		assert.Error(t, err)
-		// Service harus memetakan error pgx menjadi custom apperror
+		assert.Equal(t, apperror.ErrDuplicateData, err)
+		assert.Nil(t, res)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Error Duplicate Alias", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		req := &dto.CreateSatkerRequest{
+			NamaSatuanKerja: "Dinas Baru",
+			Alias:           "DA",
+		}
+		expectedEntity := &entity.SatuanKerja{
+			NamaSatuanKerja: "Dinas Baru",
+			Alias:           "DA",
+		}
+
+		pgErr := &pgconn.PgError{Code: "23505"}
+		mockRepo.On("Create", ctx, expectedEntity).Return(pgErr)
+
+		res, err := svc.Create(ctx, req)
+
+		assert.Error(t, err)
 		assert.Equal(t, apperror.ErrDuplicateData, err)
 		assert.Nil(t, res)
 		mockRepo.AssertExpectations(t)
@@ -112,14 +178,12 @@ func TestSatkerService_Create(t *testing.T) {
 		req := &dto.CreateSatkerRequest{NamaSatuanKerja: "Dinas Baru"}
 		expectedEntity := &entity.SatuanKerja{NamaSatuanKerja: "Dinas Baru"}
 
-		// Simulasi error generic (bukan pgErr 23505)
 		genericErr := errors.New("koneksi database terputus")
 		mockRepo.On("Create", ctx, expectedEntity).Return(genericErr)
 
 		res, err := svc.Create(ctx, req)
 
 		assert.Error(t, err)
-		// Service harus return error aslinya (bukan ErrDuplicateData)
 		assert.Equal(t, genericErr, err)
 		assert.Nil(t, res)
 		mockRepo.AssertExpectations(t)
@@ -146,6 +210,25 @@ func TestSatkerService_GetByID(t *testing.T) {
 		assert.NotNil(t, res)
 		assert.Equal(t, mockEntity.ID, res.ID)
 		assert.Equal(t, mockEntity.NamaSatuanKerja, res.NamaSatuanKerja)
+		assert.Equal(t, "", res.Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path - Data dengan alias ditemukan", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		mockEntity := &entity.SatuanKerja{
+			ID:              1,
+			NamaSatuanKerja: "Dinas Pariwisata",
+			Alias:           "Disparda",
+		}
+		mockRepo.On("FindByID", ctx, int64(1)).Return(mockEntity, nil)
+
+		res, err := svc.GetByID(ctx, 1)
+
+		assert.NoError(t, err)
+		assert.Equal(t, "Disparda", res.Alias)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -153,7 +236,6 @@ func TestSatkerService_GetByID(t *testing.T) {
 		mockRepo := new(MockSatkerRepository)
 		svc := NewSatkerService(mockRepo)
 
-		// Simulasi repo melempar ErrNoRows
 		mockRepo.On("FindByID", ctx, int64(99)).Return(nil, pgx.ErrNoRows)
 
 		res, err := svc.GetByID(ctx, 99)
@@ -191,17 +273,35 @@ func TestSatkerService_GetAll(t *testing.T) {
 		mockRepo.AssertExpectations(t)
 	})
 
+	t.Run("Happy Path - List dengan alias", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		mockList := []*entity.SatuanKerja{
+			{ID: 1, NamaSatuanKerja: "Dinas Pariwisata", Alias: "Disparda"},
+			{ID: 2, NamaSatuanKerja: "Sekretariat", Alias: "Sekret"},
+		}
+		mockRepo.On("FindAll", ctx).Return(mockList, nil)
+
+		res, err := svc.GetAll(ctx)
+
+		assert.NoError(t, err)
+		assert.Len(t, res, 2)
+		assert.Equal(t, "Disparda", res[0].Alias)
+		assert.Equal(t, "Sekret", res[1].Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
 	t.Run("Happy Path - Jika database kosong, harus return empty array (bukan nil)", func(t *testing.T) {
 		mockRepo := new(MockSatkerRepository)
 		svc := NewSatkerService(mockRepo)
 
-		// Simulasi database kosong (kembalikan nil)
 		mockRepo.On("FindAll", ctx).Return(nil, nil)
 
 		res, err := svc.GetAll(ctx)
 
 		assert.NoError(t, err)
-		assert.NotNil(t, res) // Validasi di Service: responses = make([]*dto.SatkerResponse, 0)
+		assert.NotNil(t, res)
 		assert.Len(t, res, 0)
 		mockRepo.AssertExpectations(t)
 	})
@@ -236,10 +336,8 @@ func TestSatkerService_Update(t *testing.T) {
 		existing := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Lama"}
 		req := &dto.UpdateSatkerRequest{NamaSatuanKerja: "  Dinas Baru  "}
 
-		// Step 1: FindByID mengembalikan entity yang ada
 		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
 
-		// Step 2: Update dipanggil dengan nama yang sudah di-trim
 		expectedUpdated := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Baru"}
 		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
 
@@ -252,13 +350,72 @@ func TestSatkerService_Update(t *testing.T) {
 		mockRepo.AssertExpectations(t)
 	})
 
+	t.Run("Happy Path - Update alias berhasil", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		existing := &entity.SatuanKerja{
+			ID:              1,
+			NamaSatuanKerja: "Dinas Lama",
+			Alias:           "DL",
+		}
+		req := &dto.UpdateSatkerRequest{
+			NamaSatuanKerja: "Dinas Baru",
+			Alias:           "  DB  ",
+		}
+
+		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
+
+		expectedUpdated := &entity.SatuanKerja{
+			ID:              1,
+			NamaSatuanKerja: "Dinas Baru",
+			Alias:           "DB",
+		}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.NoError(t, err)
+		assert.Equal(t, "DB", res.Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path - Update alias ke kosong (NULL)", func(t *testing.T) {
+		mockRepo := new(MockSatkerRepository)
+		svc := NewSatkerService(mockRepo)
+
+		existing := &entity.SatuanKerja{
+			ID:              1,
+			NamaSatuanKerja: "Dinas Lama",
+			Alias:           "DL",
+		}
+		req := &dto.UpdateSatkerRequest{
+			NamaSatuanKerja: "Dinas Lama",
+			Alias:           "",
+		}
+
+		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
+
+		expectedUpdated := &entity.SatuanKerja{
+			ID:              1,
+			NamaSatuanKerja: "Dinas Lama",
+			Alias:           "",
+		}
+		mockRepo.On("Update", ctx, expectedUpdated).Return(nil)
+
+		res, err := svc.Update(ctx, 1, req)
+
+		assert.NoError(t, err)
+		assert.Equal(t, "", res.Alias)
+		mockRepo.AssertExpectations(t)
+	})
+
 	t.Run("Negative Path - Error Not Found saat Update", func(t *testing.T) {
 		mockRepo := new(MockSatkerRepository)
 		svc := NewSatkerService(mockRepo)
 
 		req := &dto.UpdateSatkerRequest{NamaSatuanKerja: "Dinas Baru"}
 
-		// Validasi pertama: FindByID ternyata gagal karena data tidak ada
 		mockRepo.On("FindByID", ctx, int64(1)).Return(nil, pgx.ErrNoRows)
 
 		res, err := svc.Update(ctx, 1, req)
@@ -266,7 +423,6 @@ func TestSatkerService_Update(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, apperror.ErrNotFound, err)
 		assert.Nil(t, res)
-		// Behavioral: Pastikan repo.Update() TIDAK pernah dipanggil
 		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything)
 		mockRepo.AssertExpectations(t)
 	})
@@ -280,7 +436,6 @@ func TestSatkerService_Update(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, int64(1)).Return(existing, nil)
 
-		// Simulasi unique constraint violation saat update
 		pgErr := &pgconn.PgError{Code: "23505"}
 		expectedUpdated := &entity.SatuanKerja{ID: 1, NamaSatuanKerja: "Dinas Duplikat"}
 		mockRepo.On("Update", ctx, expectedUpdated).Return(pgErr)
