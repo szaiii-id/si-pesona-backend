@@ -31,8 +31,7 @@ func (m *MockRiwayatGolonganRepository) Create(ctx context.Context, rg *entity.R
 	if args.Error(0) == nil {
 		rg.ID = 1
 		rg.CreatedAt = time.Now()
-		// Simulasi repo yang mengisi field hasil JOIN (kalau mock handler tidak mengisi)
-		// Field ini hanya terisi jika test tidak meng-override lewat MatchedBy/Run
+		rg.UpdatedAt = time.Now()
 	}
 	return args.Error(0)
 }
@@ -68,19 +67,22 @@ func (m *MockRiwayatGolonganRepository) DeactivateAllByPegawaiID(ctx context.Con
 	return args.Error(0)
 }
 
+// WithTransaction: terima (ctx, fn); panggil fn(m) jika tidak error.
+// PENTING: m.Called(ctx, fn) — 2 argumen, sesuai yang dikirim service.
 func (m *MockRiwayatGolonganRepository) WithTransaction(
 	ctx context.Context,
 	fn func(r repository.RiwayatGolonganRepository) error,
 ) error {
-	args := m.Called(ctx)
-	if args.Error(0) != nil {
-		return args.Error(0)
+	args := m.Called(ctx, fn)
+	if err := args.Error(0); err != nil {
+		return err
 	}
 	return fn(m)
 }
 
 // ==========================================================================
-// BAGIAN 2: MOCK PEGAWAI REPOSITORY
+// BAGIAN 2: MOCK PEGAWAI REPOSITORY (khusus RiwayatGolonganService)
+// Harus implement repository.PegawaiRepository secara penuh.
 // ==========================================================================
 type MockPegawaiRepoForRiwayat struct {
 	mock.Mock
@@ -94,6 +96,23 @@ func (m *MockPegawaiRepoForRiwayat) FindByID(ctx context.Context, id int) (*enti
 	return nil, args.Error(1)
 }
 
+func (m *MockPegawaiRepoForRiwayat) FindByNIP(ctx context.Context, nip string) (*entity.Pegawai, error) {
+	args := m.Called(ctx, nip)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.Pegawai), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepoForRiwayat) FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.Pegawai, int, error) {
+	args := m.Called(ctx, search, limit, offset)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.Pegawai), args.Int(1), args.Error(2)
+	}
+	return nil, args.Int(1), args.Error(2)
+}
+
+// CreateWithRiwayat — method lama (backward compat, tetap ada di interface)
 func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayat(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -110,12 +129,22 @@ func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayat(
 	return args.Error(0)
 }
 
-func (m *MockPegawaiRepoForRiwayat) FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.Pegawai, int, error) {
-	args := m.Called(ctx, search, limit, offset)
-	if args.Get(0) != nil {
-		return args.Get(0).([]*entity.Pegawai), args.Int(1), args.Error(2)
-	}
-	return nil, args.Int(1), args.Error(2)
+// ✅ CreateWithRiwayatAndUser — method BARU (wajib agar implement interface)
+func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayatAndUser(
+	ctx context.Context,
+	pegawai *entity.Pegawai,
+	user *entity.User,
+	golonganID, jabatanID, satuanKerjaID int,
+	tmtGolongan, nomorSKGolongan string,
+	tmtJabatan, nomorSKJabatan string,
+) error {
+	args := m.Called(
+		ctx, pegawai, user,
+		golonganID, jabatanID, satuanKerjaID,
+		tmtGolongan, nomorSKGolongan,
+		tmtJabatan, nomorSKJabatan,
+	)
+	return args.Error(0)
 }
 
 func (m *MockPegawaiRepoForRiwayat) Update(ctx context.Context, pegawai *entity.Pegawai) error {
@@ -123,17 +152,10 @@ func (m *MockPegawaiRepoForRiwayat) Update(ctx context.Context, pegawai *entity.
 	return args.Error(0)
 }
 
-func (m *MockPegawaiRepoForRiwayat) Delete(ctx context.Context, id int) error {
-	args := m.Called(ctx, id)
+// SoftDelete — sesuai interface repository.PegawaiRepository (bukan Delete).
+func (m *MockPegawaiRepoForRiwayat) SoftDelete(ctx context.Context, id, deletedBy int) error {
+	args := m.Called(ctx, id, deletedBy)
 	return args.Error(0)
-}
-
-func (m *MockPegawaiRepoForRiwayat) FindByNIP(ctx context.Context, nip string) (*entity.Pegawai, error) {
-	args := m.Called(ctx, nip)
-	if args.Get(0) != nil {
-		return args.Get(0).(*entity.Pegawai), args.Error(1)
-	}
-	return nil, args.Error(1)
 }
 
 // ==========================================================================
@@ -155,17 +177,14 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("DeactivateAllByPegawaiID", ctx, 10).Return(nil)
 
-		// Service TIDAK memanggil FindByID setelah Create.
-		// Jadi mock Create harus MENGISI field hasil JOIN ke entity.
 		mockRepo.On("Create", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			if rg.PegawaiID != 10 || rg.GolonganID != 5 ||
 				rg.NomorSK != "SK/001/2020" || rg.IsActive != true {
 				return false
 			}
-			// Isi field hasil JOIN seperti yang dilakukan repo nyata via CTE + RETURNING + JOIN
 			rg.GolonganKategori = "PNS"
 			rg.GolonganKodeRuang = "III/a"
 			rg.GolonganPangkat = "Penata Muda"
@@ -198,7 +217,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.Anything).Return(nil)
 
 		res, err := svc.Create(ctx, 10, req)
@@ -262,7 +281,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 
 		dbErr := errors.New("db down")
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("DeactivateAllByPegawaiID", ctx, 10).Return(dbErr)
 
 		res, err := svc.Create(ctx, 10, req)
@@ -284,7 +303,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.Anything).Return(&pgconn.PgError{Code: "23505"})
 
 		res, err := svc.Create(ctx, 10, req)
@@ -305,7 +324,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.Anything).Return(&pgconn.PgError{Code: "23503"})
 
 		res, err := svc.Create(ctx, 10, req)
@@ -326,7 +345,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 
 		dbErr := errors.New("connection refused")
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.Anything).Return(dbErr)
 
 		res, err := svc.Create(ctx, 10, req)
@@ -348,7 +367,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.NomorSK == ""
 		})).Return(nil)
@@ -368,7 +387,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.Anything).Return(nil).Once()
 
 		_, err := svc.Create(ctx, 10, req)
@@ -388,7 +407,7 @@ func TestRiwayatGolonganService_Create(t *testing.T) {
 		}
 
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Create", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.TMTGolongan.Equal(expectedTMT)
 		})).Return(nil)
@@ -579,7 +598,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 			ID: 1, PegawaiID: 10, GolonganID: 5, IsActive: false,
 		}, nil).Once()
 
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.GolonganID == 6 &&
 				rg.NomorSK == "SK/002" &&
@@ -613,7 +632,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: false,
 		}, nil).Once()
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("DeactivateAllByPegawaiID", ctx, 10).Return(nil)
 		mockRepo.On("Update", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.IsActive == true
@@ -641,7 +660,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: true,
 		}, nil).Once()
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(nil)
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: true,
@@ -703,7 +722,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		}, nil).Once()
 
 		dbErr := errors.New("db down")
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("DeactivateAllByPegawaiID", ctx, 10).Return(dbErr)
 
 		res, err := svc.Update(ctx, 1, &dto.UpdateRiwayatGolonganRequest{
@@ -725,7 +744,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: false,
 		}, nil).Once()
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(&pgconn.PgError{Code: "23505"})
 
 		res, err := svc.Update(ctx, 1, &dto.UpdateRiwayatGolonganRequest{
@@ -747,7 +766,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		}, nil).Once()
 
 		dbErr := errors.New("disk full")
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(dbErr)
 
 		res, err := svc.Update(ctx, 1, &dto.UpdateRiwayatGolonganRequest{
@@ -767,7 +786,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: false,
 		}, nil).Once()
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.NomorSK == "SK/003"
 		})).Return(nil)
@@ -792,7 +811,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: false,
 		}, nil)
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(nil)
 
 		_, err := svc.Update(ctx, 1, &dto.UpdateRiwayatGolonganRequest{
@@ -811,7 +830,7 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, GolonganID: 5, IsActive: false,
 		}, nil).Once()
-		mockRepo.On("WithTransaction", ctx).Return(nil)
+		mockRepo.On("WithTransaction", ctx, mock.Anything).Return(nil)
 		mockRepo.On("Update", ctx, mock.MatchedBy(func(rg *entity.RiwayatGolongan) bool {
 			return rg.GolonganID == 6
 		})).Return(nil)
@@ -832,10 +851,6 @@ func TestRiwayatGolonganService_Update(t *testing.T) {
 
 // ==========================================================================
 // BAGIAN 7: UNIT TEST - DELETE
-// Sesuai implementasi service:
-//   - Happy path: service langsung panggil repo.Delete (TIDAK FindByID dulu)
-//   - Jika Delete return ErrNoRows: service panggil FindByID untuk cek IsActive
-//
 // ==========================================================================
 func TestRiwayatGolonganService_Delete(t *testing.T) {
 	ctx := context.Background()
@@ -845,7 +860,6 @@ func TestRiwayatGolonganService_Delete(t *testing.T) {
 		mockPegawaiRepo := new(MockPegawaiRepoForRiwayat)
 		svc := service.NewRiwayatGolonganService(mockRepo, mockPegawaiRepo)
 
-		// Service TIDAK panggil FindByID dulu; langsung Delete.
 		mockRepo.On("Delete", ctx, 1).Return(nil)
 
 		err := svc.Delete(ctx, 1)
@@ -860,9 +874,7 @@ func TestRiwayatGolonganService_Delete(t *testing.T) {
 		mockPegawaiRepo := new(MockPegawaiRepoForRiwayat)
 		svc := service.NewRiwayatGolonganService(mockRepo, mockPegawaiRepo)
 
-		// repo.Delete mengembalikan ErrNoRows (karena WHERE is_active = false tidak match)
 		mockRepo.On("Delete", ctx, 1).Return(pgx.ErrNoRows)
-		// Service lalu panggil FindByID untuk tahu alasannya
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.RiwayatGolongan{
 			ID: 1, PegawaiID: 10, IsActive: true,
 		}, nil)

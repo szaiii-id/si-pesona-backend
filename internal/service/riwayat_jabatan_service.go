@@ -81,9 +81,11 @@ func mapRiwayatJabatanError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
-		case "23505":
+		case "23505": // unique_violation
 			return apperror.ErrDuplicateData
-		case "23503":
+		case "23503": // foreign_key_violation
+			return apperror.ErrInvalidInput
+		case "23514": // check_violation ← TAMBAH (fix #5)
 			return apperror.ErrInvalidInput
 		}
 	}

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"fmt"
 
 	"si-pesona-backend/internal/entity"
 
@@ -15,10 +16,12 @@ import (
 type UserRepository interface {
 	Create(ctx context.Context, user *entity.User) error
 	FindByID(ctx context.Context, id int) (*entity.User, error)
+	FindByPegawaiID(ctx context.Context, pegawaiID int) (*entity.User, error)
 	FindByNIP(ctx context.Context, nip string) (*entity.User, error)
 	FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.User, int, error)
 	Update(ctx context.Context, user *entity.User) error
-	Delete(ctx context.Context, id int) error
+	UpdateLastLogin(ctx context.Context, id int) error
+	SoftDelete(ctx context.Context, id, deletedBy int) error
 }
 
 // ==========================================
@@ -38,74 +41,180 @@ func NewUserRepository(db *pgxpool.Pool) UserRepository {
 }
 
 // ==========================================
-// 4. KUMPULAN FUNGSI (METHOD)
+// 4. HELPER QUERY (SELECT BASE)
+// ==========================================
+// Join ke pegawai untuk dapat NIP & nama.
+//
+// ⚠️ PENTING:
+// Filter `u.deleted_at IS NULL` (user soft-deleted) DAN
+//
+//	`p.deleted_at IS NULL` (pegawai soft-deleted).
+//
+// Jadi kalau pegawai di-soft-delete → user TIDAK BISA login,
+// meski user-nya sendiri belum dihapus.
+const userBaseSelect = `
+	SELECT
+		u.id,
+		u.pegawai_id,
+		p.nip,
+		p.nama,
+		u.password,
+		u.role,
+		u.is_active,
+		u.must_change_password,
+		u.last_login_at,
+		u.created_at,
+		u.updated_at,
+		u.created_by,
+		u.updated_by,
+		u.deleted_at,
+		u.deleted_by
+	FROM users u
+	INNER JOIN pegawai p ON p.id = u.pegawai_id
+`
+
+// ==========================================
+// 5. METHOD IMPLEMENTASI
 // ==========================================
 
 func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
 	query := `
-		INSERT INTO users (nip, password, role, is_active)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO users (
+			pegawai_id, password, role, is_active,
+			must_change_password,
+			created_by, updated_by
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, created_at, updated_at
 	`
 
+	var createdByVal any
+	if user.CreatedBy != nil {
+		createdByVal = *user.CreatedBy
+	}
+
+	var updatedByVal any
+	if user.UpdatedBy != nil {
+		updatedByVal = *user.UpdatedBy
+	}
+
 	err := r.db.QueryRow(ctx, query,
-		user.NIP,
+		user.PegawaiID,
 		user.Password,
 		user.Role,
 		user.IsActive,
+		user.MustChangePassword,
+		createdByVal,
+		updatedByVal,
 	).Scan(&user.ID, &user.CreatedAt, &user.UpdatedAt)
 
 	if err != nil {
-		return err
+		return fmt.Errorf("gagal insert user: %w", err)
 	}
 
 	return nil
 }
 
 func (r *userRepository) FindByID(ctx context.Context, id int) (*entity.User, error) {
-	query := `
-		SELECT id, nip, password, role, is_active, created_at, updated_at
-		FROM users
-		WHERE id = $1
+	query := userBaseSelect + `
+		WHERE u.id = $1
+			AND u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
 	`
 
 	var u entity.User
 	err := r.db.QueryRow(ctx, query, id).Scan(
-		&u.ID, &u.NIP, &u.Password, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID,
+		&u.PegawaiID,
+		&u.NIP,
+		&u.Nama,
+		&u.Password,
+		&u.Role,
+		&u.IsActive,
+		&u.MustChangePassword,
+		&u.LastLoginAt,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.CreatedBy,
+		&u.UpdatedBy,
+		&u.DeletedAt,
+		&u.DeletedBy,
 	)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, err
-		}
 		return nil, err
 	}
 
 	return &u, nil
 }
 
+func (r *userRepository) FindByPegawaiID(ctx context.Context, pegawaiID int) (*entity.User, error) {
+	query := userBaseSelect + `
+		WHERE u.pegawai_id = $1
+			AND u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
+	`
+
+	var u entity.User
+	err := r.db.QueryRow(ctx, query, pegawaiID).Scan(
+		&u.ID,
+		&u.PegawaiID,
+		&u.NIP,
+		&u.Nama,
+		&u.Password,
+		&u.Role,
+		&u.IsActive,
+		&u.MustChangePassword,
+		&u.LastLoginAt,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.CreatedBy,
+		&u.UpdatedBy,
+		&u.DeletedAt,
+		&u.DeletedBy,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &u, nil
+}
+
+// FindByNIP mencari user berdasarkan NIP (dari tabel pegawai).
 func (r *userRepository) FindByNIP(ctx context.Context, nip string) (*entity.User, error) {
-	query := `
-		SELECT id, nip, password, role, is_active, created_at, updated_at
-		FROM users
-		WHERE nip = $1
+	query := userBaseSelect + `
+		WHERE p.nip = $1
+			AND u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
 	`
 
 	var u entity.User
 	err := r.db.QueryRow(ctx, query, nip).Scan(
-		&u.ID, &u.NIP, &u.Password, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+		&u.ID,
+		&u.PegawaiID,
+		&u.NIP,
+		&u.Nama,
+		&u.Password,
+		&u.Role,
+		&u.IsActive,
+		&u.MustChangePassword,
+		&u.LastLoginAt,
+		&u.CreatedAt,
+		&u.UpdatedAt,
+		&u.CreatedBy,
+		&u.UpdatedBy,
+		&u.DeletedAt,
+		&u.DeletedBy,
 	)
 	if err != nil {
-		if err == pgx.ErrNoRows {
-			return nil, err
-		}
 		return nil, err
 	}
 
 	return &u, nil
 }
 
+// FindAll mengambil daftar user dengan search + pagination.
+// Search by NIP, nama, atau role. Exclude soft-deleted (user & pegawai).
 func (r *userRepository) FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.User, int, error) {
-	// Default limit kalau 0 atau negatif
 	if limit <= 0 {
 		limit = 10
 	}
@@ -113,74 +222,102 @@ func (r *userRepository) FindAll(ctx context.Context, search string, limit, offs
 		offset = 0
 	}
 
-	// ==========================================
-	// 1. Hitung total data (untuk pagination)
-	// ==========================================
+	// Hitung total
 	countQuery := `
 		SELECT COUNT(*)
-		FROM users
-		WHERE 
-			($1 = '' OR nip ILIKE '%' || $1 || '%' OR role ILIKE '%' || $1 || '%')
+		FROM users u
+		INNER JOIN pegawai p ON p.id = u.pegawai_id
+		WHERE u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
+			AND ($1 = ''
+				OR p.nip ILIKE '%' || $1 || '%'
+				OR p.nama ILIKE '%' || $1 || '%'
+				OR u.role ILIKE '%' || $1 || '%')
 	`
 
 	var total int
 	if err := r.db.QueryRow(ctx, countQuery, search).Scan(&total); err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("gagal count users: %w", err)
 	}
 
-	// ==========================================
-	// 2. Ambil data halaman yang diminta
-	// ==========================================
-	dataQuery := `
-		SELECT id, nip, password, role, is_active, created_at, updated_at
-		FROM users
-		WHERE 
-			($1 = '' OR nip ILIKE '%' || $1 || '%' OR role ILIKE '%' || $1 || '%')
-		ORDER BY id ASC
+	// Ambil data halaman
+	dataQuery := userBaseSelect + `
+		WHERE u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
+			AND ($1 = ''
+				OR p.nip ILIKE '%' || $1 || '%'
+				OR p.nama ILIKE '%' || $1 || '%'
+				OR u.role ILIKE '%' || $1 || '%')
+		ORDER BY u.id ASC
 		LIMIT $2 OFFSET $3
 	`
 
 	rows, err := r.db.Query(ctx, dataQuery, search, limit, offset)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("gagal query users: %w", err)
 	}
 	defer rows.Close()
 
 	var listUser []*entity.User
-
 	for rows.Next() {
 		var u entity.User
 		if err := rows.Scan(
-			&u.ID, &u.NIP, &u.Password, &u.Role, &u.IsActive, &u.CreatedAt, &u.UpdatedAt,
+			&u.ID,
+			&u.PegawaiID,
+			&u.NIP,
+			&u.Nama,
+			&u.Password,
+			&u.Role,
+			&u.IsActive,
+			&u.MustChangePassword,
+			&u.LastLoginAt,
+			&u.CreatedAt,
+			&u.UpdatedAt,
+			&u.CreatedBy,
+			&u.UpdatedBy,
+			&u.DeletedAt,
+			&u.DeletedBy,
 		); err != nil {
-			return nil, 0, err
+			return nil, 0, fmt.Errorf("gagal scan user: %w", err)
 		}
 		listUser = append(listUser, &u)
 	}
 
 	if err := rows.Err(); err != nil {
-		return nil, 0, err
+		return nil, 0, fmt.Errorf("error iterasi rows: %w", err)
 	}
 
 	return listUser, total, nil
 }
 
+// Update memperbarui data user (password, role, is_active).
 func (r *userRepository) Update(ctx context.Context, user *entity.User) error {
 	query := `
-		UPDATE users
-		SET nip = $1, password = $2, role = $3, is_active = $4, updated_at = NOW()
-		WHERE id = $5
+		UPDATE users SET
+			password = $1,
+			role = $2,
+			is_active = $3,
+			must_change_password = $4,
+			updated_by = $5,
+			updated_at = NOW()
+		WHERE id = $6 AND deleted_at IS NULL
 	`
 
+	var updatedByVal any
+	if user.UpdatedBy != nil {
+		updatedByVal = *user.UpdatedBy
+	}
+
 	commandTag, err := r.db.Exec(ctx, query,
-		user.NIP,
 		user.Password,
 		user.Role,
 		user.IsActive,
+		user.MustChangePassword,
+		updatedByVal,
 		user.ID,
 	)
 	if err != nil {
-		return err
+		return fmt.Errorf("gagal update user: %w", err)
 	}
 
 	if commandTag.RowsAffected() == 0 {
@@ -190,12 +327,39 @@ func (r *userRepository) Update(ctx context.Context, user *entity.User) error {
 	return nil
 }
 
-func (r *userRepository) Delete(ctx context.Context, id int) error {
-	query := `DELETE FROM users WHERE id = $1`
+// UpdateLastLogin update waktu login terakhir.
+func (r *userRepository) UpdateLastLogin(ctx context.Context, id int) error {
+	query := `
+		UPDATE users SET
+			last_login_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL
+	`
 
 	commandTag, err := r.db.Exec(ctx, query, id)
 	if err != nil {
-		return err
+		return fmt.Errorf("gagal update last login: %w", err)
+	}
+
+	if commandTag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return nil
+}
+
+// SoftDelete menandai user sebagai deleted (tidak menghapus permanen).
+func (r *userRepository) SoftDelete(ctx context.Context, id, deletedBy int) error {
+	query := `
+		UPDATE users SET
+			deleted_at = NOW(),
+			deleted_by = $1,
+			updated_at = NOW()
+		WHERE id = $2 AND deleted_at IS NULL
+	`
+
+	commandTag, err := r.db.Exec(ctx, query, deletedBy, id)
+	if err != nil {
+		return fmt.Errorf("gagal soft delete user: %w", err)
 	}
 
 	if commandTag.RowsAffected() == 0 {

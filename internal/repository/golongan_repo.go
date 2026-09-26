@@ -41,9 +41,18 @@ func NewGolonganRepository(db *pgxpool.Pool) GolonganRepository {
 // ==========================================
 
 func (r *golonganRepository) Create(ctx context.Context, golongan *entity.Golongan) error {
-	query := `INSERT INTO golongan (kategori, kode_ruang, nama_pangkat, keterangan) VALUES ($1, $2, $3, $4) RETURNING id`
+	query := `
+		INSERT INTO golongan (kategori, kode_ruang, nama_pangkat, keterangan)
+		VALUES ($1, $2, $3, NULLIF($4, ''))
+		RETURNING id
+	`
 
-	err := r.db.QueryRow(ctx, query, golongan.Kategori, golongan.KodeRuang, golongan.NamaPangkat, golongan.Keterangan).Scan(&golongan.ID)
+	err := r.db.QueryRow(ctx, query,
+		golongan.Kategori,
+		golongan.KodeRuang,
+		golongan.NamaPangkat,
+		golongan.Keterangan,
+	).Scan(&golongan.ID)
 	if err != nil {
 		return err
 	}
@@ -52,10 +61,25 @@ func (r *golonganRepository) Create(ctx context.Context, golongan *entity.Golong
 }
 
 func (r *golonganRepository) FindByID(ctx context.Context, id int) (*entity.Golongan, error) {
-	query := `SELECT id, kategori, kode_ruang, nama_pangkat, keterangan FROM golongan WHERE id = $1`
+	query := `
+		SELECT
+			id,
+			kategori,
+			kode_ruang,
+			nama_pangkat,
+			COALESCE(keterangan, '') AS keterangan
+		FROM golongan
+		WHERE id = $1
+	`
 
 	var g entity.Golongan
-	err := r.db.QueryRow(ctx, query, id).Scan(&g.ID, &g.Kategori, &g.KodeRuang, &g.NamaPangkat, &g.Keterangan)
+	err := r.db.QueryRow(ctx, query, id).Scan(
+		&g.ID,
+		&g.Kategori,
+		&g.KodeRuang,
+		&g.NamaPangkat,
+		&g.Keterangan,
+	)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, err
@@ -67,7 +91,16 @@ func (r *golonganRepository) FindByID(ctx context.Context, id int) (*entity.Golo
 }
 
 func (r *golonganRepository) FindAll(ctx context.Context) ([]*entity.Golongan, error) {
-	query := `SELECT id, kategori, kode_ruang, nama_pangkat, keterangan FROM golongan ORDER BY id ASC`
+	query := `
+		SELECT
+			id,
+			kategori,
+			kode_ruang,
+			nama_pangkat,
+			COALESCE(keterangan, '') AS keterangan
+		FROM golongan
+		ORDER BY id ASC
+	`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -79,7 +112,13 @@ func (r *golonganRepository) FindAll(ctx context.Context) ([]*entity.Golongan, e
 
 	for rows.Next() {
 		var g entity.Golongan
-		if err := rows.Scan(&g.ID, &g.Kategori, &g.KodeRuang, &g.NamaPangkat, &g.Keterangan); err != nil {
+		if err := rows.Scan(
+			&g.ID,
+			&g.Kategori,
+			&g.KodeRuang,
+			&g.NamaPangkat,
+			&g.Keterangan,
+		); err != nil {
 			return nil, err
 		}
 		listGolongan = append(listGolongan, &g)
@@ -93,9 +132,23 @@ func (r *golonganRepository) FindAll(ctx context.Context) ([]*entity.Golongan, e
 }
 
 func (r *golonganRepository) Update(ctx context.Context, golongan *entity.Golongan) error {
-	query := `UPDATE golongan SET kategori = $1, kode_ruang = $2, nama_pangkat = $3, keterangan = $4 WHERE id = $5`
+	query := `
+		UPDATE golongan
+		SET
+			kategori = $1,
+			kode_ruang = $2,
+			nama_pangkat = $3,
+			keterangan = NULLIF($4, '')
+		WHERE id = $5
+	`
 
-	commandTag, err := r.db.Exec(ctx, query, golongan.Kategori, golongan.KodeRuang, golongan.NamaPangkat, golongan.Keterangan, golongan.ID)
+	commandTag, err := r.db.Exec(ctx, query,
+		golongan.Kategori,
+		golongan.KodeRuang,
+		golongan.NamaPangkat,
+		golongan.Keterangan,
+		golongan.ID,
+	)
 	if err != nil {
 		return err
 	}

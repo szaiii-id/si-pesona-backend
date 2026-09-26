@@ -53,12 +53,12 @@ func setupRiwayatGolonganMaster(t *testing.T) (pegawaiID, golonganID int) {
 	`)
 	require.NoError(t, err)
 
-	// Seed pegawai
+	// ✅ FIXED: NIP wajib diisi (NOT NULL + check_nip_format = ^[0-9]+$)
 	err = testDB.QueryRow(ctx, `
-		INSERT INTO pegawai (status_pegawai_id, nama)
-		VALUES (1, 'Pegawai Test')
+		INSERT INTO pegawai (nip, status_pegawai_id, nama)
+		VALUES ($1, 1, 'Pegawai Test')
 		RETURNING id
-	`).Scan(&pegawaiID)
+	`, "199001012020019001").Scan(&pegawaiID)
 	require.NoError(t, err)
 
 	return pegawaiID, 1

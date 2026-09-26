@@ -67,32 +67,27 @@ func parsePegawaiPagination(r *http.Request) (page, limit int) {
 // ==========================================
 // 4. KUMPULAN FUNGSI HANDLER
 // ==========================================
-// ⚠️ NOTE: parseID, decodeJSON, withTimeout, maxBodyBytes
-// sudah dideklarasikan di riwayat_handler.go (package yang sama).
-// Jadi bisa dipakai langsung di sini tanpa duplikasi.
 
 // Create menangani POST /pegawai
 func (h *PegawaiHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req dto.CreatePegawaiRequest
 
-	// Decode JSON (helper dari riwayat_handler.go)
 	if err := decodeJSON(w, r, &req); err != nil {
 		response.Error(w, err)
 		return
 	}
 
-	// Validasi
 	if err := h.validate.Struct(req); err != nil {
 		response.JSON(w, http.StatusBadRequest, "Validasi gagal: pastikan input sesuai aturan", nil)
 		return
 	}
 
-	// Bungkus context dengan timeout (helper dari riwayat_handler.go)
 	ctx, cancel := withTimeout(r)
 	defer cancel()
 
-	// Eksekusi service
-	res, err := h.service.Create(ctx, &req)
+	createdBy := GetUserID(r.Context())
+
+	res, err := h.service.Create(ctx, &req, createdBy)
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -180,7 +175,9 @@ func (h *PegawaiHandler) Update(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := withTimeout(r)
 	defer cancel()
 
-	res, err := h.service.Update(ctx, id, &req)
+	updatedBy := GetUserID(r.Context())
+
+	res, err := h.service.Update(ctx, id, &req, updatedBy)
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -200,7 +197,9 @@ func (h *PegawaiHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := withTimeout(r)
 	defer cancel()
 
-	if err := h.service.Delete(ctx, id); err != nil {
+	deletedBy := GetUserID(r.Context())
+
+	if err := h.service.Delete(ctx, id, deletedBy); err != nil {
 		response.Error(w, err)
 		return
 	}

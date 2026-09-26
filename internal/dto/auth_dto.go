@@ -4,15 +4,14 @@ package dto
 // REQUEST
 // ==========================================
 
-type RegisterRequest struct {
-	NIP      string `json:"nip" validate:"required,min=5,max=30"`
-	Password string `json:"password" validate:"required,min=8,max=100"`
-	Role     string `json:"role" validate:"omitempty,oneof=admin pegawai pimpinan"`
-}
-
 type LoginRequest struct {
 	NIP      string `json:"nip" validate:"required"`
 	Password string `json:"password" validate:"required"`
+}
+
+type ChangePasswordRequest struct {
+	OldPassword string `json:"old_password" validate:"required,min=8"`
+	NewPassword string `json:"new_password" validate:"required,min=8,max=100"`
 }
 
 // ==========================================
@@ -20,10 +19,13 @@ type LoginRequest struct {
 // ==========================================
 
 type UserResponse struct {
-	ID       int    `json:"id"`
-	NIP      string `json:"nip"`
-	Role     string `json:"role"`
-	IsActive bool   `json:"is_active"`
+	ID                 int    `json:"id"`
+	PegawaiID          int    `json:"pegawai_id"`
+	NIP                string `json:"nip"`
+	Nama               string `json:"nama"`
+	Role               string `json:"role"`
+	IsActive           bool   `json:"is_active"`
+	MustChangePassword bool   `json:"must_change_password"`
 }
 
 type LoginResponse struct {

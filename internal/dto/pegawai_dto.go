@@ -7,20 +7,24 @@ import "time"
 // ==========================================
 
 type CreatePegawaiRequest struct {
-	NIP      string `json:"nip" validate:"omitempty,min=5,max=30"`
-	Password string `json:"password" validate:"omitempty,min=8,max=100"`
-	Role     string `json:"role" validate:"omitempty,oneof=admin pegawai pimpinan"`
+	// Identitas utama
+	NIP           string `json:"nip" validate:"required,min=5,max=30,numeric"`
+	Nama          string `json:"nama" validate:"required,min=2,max=150"`
+	GelarDepan    string `json:"gelar_depan" validate:"omitempty,max=50"`
+	GelarBelakang string `json:"gelar_belakang" validate:"omitempty,max=50"`
+	NamaPanggilan string `json:"nama_panggilan" validate:"omitempty,max=50"`
 
-	StatusPegawaiID int    `json:"status_pegawai_id" validate:"required,min=1"`
-	GelarDepan      string `json:"gelar_depan" validate:"omitempty,max=50"`
-	Nama            string `json:"nama" validate:"required,min=2,max=150"`
-	GelarBelakang   string `json:"gelar_belakang" validate:"omitempty,max=50"`
-	NamaPanggilan   string `json:"nama_panggilan" validate:"omitempty,max=50"`
+	// Status kepegawaian
+	StatusPegawaiID int `json:"status_pegawai_id" validate:"required,min=1"`
+
+	// Profil
 	PendidikanAkhir string `json:"pendidikan_akhir" validate:"omitempty,max=50"`
 	AvatarURL       string `json:"avatar_url" validate:"omitempty,url"`
+	TglBerhenti     string `json:"tgl_berhenti" validate:"omitempty,datetime=2006-01-02"`
 
-	// ⚠️ FIX: ganti *time.Time → string (date-only) — samakan dengan pola riwayat
-	TglBerhenti string `json:"tgl_berhenti" validate:"omitempty,datetime=2006-01-02"`
+	// Akun login (opsional — kalau diisi, buat user)
+	Password string `json:"password" validate:"omitempty,min=8,max=100"`
+	Role     string `json:"role" validate:"omitempty,oneof=admin pegawai pimpinan"`
 
 	// Golongan (riwayat awal)
 	GolonganID      int    `json:"golongan_id" validate:"required,min=1"`
@@ -42,9 +46,7 @@ type UpdatePegawaiRequest struct {
 	NamaPanggilan   string `json:"nama_panggilan" validate:"omitempty,max=50"`
 	PendidikanAkhir string `json:"pendidikan_akhir" validate:"omitempty,max=50"`
 	AvatarURL       string `json:"avatar_url" validate:"omitempty,url"`
-
-	// ⚠️ FIX: sama seperti Create — string date-only
-	TglBerhenti string `json:"tgl_berhenti" validate:"omitempty,datetime=2006-01-02"`
+	TglBerhenti     string `json:"tgl_berhenti" validate:"omitempty,datetime=2006-01-02"`
 }
 
 // ==========================================
@@ -52,23 +54,19 @@ type UpdatePegawaiRequest struct {
 // ==========================================
 
 type PegawaiResponse struct {
-	ID              int    `json:"id"`
-	UserID          *int   `json:"user_id"`
-	NIP             string `json:"nip"`
-	StatusPegawaiID int    `json:"status_pegawai_id"`
-	StatusPegawai   string `json:"status_pegawai"`
-	GelarDepan      string `json:"gelar_depan"`
-	Nama            string `json:"nama"`
-	GelarBelakang   string `json:"gelar_belakang"`
-	NamaPanggilan   string `json:"nama_panggilan"`
-	PendidikanAkhir string `json:"pendidikan_akhir"`
-	AvatarURL       string `json:"avatar_url"`
-
-	// ⚠️ FIX: response juga string date-only untuk konsistensi
-	TglBerhenti *string `json:"tgl_berhenti"`
-
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID              int       `json:"id"`
+	NIP             string    `json:"nip"`
+	Nama            string    `json:"nama"`
+	GelarDepan      string    `json:"gelar_depan"`
+	GelarBelakang   string    `json:"gelar_belakang"`
+	NamaPanggilan   string    `json:"nama_panggilan"`
+	StatusPegawaiID int       `json:"status_pegawai_id"`
+	StatusPegawai   string    `json:"status_pegawai"`
+	PendidikanAkhir string    `json:"pendidikan_akhir"`
+	AvatarURL       string    `json:"avatar_url"`
+	TglBerhenti     *string   `json:"tgl_berhenti"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type PegawaiListResponse struct {

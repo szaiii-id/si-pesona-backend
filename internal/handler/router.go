@@ -3,6 +3,7 @@ package handler
 import (
 	"io/fs"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -58,7 +59,7 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 
 	// --- Wiring Auth ---
 	authService := service.NewAuthService(userRepo)
-	authHandler := NewAuthHandler(authService, validate)
+	authHandler := NewAuthHandler(authService, validate, os.Getenv("APP_ENV"))
 
 	// --- Wiring Pegawai ---
 	pegawaiRepo := repository.NewPegawaiRepository(db)
@@ -77,10 +78,6 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-
-	// ==========================================
-	// Mendaftarkan CORS Middleware dari middleware.go
-	// ==========================================
 	r.Use(CorsMiddleware())
 
 	// ==========================================
@@ -98,13 +95,19 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 		// ==========================================
 		// ENDPOINT PUBLIK (tanpa auth)
 		// ==========================================
-		authHandler.RegisterRoutes(r)
+		r.Post("/auth/login", authHandler.Login)
+		r.Post("/auth/logout", authHandler.Logout)
 
 		// ==========================================
 		// ENDPOINT DENGAN JWT MIDDLEWARE
 		// ==========================================
 		r.Group(func(r chi.Router) {
 			r.Use(AuthMiddleware)
+
+			// Auth endpoints yang butuh login
+			r.Get("/auth/me", authHandler.Me)
+			r.Post("/auth/change-password", authHandler.ChangePassword)
+			r.Get("/auth/users", authHandler.GetAll)
 
 			// Master data
 			satkerHandler.RegisterRoutes(r)

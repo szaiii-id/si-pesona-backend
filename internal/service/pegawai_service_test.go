@@ -25,6 +25,7 @@ type MockPegawaiRepository struct {
 	mock.Mock
 }
 
+// CreateWithRiwayat — method lama (backward compat, tetap ada di interface)
 func (m *MockPegawaiRepository) CreateWithRiwayat(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -42,6 +43,39 @@ func (m *MockPegawaiRepository) CreateWithRiwayat(
 		pegawai.ID = 1
 		pegawai.CreatedAt = time.Now()
 		pegawai.UpdatedAt = time.Now()
+	}
+	return args.Error(0)
+}
+
+// ✅ CreateWithRiwayatAndUser — method BARU (dipakai service sekarang)
+// Parameter `user` nullable: kalau nil, hanya insert pegawai + riwayat.
+func (m *MockPegawaiRepository) CreateWithRiwayatAndUser(
+	ctx context.Context,
+	pegawai *entity.Pegawai,
+	user *entity.User,
+	golonganID, jabatanID, satuanKerjaID int,
+	tmtGolongan, nomorSKGolongan string,
+	tmtJabatan, nomorSKJabatan string,
+) error {
+	args := m.Called(
+		ctx, pegawai, user,
+		golonganID, jabatanID, satuanKerjaID,
+		tmtGolongan, nomorSKGolongan,
+		tmtJabatan, nomorSKJabatan,
+	)
+	if args.Error(0) == nil {
+		// Set ID di pegawai (simulasi RETURNING)
+		pegawai.ID = 1
+		pegawai.CreatedAt = time.Now()
+		pegawai.UpdatedAt = time.Now()
+
+		// Set ID di user jika tidak nil (simulasi RETURNING)
+		if user != nil {
+			user.ID = 100
+			user.PegawaiID = pegawai.ID
+			user.CreatedAt = time.Now()
+			user.UpdatedAt = time.Now()
+		}
 	}
 	return args.Error(0)
 }
@@ -71,8 +105,8 @@ func (m *MockPegawaiRepository) Update(ctx context.Context, pegawai *entity.Pega
 	return args.Error(0)
 }
 
-func (m *MockPegawaiRepository) Delete(ctx context.Context, id int) error {
-	args := m.Called(ctx, id)
+func (m *MockPegawaiRepository) SoftDelete(ctx context.Context, id, deletedBy int) error {
+	args := m.Called(ctx, id, deletedBy)
 	return args.Error(0)
 }
 
@@ -109,6 +143,14 @@ func (m *MockUserRepository) FindByID(ctx context.Context, id int) (*entity.User
 	return nil, args.Error(1)
 }
 
+func (m *MockUserRepository) FindByPegawaiID(ctx context.Context, pegawaiID int) (*entity.User, error) {
+	args := m.Called(ctx, pegawaiID)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.User), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 func (m *MockUserRepository) FindByNIP(ctx context.Context, nip string) (*entity.User, error) {
 	args := m.Called(ctx, nip)
 	if args.Get(0) != nil {
@@ -130,8 +172,13 @@ func (m *MockUserRepository) Update(ctx context.Context, user *entity.User) erro
 	return args.Error(0)
 }
 
-func (m *MockUserRepository) Delete(ctx context.Context, id int) error {
+func (m *MockUserRepository) UpdateLastLogin(ctx context.Context, id int) error {
 	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *MockUserRepository) SoftDelete(ctx context.Context, id, deletedBy int) error {
+	args := m.Called(ctx, id, deletedBy)
 	return args.Error(0)
 }
 
@@ -147,14 +194,15 @@ func ptrTime(t time.Time) *time.Time { return &t }
 // ==========================================================================
 func TestPegawaiService_Create(t *testing.T) {
 	ctx := context.Background()
+	const createdBy = 7
 
-	t.Run("Happy Path - Tanpa NIP (tidak bikin user)", func(t *testing.T) {
+	t.Run("Happy Path - Tanpa password (tidak bikin user)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
-			NIP:             "",
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "  Budi Santoso  ",
 			GolonganID:      1,
@@ -166,13 +214,15 @@ func TestPegawaiService_Create(t *testing.T) {
 			NomorSKJabatan:  "  SK-JAB/2020  ",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
+		// ✅ Expect CreateWithRiwayatAndUser dengan user = nil
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
 			mock.MatchedBy(func(p *entity.Pegawai) bool {
-				return p.UserID == nil &&
+				return p.NIP == "199001012020011001" &&
 					p.StatusPegawaiID == 1 &&
 					p.Nama == "Budi Santoso"
 			}),
+			(*entity.User)(nil), // ← user nil
 			1, 1, 1,
 			"2020-01-15", "SK-GOL/2020",
 			"2020-01-15", "SK-JAB/2020",
@@ -180,22 +230,24 @@ func TestPegawaiService_Create(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{
 			ID:              1,
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi Santoso",
 		}, nil)
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		require.NoError(t, err)
 		require.NotNil(t, res)
 		assert.Equal(t, 1, res.ID)
 		assert.Equal(t, "Budi Santoso", res.Nama)
 
+		// User repo TIDAK dipanggil — user di-insert oleh repo pegawai
 		mockUserRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockRepo.AssertExpectations(t)
 	})
 
-	t.Run("Happy Path - Dengan NIP (bikin user dulu)", func(t *testing.T) {
+	t.Run("Happy Path - Dengan Password (user di-pass ke repo pegawai)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
@@ -213,12 +265,17 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockUserRepo.On("Create", ctx, mock.AnythingOfType("*entity.User")).Return(nil)
-
-		mockRepo.On("CreateWithRiwayat",
+		// ✅ Expect CreateWithRiwayatAndUser dengan user != nil
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
-			mock.MatchedBy(func(p *entity.Pegawai) bool {
-				return p.UserID != nil && *p.UserID == 100
+			mock.AnythingOfType("*entity.Pegawai"),
+			mock.MatchedBy(func(u *entity.User) bool {
+				return u != nil &&
+					u.Role == "pegawai" &&
+					u.MustChangePassword &&
+					u.IsActive &&
+					u.Password != "" && // sudah di-hash
+					u.PegawaiID == 0 // akan di-set oleh repo
 			}),
 			1, 1, 1,
 			"2020-01-15", "",
@@ -226,16 +283,20 @@ func TestPegawaiService_Create(t *testing.T) {
 		).Return(nil)
 
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{
-			ID:     1,
-			UserID: ptrInt(100),
-			Nama:   "Budi Santoso",
+			ID:   1,
+			NIP:  "199001012020011001",
+			Nama: "Budi Santoso",
 		}, nil)
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		require.NoError(t, err)
 		require.NotNil(t, res)
-		mockUserRepo.AssertExpectations(t)
+		assert.Equal(t, 1, res.ID)
+		assert.Equal(t, "Budi Santoso", res.Nama)
+
+		// User repo TIDAK dipanggil langsung — user di-insert oleh repo pegawai
+		mockUserRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
 		mockRepo.AssertExpectations(t)
 	})
 
@@ -247,7 +308,7 @@ func TestPegawaiService_Create(t *testing.T) {
 		req := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
 			Password:        "rahasia123",
-			Role:            "",
+			Role:            "", // kosong → DefaultRole
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -257,22 +318,23 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockUserRepo.On("Create", ctx, mock.MatchedBy(func(u *entity.User) bool {
-			return u.Role == service.DefaultRole
-		})).Return(nil)
-
-		mockRepo.On("CreateWithRiwayat",
-			ctx, mock.Anything,
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx,
+			mock.Anything,
+			mock.MatchedBy(func(u *entity.User) bool {
+				return u != nil && u.Role == service.DefaultRole
+			}),
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
 		).Return(nil)
+
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 
-		_, err := svc.Create(ctx, req)
+		_, err := svc.Create(ctx, req, createdBy)
 
 		require.NoError(t, err)
-		mockUserRepo.AssertExpectations(t)
+		mockRepo.AssertExpectations(t)
 	})
 
 	t.Run("Happy Path - TMT Golongan dan Jabatan berbeda", func(t *testing.T) {
@@ -281,6 +343,7 @@ func TestPegawaiService_Create(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -292,41 +355,67 @@ func TestPegawaiService_Create(t *testing.T) {
 			NomorSKJabatan:  "SK-JAB/2023",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
-			ctx, mock.Anything,
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx,
+			mock.Anything,
+			(*entity.User)(nil),
 			1, 1, 1,
 			"2020-01-15", "SK-GOL/2020",
 			"2023-06-01", "SK-JAB/2023",
 		).Return(nil)
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 
-		_, err := svc.Create(ctx, req)
+		_, err := svc.Create(ctx, req, createdBy)
 		require.NoError(t, err)
 		mockRepo.AssertExpectations(t)
 	})
 
-	t.Run("Negative Path - NIP diisi tapi Password kosong", func(t *testing.T) {
+	t.Run("Negative Path - NIP kosong (wajib diisi)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
-			NIP:         "199001012020011001",
-			Password:    "",
-			Nama:        "Budi",
-			TMTGolongan: "2020-01-15",
-			TMTJabatan:  "2020-01-15",
+			NIP:             "", // ← kosong, wajib
+			StatusPegawaiID: 1,
+			Nama:            "Budi",
+			GolonganID:      1,
+			TMTGolongan:     "2020-01-15",
+			JabatanID:       1,
+			SatuanKerjaID:   1,
+			TMTJabatan:      "2020-01-15",
 		}
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
-		mockUserRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
-		mockRepo.AssertNotCalled(t, "CreateWithRiwayat",
+		mockRepo.AssertNotCalled(t, "CreateWithRiwayatAndUser",
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-			mock.Anything)
+			mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("Negative Path - NIP format salah (mengandung huruf)", func(t *testing.T) {
+		mockRepo := new(MockPegawaiRepository)
+		mockUserRepo := new(MockUserRepository)
+		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
+
+		req := &dto.CreatePegawaiRequest{
+			NIP:             "E2E12345", // ← huruf, tidak valid
+			StatusPegawaiID: 1,
+			Nama:            "Budi",
+			GolonganID:      1,
+			TMTGolongan:     "2020-01-15",
+			JabatanID:       1,
+			SatuanKerjaID:   1,
+			TMTJabatan:      "2020-01-15",
+		}
+
+		res, err := svc.Create(ctx, req, createdBy)
+
+		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
+		assert.Nil(t, res)
 	})
 
 	t.Run("Negative Path - Format TMT Golongan salah", func(t *testing.T) {
@@ -335,12 +424,13 @@ func TestPegawaiService_Create(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:         "199001012020011001",
 			Nama:        "Budi",
-			TMTGolongan: "15-01-2020",
+			TMTGolongan: "15-01-2020", // salah
 			TMTJabatan:  "2020-01-15",
 		}
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
@@ -352,18 +442,19 @@ func TestPegawaiService_Create(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:         "199001012020011001",
 			Nama:        "Budi",
 			TMTGolongan: "2020-01-15",
-			TMTJabatan:  "01-15-2020",
+			TMTJabatan:  "01-15-2020", // salah
 		}
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
 	})
 
-	t.Run("Negative Path - Duplicate NIP (23505) dari UserRepo", func(t *testing.T) {
+	t.Run("Negative Path - Duplicate NIP (23505)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
@@ -380,26 +471,27 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockUserRepo.On("Create", ctx, mock.Anything).
-			Return(&pgconn.PgError{Code: "23505"})
+		// ✅ Duplicate error datang dari CreateWithRiwayatAndUser (atomic transaction)
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx, mock.Anything, mock.Anything,
+			1, 1, 1,
+			"2020-01-15", "",
+			"2020-01-15", "",
+		).Return(&pgconn.PgError{Code: "23505"})
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrDuplicateData)
 		assert.Nil(t, res)
-		mockRepo.AssertNotCalled(t, "CreateWithRiwayat",
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-			mock.Anything)
 	})
 
-	t.Run("Negative Path - Foreign key violation (23503) dari PegawaiRepo", func(t *testing.T) {
+	t.Run("Negative Path - Foreign key violation (23503)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
-			NIP:             "",
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      99999,
@@ -409,14 +501,43 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
-			ctx, mock.Anything,
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx, mock.Anything, mock.Anything,
 			99999, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
 		).Return(&pgconn.PgError{Code: "23503"})
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
+
+		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
+		assert.Nil(t, res)
+	})
+
+	t.Run("Negative Path - Check violation (23514) → ErrInvalidInput", func(t *testing.T) {
+		mockRepo := new(MockPegawaiRepository)
+		mockUserRepo := new(MockUserRepository)
+		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
+
+		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
+			StatusPegawaiID: 1,
+			Nama:            "Budi",
+			GolonganID:      1,
+			TMTGolongan:     "2020-01-15",
+			JabatanID:       1,
+			SatuanKerjaID:   1,
+			TMTJabatan:      "2020-01-15",
+		}
+
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx, mock.Anything, mock.Anything,
+			1, 1, 1,
+			"2020-01-15", "",
+			"2020-01-15", "",
+		).Return(&pgconn.PgError{Code: "23514"})
+
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
@@ -429,6 +550,7 @@ func TestPegawaiService_Create(t *testing.T) {
 
 		dbErr := errors.New("connection refused")
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -438,14 +560,14 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
-			ctx, mock.Anything,
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx, mock.Anything, mock.Anything,
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
 		).Return(dbErr)
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, dbErr)
 		assert.Nil(t, res)
@@ -457,6 +579,7 @@ func TestPegawaiService_Create(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			Nama:            "     ",
 			StatusPegawaiID: 1,
 			GolonganID:      1,
@@ -466,11 +589,12 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
 			mock.MatchedBy(func(p *entity.Pegawai) bool {
 				return p.Nama == ""
 			}),
+			(*entity.User)(nil),
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
@@ -478,7 +602,7 @@ func TestPegawaiService_Create(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1, Nama: ""}, nil)
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		require.NoError(t, err)
 		assert.Equal(t, "", res.Nama)
@@ -490,6 +614,7 @@ func TestPegawaiService_Create(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			GelarDepan:      "  Dr.  ",
 			Nama:            "  Budi  ",
@@ -506,7 +631,7 @@ func TestPegawaiService_Create(t *testing.T) {
 			NomorSKJabatan:  "  SK-JAB  ",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
 			mock.MatchedBy(func(p *entity.Pegawai) bool {
 				return p.GelarDepan == "Dr." &&
@@ -516,6 +641,7 @@ func TestPegawaiService_Create(t *testing.T) {
 					p.PendidikanAkhir == "S2" &&
 					p.AvatarURL == "http://x.com/a.png"
 			}),
+			(*entity.User)(nil),
 			1, 1, 1,
 			"2020-01-15", "SK-GOL",
 			"2020-01-15", "SK-JAB",
@@ -523,17 +649,18 @@ func TestPegawaiService_Create(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 
-		_, err := svc.Create(ctx, req)
+		_, err := svc.Create(ctx, req, createdBy)
 		require.NoError(t, err)
 		mockRepo.AssertExpectations(t)
 	})
 
-	t.Run("Behavioral - CreateWithRiwayat dipanggil tepat 1 kali", func(t *testing.T) {
+	t.Run("Behavioral - CreateWithRiwayatAndUser dipanggil tepat 1 kali", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -543,27 +670,27 @@ func TestPegawaiService_Create(t *testing.T) {
 			TMTJabatan:      "2020-01-15",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
-			ctx, mock.Anything,
+		mockRepo.On("CreateWithRiwayatAndUser",
+			ctx, mock.Anything, mock.Anything,
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
 		).Return(nil).Once()
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 
-		_, err := svc.Create(ctx, req)
+		_, err := svc.Create(ctx, req, createdBy)
 		require.NoError(t, err)
 
-		mockRepo.AssertNumberOfCalls(t, "CreateWithRiwayat", 1)
+		mockRepo.AssertNumberOfCalls(t, "CreateWithRiwayatAndUser", 1)
 	})
 
-	// ⚠️ PATCH #1: TglBerhenti sekarang STRING, bukan *time.Time
 	t.Run("Behavioral - TglBerhenti kosong dikirim dengan benar", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -571,14 +698,15 @@ func TestPegawaiService_Create(t *testing.T) {
 			JabatanID:       1,
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
-			TglBerhenti:     "", // ← STRING kosong, bukan nil
+			TglBerhenti:     "",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
 			mock.MatchedBy(func(p *entity.Pegawai) bool {
-				return p.TglBerhenti == nil // ← entity tetap *time.Time
+				return p.TglBerhenti == nil
 			}),
+			(*entity.User)(nil),
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
@@ -586,17 +714,17 @@ func TestPegawaiService_Create(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 
-		_, err := svc.Create(ctx, req)
+		_, err := svc.Create(ctx, req, createdBy)
 		require.NoError(t, err)
 	})
 
-	// ⚠️ TEST BARU: TglBerhenti diisi (string date-only)
 	t.Run("Behavioral - TglBerhenti diisi dengan string date-only", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -604,15 +732,16 @@ func TestPegawaiService_Create(t *testing.T) {
 			JabatanID:       1,
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
-			TglBerhenti:     "2025-12-31", // ← string date-only
+			TglBerhenti:     "2025-12-31",
 		}
 
-		mockRepo.On("CreateWithRiwayat",
+		mockRepo.On("CreateWithRiwayatAndUser",
 			ctx,
 			mock.MatchedBy(func(p *entity.Pegawai) bool {
 				expected := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
 				return p.TglBerhenti != nil && p.TglBerhenti.Equal(expected)
 			}),
+			(*entity.User)(nil),
 			1, 1, 1,
 			"2020-01-15", "",
 			"2020-01-15", "",
@@ -623,20 +752,19 @@ func TestPegawaiService_Create(t *testing.T) {
 			TglBerhenti: ptrTime(time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)),
 		}, nil)
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 		require.NoError(t, err)
-		// Response TglBerhenti sekarang *string
 		require.NotNil(t, res.TglBerhenti)
 		assert.Equal(t, "2025-12-31", *res.TglBerhenti)
 	})
 
-	// ⚠️ TEST BARU: TglBerhenti format salah → error
 	t.Run("Negative Path - TglBerhenti format salah", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		mockUserRepo := new(MockUserRepository)
 		svc := service.NewPegawaiService(mockRepo, mockUserRepo)
 
 		req := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -644,17 +772,17 @@ func TestPegawaiService_Create(t *testing.T) {
 			JabatanID:       1,
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
-			TglBerhenti:     "31-12-2025", // ← format salah
+			TglBerhenti:     "31-12-2025",
 		}
 
-		res, err := svc.Create(ctx, req)
+		res, err := svc.Create(ctx, req, createdBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
-		mockRepo.AssertNotCalled(t, "CreateWithRiwayat",
+		mockRepo.AssertNotCalled(t, "CreateWithRiwayatAndUser",
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-			mock.Anything)
+			mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
@@ -939,7 +1067,7 @@ func TestPegawaiService_GetAll(t *testing.T) {
 
 		mockRepo.On("FindAll", ctx, "", 10, 0).Return([]*entity.Pegawai{
 			{
-				ID: 1, UserID: ptrInt(10), NIP: "123",
+				ID: 1, NIP: "123",
 				StatusPegawaiID: 1, StatusPegawai: "PNS",
 				GelarDepan: "Dr.", Nama: "Budi", GelarBelakang: "M.Kom.",
 				NamaPanggilan: "Bud", PendidikanAkhir: "S2",
@@ -952,7 +1080,6 @@ func TestPegawaiService_GetAll(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, res.Data, 1)
 		assert.Equal(t, 1, res.Data[0].ID)
-		assert.Equal(t, 10, *res.Data[0].UserID)
 		assert.Equal(t, "123", res.Data[0].NIP)
 		assert.Equal(t, "PNS", res.Data[0].StatusPegawai)
 		assert.Equal(t, "Dr.", res.Data[0].GelarDepan)
@@ -969,6 +1096,7 @@ func TestPegawaiService_GetAll(t *testing.T) {
 // ==========================================================================
 func TestPegawaiService_Update(t *testing.T) {
 	ctx := context.Background()
+	const updatedBy = 7
 
 	t.Run("Happy Path - Update sukses", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
@@ -983,7 +1111,7 @@ func TestPegawaiService_Update(t *testing.T) {
 		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
 			Nama:            "  Budi Updated  ",
-		})
+		}, updatedBy)
 
 		require.NoError(t, err)
 		require.NotNil(t, res)
@@ -1015,7 +1143,7 @@ func TestPegawaiService_Update(t *testing.T) {
 			NamaPanggilan:   "  Bud  ",
 			PendidikanAkhir: "  S2  ",
 			AvatarURL:       "  http://x.com/a.png  ",
-		})
+		}, updatedBy)
 
 		require.NoError(t, err)
 		assert.Equal(t, "Budi", res.Nama)
@@ -1027,7 +1155,7 @@ func TestPegawaiService_Update(t *testing.T) {
 
 		mockRepo.On("FindByID", ctx, 999).Return(nil, pgx.ErrNoRows)
 
-		res, err := svc.Update(ctx, 999, &dto.UpdatePegawaiRequest{Nama: "X"})
+		res, err := svc.Update(ctx, 999, &dto.UpdatePegawaiRequest{Nama: "X"}, updatedBy)
 
 		assert.ErrorIs(t, err, apperror.ErrNotFound)
 		assert.Nil(t, res)
@@ -1041,7 +1169,7 @@ func TestPegawaiService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(&pgconn.PgError{Code: "23505"})
 
-		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{Nama: "Budi"})
+		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{Nama: "Budi"}, updatedBy)
 
 		assert.ErrorIs(t, err, apperror.ErrDuplicateData)
 		assert.Nil(t, res)
@@ -1055,7 +1183,7 @@ func TestPegawaiService_Update(t *testing.T) {
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.Pegawai{ID: 1}, nil)
 		mockRepo.On("Update", ctx, mock.Anything).Return(dbErr)
 
-		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{Nama: "Budi"})
+		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{Nama: "Budi"}, updatedBy)
 
 		assert.ErrorIs(t, err, dbErr)
 		assert.Nil(t, res)
@@ -1070,7 +1198,7 @@ func TestPegawaiService_Update(t *testing.T) {
 
 		_, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1, Nama: "Budi",
-		})
+		}, updatedBy)
 		require.NoError(t, err)
 
 		mockRepo.AssertNumberOfCalls(t, "FindByID", 2)
@@ -1085,13 +1213,12 @@ func TestPegawaiService_Update(t *testing.T) {
 
 		_, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1, Nama: "Budi",
-		})
+		}, updatedBy)
 		require.NoError(t, err)
 
 		mockRepo.AssertNumberOfCalls(t, "Update", 1)
 	})
 
-	// ⚠️ PATCH #2: Isi TglBerhenti pakai STRING, response *string
 	t.Run("State Transition - Isi TglBerhenti (pensiun)", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
@@ -1110,15 +1237,14 @@ func TestPegawaiService_Update(t *testing.T) {
 		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
-			TglBerhenti:     pensiunStr, // ← STRING date-only
-		})
+			TglBerhenti:     pensiunStr,
+		}, updatedBy)
 
 		require.NoError(t, err)
 		require.NotNil(t, res.TglBerhenti)
-		assert.Equal(t, "2025-12-31", *res.TglBerhenti) // ← response *string
+		assert.Equal(t, "2025-12-31", *res.TglBerhenti)
 	})
 
-	// ⚠️ TEST BARU: Kosongkan TglBerhenti (batal pensiun)
 	t.Run("State Transition - Kosongkan TglBerhenti", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
@@ -1136,14 +1262,13 @@ func TestPegawaiService_Update(t *testing.T) {
 		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
-			TglBerhenti:     "", // ← string kosong = kosongkan
-		})
+			TglBerhenti:     "",
+		}, updatedBy)
 
 		require.NoError(t, err)
 		assert.Nil(t, res.TglBerhenti)
 	})
 
-	// ⚠️ TEST BARU: TglBerhenti format salah
 	t.Run("Negative Path - TglBerhenti format salah", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
@@ -1153,8 +1278,8 @@ func TestPegawaiService_Update(t *testing.T) {
 		res, err := svc.Update(ctx, 1, &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
-			TglBerhenti:     "31/12/2025", // ← format salah
-		})
+			TglBerhenti:     "31/12/2025",
+		}, updatedBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
@@ -1163,18 +1288,19 @@ func TestPegawaiService_Update(t *testing.T) {
 }
 
 // ==========================================================================
-// BAGIAN 8: UNIT TEST - DELETE
+// BAGIAN 8: UNIT TEST - DELETE (SoftDelete)
 // ==========================================================================
 func TestPegawaiService_Delete(t *testing.T) {
 	ctx := context.Background()
+	const deletedBy = 7
 
 	t.Run("Happy Path - Delete sukses", func(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, 1).Return(nil)
+		mockRepo.On("SoftDelete", ctx, 1, deletedBy).Return(nil)
 
-		err := svc.Delete(ctx, 1)
+		err := svc.Delete(ctx, 1, deletedBy)
 
 		require.NoError(t, err)
 		mockRepo.AssertExpectations(t)
@@ -1184,9 +1310,9 @@ func TestPegawaiService_Delete(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, 999).Return(pgx.ErrNoRows)
+		mockRepo.On("SoftDelete", ctx, 999, deletedBy).Return(pgx.ErrNoRows)
 
-		err := svc.Delete(ctx, 999)
+		err := svc.Delete(ctx, 999, deletedBy)
 
 		assert.ErrorIs(t, err, apperror.ErrNotFound)
 	})
@@ -1195,9 +1321,9 @@ func TestPegawaiService_Delete(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, 1).Return(&pgconn.PgError{Code: "23503"})
+		mockRepo.On("SoftDelete", ctx, 1, deletedBy).Return(&pgconn.PgError{Code: "23503"})
 
-		err := svc.Delete(ctx, 1)
+		err := svc.Delete(ctx, 1, deletedBy)
 
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 	})
@@ -1207,9 +1333,9 @@ func TestPegawaiService_Delete(t *testing.T) {
 		svc := service.NewPegawaiService(mockRepo, nil)
 
 		dbErr := errors.New("connection lost")
-		mockRepo.On("Delete", ctx, 1).Return(dbErr)
+		mockRepo.On("SoftDelete", ctx, 1, deletedBy).Return(dbErr)
 
-		err := svc.Delete(ctx, 1)
+		err := svc.Delete(ctx, 1, deletedBy)
 
 		assert.ErrorIs(t, err, dbErr)
 	})
@@ -1218,10 +1344,10 @@ func TestPegawaiService_Delete(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, 1).Return(pgx.ErrNoRows)
+		mockRepo.On("SoftDelete", ctx, 1, deletedBy).Return(pgx.ErrNoRows)
 
-		err1 := svc.Delete(ctx, 1)
-		err2 := svc.Delete(ctx, 1)
+		err1 := svc.Delete(ctx, 1, deletedBy)
+		err2 := svc.Delete(ctx, 1, deletedBy)
 
 		assert.ErrorIs(t, err1, apperror.ErrNotFound)
 		assert.ErrorIs(t, err2, apperror.ErrNotFound)
@@ -1231,9 +1357,9 @@ func TestPegawaiService_Delete(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, 0).Return(pgx.ErrNoRows)
+		mockRepo.On("SoftDelete", ctx, 0, deletedBy).Return(pgx.ErrNoRows)
 
-		err := svc.Delete(ctx, 0)
+		err := svc.Delete(ctx, 0, deletedBy)
 		assert.ErrorIs(t, err, apperror.ErrNotFound)
 	})
 
@@ -1241,9 +1367,9 @@ func TestPegawaiService_Delete(t *testing.T) {
 		mockRepo := new(MockPegawaiRepository)
 		svc := service.NewPegawaiService(mockRepo, nil)
 
-		mockRepo.On("Delete", ctx, -1).Return(pgx.ErrNoRows)
+		mockRepo.On("SoftDelete", ctx, -1, deletedBy).Return(pgx.ErrNoRows)
 
-		err := svc.Delete(ctx, -1)
+		err := svc.Delete(ctx, -1, deletedBy)
 		assert.ErrorIs(t, err, apperror.ErrNotFound)
 	})
 }

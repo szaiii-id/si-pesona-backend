@@ -81,9 +81,11 @@ func mapRiwayatGolonganError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
-		case "23505":
+		case "23505": // unique_violation
 			return apperror.ErrDuplicateData
-		case "23503":
+		case "23503": // foreign_key_violation
+			return apperror.ErrInvalidInput
+		case "23514": // check_violation ← TAMBAH
 			return apperror.ErrInvalidInput
 		}
 	}
@@ -92,8 +94,15 @@ func mapRiwayatGolonganError(err error) error {
 }
 
 // ==========================================
-// 6. CREATE — WITH TRANSACTION (Best Practice)
+// 6. CREATE — WITH TRANSACTION
 // ==========================================
+// Alur:
+//  1. Verifikasi pegawai ada
+//  2. Parse TMT
+//  3. Transaction:
+//     3a. Kalau is_active → matikan semua riwayat lain
+//     3b. Insert riwayat baru
+//  4. Commit
 func (s *riwayatGolonganService) Create(
 	ctx context.Context,
 	pegawaiID int,
@@ -120,7 +129,7 @@ func (s *riwayatGolonganService) Create(
 			}
 		}
 
-		// 3b. Insert (repo.Create sudah return entity lengkap via CTE + RETURNING + JOIN)
+		// 3b. Insert (repo.Create return entity lengkap via CTE + RETURNING + JOIN)
 		riwayat := &entity.RiwayatGolongan{
 			PegawaiID:   pegawaiID,
 			GolonganID:  req.GolonganID,
@@ -179,7 +188,7 @@ func (s *riwayatGolonganService) GetByID(ctx context.Context, id int) (*dto.Riwa
 }
 
 // ==========================================
-// 9. UPDATE — WITH TRANSACTION (Best Practice)
+// 9. UPDATE — WITH TRANSACTION
 // ==========================================
 func (s *riwayatGolonganService) Update(
 	ctx context.Context,
@@ -237,8 +246,14 @@ func (s *riwayatGolonganService) Update(
 }
 
 // ==========================================
-// 10. DELETE — ATOMIC (Best Practice)
+// 10. DELETE — ATOMIC
 // ==========================================
+// Alur:
+//  1. DELETE langsung dengan WHERE is_active = false (atomic)
+//  2. Kalau ErrNoRows:
+//     - Cek FindByID untuk pesan error yang lebih spesifik
+//     - Kalau riwayat aktif → ErrInvalidInput
+//     - Kalau tidak ada → ErrNotFound
 func (s *riwayatGolonganService) Delete(ctx context.Context, id int) error {
 	// Langsung DELETE — repo sudah handle WHERE is_active = false
 	if err := s.repo.Delete(ctx, id); err != nil {

@@ -23,7 +23,7 @@ func cleanPegawaiTables(t *testing.T) {
 }
 
 // setupPegawaiForeignKey memastikan data master tersedia:
-// status_pegawai, golongan, jabatan, satuan_kerja, users.
+// status_pegawai, golongan, jabatan, satuan_kerja.
 func setupPegawaiForeignKey(t *testing.T) (statusID, golonganID, jabatanID, satkerID int) {
 	ctx := context.Background()
 
@@ -52,7 +52,6 @@ func setupPegawaiForeignKey(t *testing.T) (statusID, golonganID, jabatanID, satk
 	require.NoError(t, err, "Gagal seed master")
 
 	// Pastikan jenis & eselon ada untuk jabatan
-	// ← UPDATE: tambah tingkat di INSERT eselon
 	_, err = testDB.Exec(ctx, `
 		INSERT INTO jenis (id, nama_jenis) VALUES (1, 'Struktural')
 		ON CONFLICT (id) DO NOTHING;
@@ -79,14 +78,14 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	t.Run("Happy Path - Pegawai tanpa user", func(t *testing.T) {
+	t.Run("Happy Path - Berhasil create pegawai + riwayat", func(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			UserID:          nil,
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011001",
 			Nama:            "Budi Santoso",
+			StatusPegawaiID: statusID,
 			GelarBelakang:   "S.Kom",
 		}
 
@@ -114,41 +113,14 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		require.Equal(t, 1, rjCount, "harus ada 1 riwayat jabatan aktif")
 	})
 
-	t.Run("Happy Path - Pegawai dengan user", func(t *testing.T) {
-		cleanPegawaiTables(t)
-		setupPegawaiForeignKey(t)
-
-		var userID int
-		err := testDB.QueryRow(ctx, `
-			INSERT INTO users (nip, password, role, is_active)
-			VALUES ('999999999999999997', 'hash', 'pegawai', true)
-			RETURNING id
-		`).Scan(&userID)
-		require.NoError(t, err)
-
-		p := &entity.Pegawai{
-			UserID:          &userID,
-			StatusPegawaiID: statusID,
-			Nama:            "Siti Aminah",
-		}
-
-		err = repo.CreateWithRiwayat(
-			ctx, p,
-			golonganID, jabatanID, satkerID,
-			"2026-01-01", "",
-			"2026-01-01", "",
-		)
-		require.NoError(t, err)
-		require.Greater(t, p.ID, 0)
-	})
-
 	t.Run("Happy Path - TMT Golongan dan Jabatan berbeda", func(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011002",
 			Nama:            "TMT Beda",
+			StatusPegawaiID: statusID,
 		}
 
 		err := repo.CreateWithRiwayat(
@@ -182,8 +154,9 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: 99999,
+			NIP:             "199001012020011003",
 			Nama:            "Test FK",
+			StatusPegawaiID: 99999,
 		}
 
 		err := repo.CreateWithRiwayat(
@@ -204,8 +177,9 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011004",
 			Nama:            "Rollback Test",
+			StatusPegawaiID: statusID,
 		}
 
 		err := repo.CreateWithRiwayat(
@@ -226,8 +200,9 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011005",
 			Nama:            "Rollback Jabatan",
+			StatusPegawaiID: statusID,
 		}
 
 		err := repo.CreateWithRiwayat(
@@ -248,8 +223,9 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011006",
 			Nama:            "Rollback Satker",
+			StatusPegawaiID: statusID,
 		}
 
 		err := repo.CreateWithRiwayat(
@@ -264,6 +240,43 @@ func TestPegawaiRepository_CreateWithRiwayat(t *testing.T) {
 		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai WHERE nama = 'Rollback Satker'").Scan(&count)
 		require.Equal(t, 0, count)
 	})
+
+	t.Run("Negative Path - NIP duplikat (unique violation)", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		// Insert pertama
+		p1 := &entity.Pegawai{
+			NIP:             "199001012020011007",
+			Nama:            "Pegawai Pertama",
+			StatusPegawaiID: statusID,
+		}
+		err := repo.CreateWithRiwayat(
+			ctx, p1,
+			golonganID, jabatanID, satkerID,
+			"2026-01-01", "",
+			"2026-01-01", "",
+		)
+		require.NoError(t, err)
+
+		// Insert kedua dengan NIP sama
+		p2 := &entity.Pegawai{
+			NIP:             "199001012020011007",
+			Nama:            "Pegawai Kedua",
+			StatusPegawaiID: statusID,
+		}
+		err = repo.CreateWithRiwayat(
+			ctx, p2,
+			golonganID, jabatanID, satkerID,
+			"2026-01-01", "",
+			"2026-01-01", "",
+		)
+		require.Error(t, err)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23505", pgErr.Code, "harus unique violation")
+	})
 }
 
 // ==========================================
@@ -277,8 +290,9 @@ func TestPegawaiRepository_FindByID(t *testing.T) {
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
 	p := &entity.Pegawai{
-		StatusPegawaiID: statusID,
+		NIP:             "199001012020011010",
 		Nama:            "Find Test",
+		StatusPegawaiID: statusID,
 	}
 	repo.CreateWithRiwayat(
 		ctx, p,
@@ -293,8 +307,8 @@ func TestPegawaiRepository_FindByID(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.Equal(t, "Find Test", result.Nama)
+		require.Equal(t, "199001012020011010", result.NIP)
 		require.Equal(t, "Aktif", result.StatusPegawai)
-		require.Empty(t, result.NIP)
 	})
 
 	t.Run("Negative Path - Tidak ditemukan", func(t *testing.T) {
@@ -318,6 +332,16 @@ func TestPegawaiRepository_FindByID(t *testing.T) {
 		require.Equal(t, pgx.ErrNoRows, err)
 		require.Nil(t, result)
 	})
+
+	t.Run("Soft Delete - Pegawai yang dihapus tidak ditemukan", func(t *testing.T) {
+		err := repo.SoftDelete(ctx, p.ID, 1)
+		require.NoError(t, err)
+
+		result, err := repo.FindByID(ctx, p.ID)
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+		require.Nil(t, result)
+	})
 }
 
 // ==========================================
@@ -330,17 +354,10 @@ func TestPegawaiRepository_FindByNIP(t *testing.T) {
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	var userID int
-	testDB.QueryRow(ctx, `
-		INSERT INTO users (nip, password, role, is_active)
-		VALUES ('999999999999999001', 'hash', 'pegawai', true)
-		RETURNING id
-	`).Scan(&userID)
-
 	p := &entity.Pegawai{
-		UserID:          &userID,
-		StatusPegawaiID: statusID,
+		NIP:             "199001012020011020",
 		Nama:            "NIP Test",
+		StatusPegawaiID: statusID,
 	}
 	repo.CreateWithRiwayat(
 		ctx, p,
@@ -350,12 +367,12 @@ func TestPegawaiRepository_FindByNIP(t *testing.T) {
 	)
 
 	t.Run("Happy Path - Ditemukan", func(t *testing.T) {
-		result, err := repo.FindByNIP(ctx, "999999999999999001")
+		result, err := repo.FindByNIP(ctx, "199001012020011020")
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.Equal(t, "NIP Test", result.Nama)
-		require.Equal(t, "999999999999999001", result.NIP)
+		require.Equal(t, "199001012020011020", result.NIP)
 	})
 
 	t.Run("Negative Path - Tidak ditemukan", func(t *testing.T) {
@@ -378,8 +395,9 @@ func TestPegawaiRepository_FindAll(t *testing.T) {
 
 	for i := 1; i <= 25; i++ {
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "19900101202001" + strconv.Itoa(1000+i),
 			Nama:            "Pegawai " + strconv.Itoa(i),
+			StatusPegawaiID: statusID,
 		}
 		err := repo.CreateWithRiwayat(
 			ctx, p,
@@ -409,6 +427,13 @@ func TestPegawaiRepository_FindAll(t *testing.T) {
 	t.Run("Search by nama", func(t *testing.T) {
 		list, total, err := repo.FindAll(ctx, "Pegawai 1", 10, 0)
 
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(list), 1)
+		require.GreaterOrEqual(t, total, 1)
+	})
+
+	t.Run("Search by NIP", func(t *testing.T) {
+		list, total, err := repo.FindAll(ctx, "199001012020011005", 10, 0)
 		require.NoError(t, err)
 		require.GreaterOrEqual(t, len(list), 1)
 		require.GreaterOrEqual(t, total, 1)
@@ -461,8 +486,9 @@ func TestPegawaiRepository_Update(t *testing.T) {
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
 	p := &entity.Pegawai{
-		StatusPegawaiID: statusID,
+		NIP:             "199001012020011030",
 		Nama:            "Update Before",
+		StatusPegawaiID: statusID,
 	}
 	repo.CreateWithRiwayat(
 		ctx, p,
@@ -485,21 +511,11 @@ func TestPegawaiRepository_Update(t *testing.T) {
 		require.Equal(t, "S2", updated.PendidikanAkhir)
 	})
 
-	t.Run("Happy Path - Updated_at berubah", func(t *testing.T) {
-		before, _ := repo.FindByID(ctx, p.ID)
-
-		p.Nama = "Update Lagi"
-		repo.Update(ctx, p)
-
-		after, _ := repo.FindByID(ctx, p.ID)
-		require.True(t, after.UpdatedAt.After(before.UpdatedAt) || after.UpdatedAt.Equal(before.UpdatedAt))
-	})
-
 	t.Run("Negative Path - Update ID tidak ada", func(t *testing.T) {
 		fake := &entity.Pegawai{
 			ID:              9999,
-			StatusPegawaiID: statusID,
 			Nama:            "Fiktif",
+			StatusPegawaiID: statusID,
 		}
 
 		err := repo.Update(ctx, fake)
@@ -509,22 +525,23 @@ func TestPegawaiRepository_Update(t *testing.T) {
 }
 
 // ==========================================
-// DELETE
+// SOFT DELETE
 // ==========================================
 
-func TestPegawaiRepository_Delete(t *testing.T) {
+func TestPegawaiRepository_SoftDelete(t *testing.T) {
 	cleanPegawaiTables(t)
 	repo := NewPegawaiRepository(testDB)
 	ctx := context.Background()
 	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
 
-	t.Run("Happy Path - Delete berhasil + cascade riwayat", func(t *testing.T) {
+	t.Run("Happy Path - Soft delete berhasil", func(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
 		p := &entity.Pegawai{
-			StatusPegawaiID: statusID,
+			NIP:             "199001012020011040",
 			Nama:            "Delete Test",
+			StatusPegawaiID: statusID,
 		}
 		repo.CreateWithRiwayat(
 			ctx, p,
@@ -533,31 +550,35 @@ func TestPegawaiRepository_Delete(t *testing.T) {
 			"2026-01-01", "",
 		)
 
-		err := repo.Delete(ctx, p.ID)
+		err := repo.SoftDelete(ctx, p.ID, 1)
 		require.NoError(t, err)
 
+		// Verifikasi: FindByID tidak menemukan
 		result, errFind := repo.FindByID(ctx, p.ID)
 		require.Error(t, errFind)
 		require.Nil(t, result)
 
-		var rgCount, rjCount int
-		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_golongan WHERE pegawai_id = $1", p.ID).Scan(&rgCount)
-		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_jabatan WHERE pegawai_id = $1", p.ID).Scan(&rjCount)
-		require.Equal(t, 0, rgCount, "riwayat_golongan harus cascade delete")
-		require.Equal(t, 0, rjCount, "riwayat_jabatan harus cascade delete")
+		// Verifikasi: data masih ada di DB (deleted_at terisi)
+		var deletedAt *string
+		testDB.QueryRow(ctx, "SELECT deleted_at::text FROM pegawai WHERE id = $1", p.ID).Scan(&deletedAt)
+		require.NotNil(t, deletedAt)
 	})
 
-	t.Run("Negative Path - Delete ID tidak ada", func(t *testing.T) {
-		err := repo.Delete(ctx, 9999)
+	t.Run("Negative Path - Soft delete ID tidak ada", func(t *testing.T) {
+		err := repo.SoftDelete(ctx, 9999, 1)
 		require.Error(t, err)
 		require.Equal(t, pgx.ErrNoRows, err)
 	})
 
-	t.Run("Idempotency - Delete dua kali", func(t *testing.T) {
+	t.Run("Idempotency - Soft delete dua kali", func(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
-		p := &entity.Pegawai{StatusPegawaiID: statusID, Nama: "Idem"}
+		p := &entity.Pegawai{
+			NIP:             "199001012020011041",
+			Nama:            "Idem",
+			StatusPegawaiID: statusID,
+		}
 		repo.CreateWithRiwayat(
 			ctx, p,
 			golonganID, jabatanID, satkerID,
@@ -565,10 +586,10 @@ func TestPegawaiRepository_Delete(t *testing.T) {
 			"2026-01-01", "",
 		)
 
-		err1 := repo.Delete(ctx, p.ID)
+		err1 := repo.SoftDelete(ctx, p.ID, 1)
 		require.NoError(t, err1)
 
-		err2 := repo.Delete(ctx, p.ID)
+		err2 := repo.SoftDelete(ctx, p.ID, 1)
 		require.Equal(t, pgx.ErrNoRows, err2)
 	})
 }
@@ -596,8 +617,9 @@ func TestPegawaiRepository_Concurrency(t *testing.T) {
 			go func(idx int) {
 				defer wg.Done()
 				p := &entity.Pegawai{
-					StatusPegawaiID: statusID,
+					NIP:             "19900101202001" + strconv.Itoa(2000+idx),
 					Nama:            "Paralel " + strconv.Itoa(idx),
+					StatusPegawaiID: statusID,
 				}
 				errs[idx] = repo.CreateWithRiwayat(
 					ctx, p,
@@ -617,70 +639,41 @@ func TestPegawaiRepository_Concurrency(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, goroutines, total)
 	})
-}
 
-// ==========================================
-// NULL USER_ID HANDLING
-// ==========================================
-
-func TestPegawaiRepository_NullUserID(t *testing.T) {
-	cleanPegawaiTables(t)
-	repo := NewPegawaiRepository(testDB)
-	ctx := context.Background()
-	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
-
-	t.Run("Happy Path - Pegawai tanpa user_id bisa di-select", func(t *testing.T) {
-		p := &entity.Pegawai{
-			UserID:          nil,
-			StatusPegawaiID: statusID,
-			Nama:            "Tanpa User",
-		}
-
-		err := repo.CreateWithRiwayat(
-			ctx, p,
-			golonganID, jabatanID, satkerID,
-			"2026-01-01", "",
-			"2026-01-01", "",
-		)
-		require.NoError(t, err)
-
-		result, err := repo.FindByID(ctx, p.ID)
-		require.NoError(t, err, "harus bisa scan NULL u.nip")
-		require.NotNil(t, result)
-		require.Nil(t, result.UserID)
-		require.Empty(t, result.NIP)
-	})
-
-	t.Run("Happy Path - FindAll dengan campuran NULL & non-NULL user_id", func(t *testing.T) {
+	t.Run("Concurrency - NIP duplikat paralel", func(t *testing.T) {
 		cleanPegawaiTables(t)
 		setupPegawaiForeignKey(t)
 
-		repo.CreateWithRiwayat(ctx, &entity.Pegawai{
-			UserID:          nil,
-			StatusPegawaiID: statusID,
-			Nama:            "Tanpa User",
-		}, golonganID, jabatanID, satkerID,
-			"2026-01-01", "",
-			"2026-01-01", "")
+		const goroutines = 10
+		var wg sync.WaitGroup
+		errs := make([]error, goroutines)
 
-		var userID int
-		testDB.QueryRow(ctx, `
-			INSERT INTO users (nip, password, role, is_active)
-			VALUES ('999999999999999999', 'hash', 'pegawai', true)
-			RETURNING id
-		`).Scan(&userID)
+		for i := 0; i < goroutines; i++ {
+			wg.Add(1)
+			go func(idx int) {
+				defer wg.Done()
+				p := &entity.Pegawai{
+					NIP:             "199001012020019999",
+					Nama:            "Race " + strconv.Itoa(idx),
+					StatusPegawaiID: statusID,
+				}
+				errs[idx] = repo.CreateWithRiwayat(
+					ctx, p,
+					golonganID, jabatanID, satkerID,
+					"2026-01-01", "",
+					"2026-01-01", "",
+				)
+			}(i)
+		}
+		wg.Wait()
 
-		repo.CreateWithRiwayat(ctx, &entity.Pegawai{
-			UserID:          &userID,
-			StatusPegawaiID: statusID,
-			Nama:            "Punya User",
-		}, golonganID, jabatanID, satkerID,
-			"2026-01-01", "",
-			"2026-01-01", "")
-
-		list, total, err := repo.FindAll(ctx, "", 10, 0)
-		require.NoError(t, err)
-		require.Equal(t, 2, total)
-		require.Len(t, list, 2)
+		// Hanya 1 yang boleh sukses
+		successCount := 0
+		for _, err := range errs {
+			if err == nil {
+				successCount++
+			}
+		}
+		require.Equal(t, 1, successCount, "hanya 1 goroutine yang boleh sukses")
 	})
 }

@@ -40,8 +40,7 @@ func setupRiwayatJabatanMaster(t *testing.T) (pegawaiID, jabatanID, satkerID1, s
 	`)
 	require.NoError(t, err, "Gagal truncate master")
 
-	// Seed status_pegawai
-	// ← UPDATE: tambah tingkat di INSERT eselon
+	// Seed master
 	_, err = testDB.Exec(ctx, `
 		INSERT INTO status_pegawai (id, nama_status) VALUES (1, 'Aktif');
 		INSERT INTO jenis (id, nama_jenis) VALUES (1, 'Struktural');
@@ -55,12 +54,12 @@ func setupRiwayatJabatanMaster(t *testing.T) (pegawaiID, jabatanID, satkerID1, s
 	`)
 	require.NoError(t, err)
 
-	// Seed pegawai
+	// ✅ FIXED: NIP wajib diisi (NOT NULL + check_nip_format = ^[0-9]+$)
 	err = testDB.QueryRow(ctx, `
-		INSERT INTO pegawai (status_pegawai_id, nama)
-		VALUES (1, 'Pegawai Test')
+		INSERT INTO pegawai (nip, status_pegawai_id, nama)
+		VALUES ($1, 1, 'Pegawai Test')
 		RETURNING id
-	`).Scan(&pegawaiID)
+	`, "199001012020019002").Scan(&pegawaiID)
 	require.NoError(t, err)
 
 	return pegawaiID, 1, 1, 2

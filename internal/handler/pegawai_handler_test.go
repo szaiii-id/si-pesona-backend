@@ -19,14 +19,14 @@ import (
 )
 
 // ==========================================================================
-// 1. MOCK SERVICE
+// 1. MOCK SERVICE — sesuai interface service.PegawaiService
 // ==========================================================================
 type MockPegawaiService struct {
 	mock.Mock
 }
 
-func (m *MockPegawaiService) Create(ctx context.Context, req *dto.CreatePegawaiRequest) (*dto.PegawaiResponse, error) {
-	args := m.Called(ctx, req)
+func (m *MockPegawaiService) Create(ctx context.Context, req *dto.CreatePegawaiRequest, createdBy int) (*dto.PegawaiResponse, error) {
+	args := m.Called(ctx, req, createdBy)
 	if args.Get(0) != nil {
 		return args.Get(0).(*dto.PegawaiResponse), args.Error(1)
 	}
@@ -57,16 +57,16 @@ func (m *MockPegawaiService) GetByNIP(ctx context.Context, nip string) (*dto.Peg
 	return nil, args.Error(1)
 }
 
-func (m *MockPegawaiService) Update(ctx context.Context, id int, req *dto.UpdatePegawaiRequest) (*dto.PegawaiResponse, error) {
-	args := m.Called(ctx, id, req)
+func (m *MockPegawaiService) Update(ctx context.Context, id int, req *dto.UpdatePegawaiRequest, updatedBy int) (*dto.PegawaiResponse, error) {
+	args := m.Called(ctx, id, req, updatedBy)
 	if args.Get(0) != nil {
 		return args.Get(0).(*dto.PegawaiResponse), args.Error(1)
 	}
 	return nil, args.Error(1)
 }
 
-func (m *MockPegawaiService) Delete(ctx context.Context, id int) error {
-	args := m.Called(ctx, id)
+func (m *MockPegawaiService) Delete(ctx context.Context, id, deletedBy int) error {
+	args := m.Called(ctx, id, deletedBy)
 	return args.Error(0)
 }
 
@@ -83,6 +83,9 @@ func setupTestPegawaiRouter(mockSvc *MockPegawaiService) *chi.Mux {
 	return r
 }
 
+// createdBy/updatedBy/deletedBy di handler bernilai 0 (placeholder).
+const testActorID = 0
+
 // ==========================================================================
 // 3. UNIT TESTS - CREATE
 // ==========================================================================
@@ -92,6 +95,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001", // ✅ FIXED: NIP wajib
 			StatusPegawaiID: 1,
 			Nama:            "Budi Santoso",
 			GolonganID:      1,
@@ -103,10 +107,10 @@ func TestPegawaiHandler_Create(t *testing.T) {
 			NomorSKJabatan:  "SK-JAB/2020",
 		}
 		mockResp := &dto.PegawaiResponse{
-			ID: 1, Nama: "Budi Santoso", StatusPegawaiID: 1,
+			ID: 1, NIP: "199001012020011001", Nama: "Budi Santoso", StatusPegawaiID: 1,
 		}
 
-		mockSvc.On("Create", mock.Anything, reqBody).Return(mockResp, nil).Once()
+		mockSvc.On("Create", mock.Anything, reqBody, testActorID).Return(mockResp, nil).Once()
 
 		body, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest(http.MethodPost, "/pegawai/", bytes.NewBuffer(body))
@@ -123,6 +127,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "",
 			GolonganID:      1,
@@ -139,7 +144,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -148,6 +153,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "B",
 			GolonganID:      1,
@@ -164,7 +170,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -173,6 +179,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 0,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -189,7 +196,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -198,6 +205,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      0,
@@ -214,7 +222,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -223,6 +231,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -239,7 +248,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -248,6 +257,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -264,7 +274,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -291,7 +301,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -300,6 +310,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			AvatarURL:       "bukan-url",
@@ -317,7 +328,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -333,7 +344,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -342,6 +353,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001", // ✅ FIXED
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -350,7 +362,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
 		}
-		mockSvc.On("Create", mock.Anything, reqBody).Return(nil, apperror.ErrDuplicateData).Once()
+		mockSvc.On("Create", mock.Anything, reqBody, testActorID).Return(nil, apperror.ErrDuplicateData).Once()
 
 		body, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest(http.MethodPost, "/pegawai/", bytes.NewBuffer(body))
@@ -370,6 +382,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001", // ✅ FIXED
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      99999,
@@ -378,7 +391,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
 		}
-		mockSvc.On("Create", mock.Anything, reqBody).Return(nil, apperror.ErrInvalidInput).Once()
+		mockSvc.On("Create", mock.Anything, reqBody, testActorID).Return(nil, apperror.ErrInvalidInput).Once()
 
 		body, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest(http.MethodPost, "/pegawai/", bytes.NewBuffer(body))
@@ -395,6 +408,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
+			NIP:             "199001012020011001", // ✅ FIXED
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -403,7 +417,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 			SatuanKerjaID:   1,
 			TMTJabatan:      "2020-01-15",
 		}
-		mockSvc.On("Create", mock.Anything, reqBody).Return(nil, apperror.ErrInternalServer).Once()
+		mockSvc.On("Create", mock.Anything, reqBody, testActorID).Return(nil, apperror.ErrInternalServer).Once()
 
 		body, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest(http.MethodPost, "/pegawai/", bytes.NewBuffer(body))
@@ -417,7 +431,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 }
 
 // ==========================================================================
-// 4. UNIT TESTS - GET ALL
+// 4. UNIT TESTS - GET ALL (tidak diubah)
 // ==========================================================================
 func TestPegawaiHandler_GetAll(t *testing.T) {
 	t.Run("Happy Path - Mengembalikan List Pegawai (HTTP 200)", func(t *testing.T) {
@@ -538,7 +552,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 }
 
 // ==========================================================================
-// 5. UNIT TESTS - GET BY ID
+// 5. UNIT TESTS - GET BY ID (tidak diubah)
 // ==========================================================================
 func TestPegawaiHandler_GetByID(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
@@ -571,9 +585,6 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 		mockSvc.AssertExpectations(t)
 	})
 
-	// ✅ FIXED: ID negatif ditolak oleh parseID (validasi id <= 0) → 400 Invalid Input.
-	// Konsisten dengan handler Jabatan, RiwayatGolongan, RiwayatJabatan.
-	// Service TIDAK terpanggil karena handler short-circuit.
 	t.Run("Negative Path - ID Negatif (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
 		router := setupTestPegawaiRouter(mockSvc)
@@ -631,7 +642,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 }
 
 // ==========================================================================
-// 6. UNIT TESTS - GET BY NIP
+// 6. UNIT TESTS - GET BY NIP (tidak diubah)
 // ==========================================================================
 func TestPegawaiHandler_GetByNIP(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
@@ -684,7 +695,7 @@ func TestPegawaiHandler_GetByNIP(t *testing.T) {
 }
 
 // ==========================================================================
-// 7. UNIT TESTS - UPDATE
+// 7. UNIT TESTS - UPDATE (tidak diubah)
 // ==========================================================================
 func TestPegawaiHandler_Update(t *testing.T) {
 	t.Run("Happy Path - Update Berhasil (HTTP 200)", func(t *testing.T) {
@@ -699,7 +710,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 			ID: 2, Nama: "Budi Updated", StatusPegawaiID: 1,
 		}
 
-		mockSvc.On("Update", mock.Anything, 2, reqBody).Return(mockResp, nil).Once()
+		mockSvc.On("Update", mock.Anything, 2, reqBody, testActorID).Return(mockResp, nil).Once()
 
 		body, _ := json.Marshal(reqBody)
 		req, _ := http.NewRequest(http.MethodPut, "/pegawai/2", bytes.NewBuffer(body))
@@ -727,7 +738,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -747,7 +758,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -767,7 +778,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -788,7 +799,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -804,7 +815,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -816,7 +827,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 		}
-		mockSvc.On("Update", mock.Anything, 9999, reqBody).
+		mockSvc.On("Update", mock.Anything, 9999, reqBody, testActorID).
 			Return(nil, apperror.ErrNotFound).Once()
 
 		body, _ := json.Marshal(reqBody)
@@ -837,7 +848,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 			StatusPegawaiID: 1,
 			Nama:            "Sudah Ada",
 		}
-		mockSvc.On("Update", mock.Anything, 2, reqBody).
+		mockSvc.On("Update", mock.Anything, 2, reqBody, testActorID).
 			Return(nil, apperror.ErrDuplicateData).Once()
 
 		body, _ := json.Marshal(reqBody)
@@ -855,14 +866,14 @@ func TestPegawaiHandler_Update(t *testing.T) {
 }
 
 // ==========================================================================
-// 8. UNIT TESTS - DELETE
+// 8. UNIT TESTS - DELETE (tidak diubah)
 // ==========================================================================
 func TestPegawaiHandler_Delete(t *testing.T) {
 	t.Run("Happy Path - Delete Berhasil (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
 		router := setupTestPegawaiRouter(mockSvc)
 
-		mockSvc.On("Delete", mock.Anything, 1).Return(nil).Once()
+		mockSvc.On("Delete", mock.Anything, 1, testActorID).Return(nil).Once()
 
 		req, _ := http.NewRequest(http.MethodDelete, "/pegawai/1", nil)
 		w := httptest.NewRecorder()
@@ -883,7 +894,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -897,7 +908,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
-		mockSvc.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+		mockSvc.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything)
 		mockSvc.AssertExpectations(t)
 	})
 
@@ -905,7 +916,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
 		router := setupTestPegawaiRouter(mockSvc)
 
-		mockSvc.On("Delete", mock.Anything, 9999).Return(apperror.ErrNotFound).Once()
+		mockSvc.On("Delete", mock.Anything, 9999, testActorID).Return(apperror.ErrNotFound).Once()
 
 		req, _ := http.NewRequest(http.MethodDelete, "/pegawai/9999", nil)
 		w := httptest.NewRecorder()
@@ -920,7 +931,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
 		router := setupTestPegawaiRouter(mockSvc)
 
-		mockSvc.On("Delete", mock.Anything, 5).Return(apperror.ErrInvalidInput).Once()
+		mockSvc.On("Delete", mock.Anything, 5, testActorID).Return(apperror.ErrInvalidInput).Once()
 
 		req, _ := http.NewRequest(http.MethodDelete, "/pegawai/5", nil)
 		w := httptest.NewRecorder()

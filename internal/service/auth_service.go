@@ -20,8 +20,9 @@ import (
 // 1. KONTRAK INTERFACE
 // ==========================================
 type AuthService interface {
-	Register(ctx context.Context, req *dto.RegisterRequest) (*dto.UserResponse, error)
 	Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error)
+	ChangePassword(ctx context.Context, userID int, req *dto.ChangePasswordRequest) error
+	GetByID(ctx context.Context, id int) (*dto.UserResponse, error)
 	GetAll(ctx context.Context, search string, page, limit int) (*dto.UserListResponse, error)
 }
 
@@ -70,6 +71,8 @@ func mapAuthError(err error) error {
 			return apperror.ErrDuplicateData
 		case "23503": // foreign_key_violation
 			return apperror.ErrInvalidInput
+		case "23514": // check_violation ← TAMBAH
+			return apperror.ErrInvalidInput
 		}
 	}
 
@@ -97,10 +100,13 @@ func normalizePagination(page, limit int) (int, int) {
 // ==========================================
 func toUserResponse(u *entity.User) dto.UserResponse {
 	return dto.UserResponse{
-		ID:       u.ID,
-		NIP:      u.NIP,
-		Role:     u.Role,
-		IsActive: u.IsActive,
+		ID:                 u.ID,
+		PegawaiID:          u.PegawaiID,
+		NIP:                u.NIP,
+		Nama:               u.Nama,
+		Role:               u.Role,
+		IsActive:           u.IsActive,
+		MustChangePassword: u.MustChangePassword,
 	}
 }
 
@@ -108,130 +114,118 @@ func toUserResponse(u *entity.User) dto.UserResponse {
 // 8. KUMPULAN FUNGSI (METHOD)
 // ==========================================
 
-// Register mendaftarkan user baru.
-//
-// Alur:
-//  1. Trim NIP
-//  2. Set default role kalau kosong
-//  3. Hash password dengan bcrypt
-//  4. Simpan ke database
-//  5. Return response tanpa password
-func (s *authService) Register(ctx context.Context, req *dto.RegisterRequest) (*dto.UserResponse, error) {
-	// 1. Normalisasi input
-	nip := strings.TrimSpace(req.NIP)
-	role := strings.TrimSpace(req.Role)
-	if role == "" {
-		role = DefaultRole
-	}
-
-	// 2. Hash password
-	hashedPassword, err := hash.HashPassword(req.Password)
-	if err != nil {
-		return nil, err
-	}
-
-	// 3. Siapkan entity
-	user := &entity.User{
-		NIP:      nip,
-		Password: hashedPassword,
-		Role:     role,
-		IsActive: true,
-	}
-
-	// 4. Simpan ke DB
-	if err := s.repo.Create(ctx, user); err != nil {
-		return nil, mapAuthError(err)
-	}
-
-	// 5. Return response (tanpa password)
-	res := toUserResponse(user)
-	return &res, nil
-}
-
 // Login memverifikasi kredensial dan mengembalikan JWT.
 //
 // Alur:
 //  1. Trim NIP
-//  2. Cari user berdasarkan NIP
-//  3. Cek apakah user aktif
-//  4. Verifikasi password dengan bcrypt
-//  5. Generate JWT
-//  6. Return token + data user
+//  2. Cari user (join ke pegawai) — repository sudah filter pegawai.deleted_at
+//  3. Cek user aktif
+//  4. Verifikasi password
+//  5. Update last_login_at
+//  6. Generate JWT
+//  7. Return token + user
 func (s *authService) Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error) {
-	// 1. Normalisasi
 	nip := strings.TrimSpace(req.NIP)
 
-	// 2. Cari user
+	// Repository sudah filter `pegawai.deleted_at IS NULL`.
+	// Kalau pegawai soft-deleted → ErrNoRows → ErrUnauthorized.
 	user, err := s.repo.FindByNIP(ctx, nip)
 	if err != nil {
-		// Map error: ErrNoRows → ErrNotFound.
-		// TAPI: untuk keamanan, jangan bocorkan apakah NIP ada atau tidak.
-		// Return ErrUnauthorized (pesan generik) supaya penyerang tidak bisa
-		// membedakan "NIP tidak ada" vs "password salah".
 		if errors.Is(err, pgx.ErrNoRows) {
+			// Pesan generik — jangan bocorkan apakah NIP ada atau tidak
 			return nil, apperror.ErrUnauthorized
 		}
 		return nil, mapAuthError(err)
 	}
 
-	// 3. Cek user aktif
 	if !user.IsActive {
 		return nil, apperror.ErrForbidden
 	}
 
-	// 4. Verifikasi password
 	if !hash.CheckPassword(req.Password, user.Password) {
-		// Sama seperti di atas: pesan generik untuk keamanan
 		return nil, apperror.ErrUnauthorized
 	}
 
-	// 5. Generate JWT
+	// Non-blocking — kalau error, login tetap sukses
+	_ = s.repo.UpdateLastLogin(ctx, user.ID)
+
 	tokenString, err := token.GenerateToken(user.ID, user.NIP, user.Role)
 	if err != nil {
 		return nil, err
 	}
 
-	// 6. Return
 	return &dto.LoginResponse{
 		Token: tokenString,
 		User:  toUserResponse(user),
 	}, nil
 }
 
+// ChangePassword mengubah password user yang sedang login.
+func (s *authService) ChangePassword(
+	ctx context.Context,
+	userID int,
+	req *dto.ChangePasswordRequest,
+) error {
+	user, err := s.repo.FindByID(ctx, userID)
+	if err != nil {
+		return mapAuthError(err)
+	}
+
+	if !hash.CheckPassword(req.OldPassword, user.Password) {
+		return apperror.ErrUnauthorized
+	}
+
+	hashedPassword, err := hash.HashPassword(req.NewPassword)
+	if err != nil {
+		return err
+	}
+
+	user.Password = hashedPassword
+	user.MustChangePassword = false
+
+	if err := s.repo.Update(ctx, user); err != nil {
+		return mapAuthError(err)
+	}
+
+	return nil
+}
+
+// GetByID mengambil data user berdasarkan ID.
+func (s *authService) GetByID(ctx context.Context, id int) (*dto.UserResponse, error) {
+	user, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapAuthError(err)
+	}
+
+	res := toUserResponse(user)
+	return &res, nil
+}
+
 // GetAll mengambil daftar user dengan search + pagination.
-//
-// Parameter:
-//   - search: keyword untuk NIP atau role (case-insensitive, substring match).
-//     Kosongkan ("") untuk mengambil semua.
-//   - page  : nomor halaman (1-indexed). Default 1 kalau < 1.
-//   - limit : jumlah per halaman. Default 10 kalau < 1, maksimal 100.
-func (s *authService) GetAll(ctx context.Context, search string, page, limit int) (*dto.UserListResponse, error) {
-	// 1. Normalisasi pagination
+func (s *authService) GetAll(
+	ctx context.Context,
+	search string,
+	page, limit int,
+) (*dto.UserListResponse, error) {
 	page, limit = normalizePagination(page, limit)
-
-	// 2. Hitung offset
 	offset := (page - 1) * limit
-
-	// 3. Query
 	search = strings.TrimSpace(search)
+
 	list, total, err := s.repo.FindAll(ctx, search, limit, offset)
 	if err != nil {
 		return nil, mapAuthError(err)
 	}
 
-	// 4. Mapping entity → response
 	items := make([]dto.UserResponse, 0, len(list))
 	for _, u := range list {
 		items = append(items, toUserResponse(u))
 	}
 
-	// 5. Hitung total halaman (ceiling division)
 	totalPages := 0
 	if total > 0 {
 		totalPages = (total + limit - 1) / limit
 	}
 
-	// 6. Return
 	return &dto.UserListResponse{
 		Data: items,
 		Pagination: dto.Pagination{
