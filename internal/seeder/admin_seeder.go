@@ -30,7 +30,7 @@ import (
 const (
 	defaultAdminNIP         = "196812251998031004"
 	defaultAdminNama        = "Iwan Fitriady, SH, MH"
-	defaultAdminPassword    = "Admin123!"
+	defaultAdminPassword    = "sipesona01"
 	defaultAdminPendidikan  = "Ilmu Hukum"
 	defaultAdminTMTGolongan = "2026-02-01" // dari 01-02-2026
 	defaultAdminTMTJabatan  = "2025-10-13" // dari 13-10-2025
