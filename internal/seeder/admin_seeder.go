@@ -210,7 +210,46 @@ func SeedAdminBootstrap(ctx context.Context, db *pgxpool.Pool, appEnv string) er
 		return fmt.Errorf("gagal insert user admin: %w", err)
 	}
 
-	// ─── 15. Commit ───
+	// ─── 15. Sinkronkan sequence ke MAX(id) ───
+	// Seeder di atas INSERT master data dengan `id` eksplisit (id=1).
+	// PostgreSQL TIDAK otomatis menaikkan sequence saat INSERT dengan
+	// id eksplisit → sequence tetap di nilai awal (1).
+	//
+	// Akibatnya, POST berikutnya via API (mis. dari global-setup E2E)
+	// mendapat `nextval` = 1 → PRIMARY KEY conflict → HTTP 409.
+	//
+	// Fix: setelah semua INSERT selesai, set sequence tiap tabel ke
+	// MAX(id) dari tabel tersebut. Ini AMAN untuk:
+	//   - DB fresh (MAX(id) = 1 → sequence naik ke 1, POST berikutnya = 2)
+	//   - DB existing (MAX(id) = 9 → sequence naik ke 9, POST berikutnya = 10)
+	//   - Production (idempotent, cuma menyamakan sequence dengan MAX(id))
+	sequenceTables := []string{
+		"status_pegawai",
+		"jenis",
+		"eselon",
+		"golongan",
+		"satuan_kerja",
+		"jabatan",
+		"pegawai",
+		"riwayat_golongan",
+		"riwayat_jabatan",
+		"users",
+	}
+
+	for _, table := range sequenceTables {
+		query := fmt.Sprintf(`
+			SELECT setval(
+				pg_get_serial_sequence('%s', 'id'),
+				COALESCE((SELECT MAX(id) FROM %s), 1)
+			)
+		`, table, table)
+
+		if _, err := tx.Exec(ctx, query); err != nil {
+			return fmt.Errorf("gagal sync sequence %s: %w", table, err)
+		}
+	}
+
+	// ─── 16. Commit ───
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("gagal commit: %w", err)
 	}
