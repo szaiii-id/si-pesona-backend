@@ -62,8 +62,9 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	authHandler := NewAuthHandler(authService, validate, os.Getenv("APP_ENV"))
 
 	// --- Wiring Pegawai ---
+	auditNIPRepo := repository.NewAuditNIPRepository(db) // ← TAMBAH
 	pegawaiRepo := repository.NewPegawaiRepository(db)
-	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo)
+	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo, auditNIPRepo) // ← TAMBAH auditNIPRepo
 	pegawaiHandler := NewPegawaiHandler(pegawaiService, validate)
 
 	// --- Wiring Riwayat Golongan ---

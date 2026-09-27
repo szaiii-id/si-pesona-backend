@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
@@ -70,6 +71,24 @@ func (m *MockPegawaiService) Delete(ctx context.Context, id, deletedBy int) erro
 	return args.Error(0)
 }
 
+// UpdateNIP — sesuai signature interface service.PegawaiService
+func (m *MockPegawaiService) UpdateNIP(ctx context.Context, id int, req *dto.UpdateNIPRequest, updatedBy int) (*dto.PegawaiResponse, error) {
+	args := m.Called(ctx, id, req, updatedBy)
+	if args.Get(0) != nil {
+		return args.Get(0).(*dto.PegawaiResponse), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+// GetAuditNIP — return slice of pointer, sesuai interface
+func (m *MockPegawaiService) GetAuditNIP(ctx context.Context, pegawaiID int) ([]*dto.AuditNIPResponse, error) {
+	args := m.Called(ctx, pegawaiID)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*dto.AuditNIPResponse), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 // ==========================================================================
 // 2. HELPER SETUP ROUTER
 // ==========================================================================
@@ -95,7 +114,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
-			NIP:             "199001012020011001", // ✅ FIXED: NIP wajib
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi Santoso",
 			GolonganID:      1,
@@ -353,7 +372,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
-			NIP:             "199001012020011001", // ✅ FIXED
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -382,7 +401,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
-			NIP:             "199001012020011001", // ✅ FIXED
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      99999,
@@ -408,7 +427,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 		router := setupTestPegawaiRouter(mockSvc)
 
 		reqBody := &dto.CreatePegawaiRequest{
-			NIP:             "199001012020011001", // ✅ FIXED
+			NIP:             "199001012020011001",
 			StatusPegawaiID: 1,
 			Nama:            "Budi",
 			GolonganID:      1,
@@ -431,7 +450,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 }
 
 // ==========================================================================
-// 4. UNIT TESTS - GET ALL (tidak diubah)
+// 4. UNIT TESTS - GET ALL
 // ==========================================================================
 func TestPegawaiHandler_GetAll(t *testing.T) {
 	t.Run("Happy Path - Mengembalikan List Pegawai (HTTP 200)", func(t *testing.T) {
@@ -552,7 +571,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 }
 
 // ==========================================================================
-// 5. UNIT TESTS - GET BY ID (tidak diubah)
+// 5. UNIT TESTS - GET BY ID
 // ==========================================================================
 func TestPegawaiHandler_GetByID(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
@@ -642,7 +661,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 }
 
 // ==========================================================================
-// 6. UNIT TESTS - GET BY NIP (tidak diubah)
+// 6. UNIT TESTS - GET BY NIP
 // ==========================================================================
 func TestPegawaiHandler_GetByNIP(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
@@ -695,7 +714,7 @@ func TestPegawaiHandler_GetByNIP(t *testing.T) {
 }
 
 // ==========================================================================
-// 7. UNIT TESTS - UPDATE (tidak diubah)
+// 7. UNIT TESTS - UPDATE
 // ==========================================================================
 func TestPegawaiHandler_Update(t *testing.T) {
 	t.Run("Happy Path - Update Berhasil (HTTP 200)", func(t *testing.T) {
@@ -866,7 +885,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 }
 
 // ==========================================================================
-// 8. UNIT TESTS - DELETE (tidak diubah)
+// 8. UNIT TESTS - DELETE
 // ==========================================================================
 func TestPegawaiHandler_Delete(t *testing.T) {
 	t.Run("Happy Path - Delete Berhasil (HTTP 200)", func(t *testing.T) {
@@ -942,6 +961,353 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 			w.Code == http.StatusBadRequest || w.Code == http.StatusInternalServerError,
 			"expected 400 or 500, got %d", w.Code,
 		)
+		mockSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 9. UNIT TESTS - UPDATE NIP (PATCH /pegawai/{id}/nip)
+// ==========================================================================
+func TestPegawaiHandler_UpdateNIP(t *testing.T) {
+	t.Run("Happy Path - Update NIP Berhasil (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		mockResp := &dto.PegawaiResponse{
+			ID: 2, NIP: "199001012020011002", Nama: "Budi",
+		}
+
+		mockSvc.On("UpdateNIP", mock.Anything, 2, reqBody, testActorID).
+			Return(mockResp, nil).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/abc/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal NIP Kosong (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal NIP Terlalu Pendek (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "123",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal NIP Non-Numerik (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "abcdefghij",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal Alasan Kosong (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "",
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Validasi Gagal Alasan < 10 Karakter (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "pendek", // 6 karakter, min=10
+		}
+		body, _ := json.Marshal(reqBody)
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		invalidBody := bytes.NewBufferString("{invalid json")
+
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", invalidBody)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "UpdateNIP", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		mockSvc.On("UpdateNIP", mock.Anything, 9999, reqBody, testActorID).
+			Return(nil, apperror.ErrNotFound).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/9999/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - NIP Duplikat (HTTP 409/400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011001",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		mockSvc.On("UpdateNIP", mock.Anything, 2, reqBody, testActorID).
+			Return(nil, apperror.ErrDuplicateData).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.True(t,
+			w.Code == http.StatusConflict || w.Code == http.StatusBadRequest,
+			"expected 409 or 400, got %d", w.Code,
+		)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Forbidden (Bukan Admin) (HTTP 403)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		mockSvc.On("UpdateNIP", mock.Anything, 2, reqBody, testActorID).
+			Return(nil, apperror.ErrForbidden).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusForbidden, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		reqBody := &dto.UpdateNIPRequest{
+			NIP:    "199001012020011002",
+			Alasan: "Salah input NIP saat pembuatan data",
+		}
+		mockSvc.On("UpdateNIP", mock.Anything, 2, reqBody, testActorID).
+			Return(nil, apperror.ErrInternalServer).Once()
+
+		body, _ := json.Marshal(reqBody)
+		req, _ := http.NewRequest(http.MethodPatch, "/pegawai/2/nip", bytes.NewBuffer(body))
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 10. UNIT TESTS - GET AUDIT NIP (GET /pegawai/{id}/audit-nip)
+// ==========================================================================
+func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
+	t.Run("Happy Path - Mengembalikan Audit NIP (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		mockResp := []*dto.AuditNIPResponse{
+			{
+				ID:           1,
+				PegawaiID:    5,
+				NIPLama:      "199001012020011001",
+				NIPBaru:      "199001012020011002",
+				Alasan:       "Salah input NIP saat pembuatan data",
+				DiubahOleh:   1,
+				NamaPengubah: "Admin",
+				CreatedAt:    time.Now(),
+			},
+		}
+		mockSvc.On("GetAuditNIP", mock.Anything, 5).Return(mockResp, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/5/audit-nip", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path - Audit Kosong (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		mockResp := []*dto.AuditNIPResponse{}
+		mockSvc.On("GetAuditNIP", mock.Anything, 5).Return(mockResp, nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/5/audit-nip", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/abc/audit-nip", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockSvc.AssertNotCalled(t, "GetAuditNIP", mock.Anything, mock.Anything)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		mockSvc.On("GetAuditNIP", mock.Anything, 9999).
+			Return(nil, apperror.ErrNotFound).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/9999/audit-nip", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusNotFound, w.Code)
+		mockSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		router := setupTestPegawaiRouter(mockSvc)
+
+		mockSvc.On("GetAuditNIP", mock.Anything, 1).
+			Return(nil, apperror.ErrInternalServer).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/1/audit-nip", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusInternalServerError, w.Code)
 		mockSvc.AssertExpectations(t)
 	})
 }

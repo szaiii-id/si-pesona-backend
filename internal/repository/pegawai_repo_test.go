@@ -677,3 +677,136 @@ func TestPegawaiRepository_Concurrency(t *testing.T) {
 		require.Equal(t, 1, successCount, "hanya 1 goroutine yang boleh sukses")
 	})
 }
+
+// ==========================================
+// UPDATE NIP
+// ==========================================
+
+func TestPegawaiRepository_UpdateNIP(t *testing.T) {
+	cleanPegawaiTables(t)
+	repo := NewPegawaiRepository(testDB)
+	ctx := context.Background()
+	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
+
+	// Setup: 2 pegawai
+	p1 := &entity.Pegawai{
+		NIP:             "199001012020015001",
+		Nama:            "Pegawai Satu",
+		StatusPegawaiID: statusID,
+	}
+	err := repo.CreateWithRiwayat(
+		ctx, p1,
+		golonganID, jabatanID, satkerID,
+		"2026-01-01", "",
+		"2026-01-01", "",
+	)
+	require.NoError(t, err)
+
+	p2 := &entity.Pegawai{
+		NIP:             "199001012020015002",
+		Nama:            "Pegawai Dua",
+		StatusPegawaiID: statusID,
+	}
+	err = repo.CreateWithRiwayat(
+		ctx, p2,
+		golonganID, jabatanID, satkerID,
+		"2026-01-01", "",
+		"2026-01-01", "",
+	)
+	require.NoError(t, err)
+
+	t.Run("Happy Path - Update NIP berhasil", func(t *testing.T) {
+		newNIP := "199001012020015099"
+
+		err := repo.UpdateNIP(ctx, p1.ID, newNIP)
+		require.NoError(t, err)
+
+		// Verify: NIP baru di DB
+		var nip string
+		err = testDB.QueryRow(ctx, "SELECT nip FROM pegawai WHERE id = $1", p1.ID).Scan(&nip)
+		require.NoError(t, err)
+		require.Equal(t, newNIP, nip)
+
+		// Verify: pegawai masih ada, nama tidak berubah
+		updated, err := repo.FindByID(ctx, p1.ID)
+		require.NoError(t, err)
+		require.Equal(t, newNIP, updated.NIP)
+		require.Equal(t, "Pegawai Satu", updated.Nama)
+	})
+
+	t.Run("Negative Path - Update ID tidak ada", func(t *testing.T) {
+		err := repo.UpdateNIP(ctx, 9999, "199001012020015999")
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+
+	t.Run("Negative Path - NIP duplikat (unique violation)", func(t *testing.T) {
+		// p1 sudah di-update ke 199001012020015099
+		// Coba update p2 ke NIP yang sama
+		err := repo.UpdateNIP(ctx, p2.ID, "199001012020015099")
+		require.Error(t, err)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23505", pgErr.Code, "harus unique violation")
+	})
+
+	t.Run("Negative Path - Update pegawai yang sudah soft-deleted", func(t *testing.T) {
+		// Soft delete p2
+		err := repo.SoftDelete(ctx, p2.ID, 1)
+		require.NoError(t, err)
+
+		// Coba update NIP-nya
+		err = repo.UpdateNIP(ctx, p2.ID, "199001012020015088")
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+
+	t.Run("Boundary - NIP sangat panjang (VARCHAR(30))", func(t *testing.T) {
+		// 31 karakter — melebihi VARCHAR(30)
+		longNIP := "1234567890123456789012345678901" // 31 char
+
+		// Buat pegawai baru untuk test ini
+		p3 := &entity.Pegawai{
+			NIP:             "199001012020015003",
+			Nama:            "Pegawai Tiga",
+			StatusPegawaiID: statusID,
+		}
+		err := repo.CreateWithRiwayat(
+			ctx, p3,
+			golonganID, jabatanID, satkerID,
+			"2026-01-01", "",
+			"2026-01-01", "",
+		)
+		require.NoError(t, err)
+
+		err = repo.UpdateNIP(ctx, p3.ID, longNIP)
+		require.Error(t, err, "harus gagal karena melebihi VARCHAR(30)")
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "22001", pgErr.Code, "harus value too long")
+	})
+
+	t.Run("Boundary - NIP dengan huruf (check constraint)", func(t *testing.T) {
+		p4 := &entity.Pegawai{
+			NIP:             "199001012020015004",
+			Nama:            "Pegawai Empat",
+			StatusPegawaiID: statusID,
+		}
+		err := repo.CreateWithRiwayat(
+			ctx, p4,
+			golonganID, jabatanID, satkerID,
+			"2026-01-01", "",
+			"2026-01-01", "",
+		)
+		require.NoError(t, err)
+
+		err = repo.UpdateNIP(ctx, p4.ID, "E2E12345")
+		require.Error(t, err, "harus gagal karena bukan digit")
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23514", pgErr.Code, "harus check_violation")
+	})
+}

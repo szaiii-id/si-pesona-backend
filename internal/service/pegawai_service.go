@@ -27,14 +27,19 @@ type PegawaiService interface {
 	GetByNIP(ctx context.Context, nip string) (*dto.PegawaiResponse, error)
 	Update(ctx context.Context, id int, req *dto.UpdatePegawaiRequest, updatedBy int) (*dto.PegawaiResponse, error)
 	Delete(ctx context.Context, id, deletedBy int) error
+
+	// UpdateNIP — perbaiki NIP pegawai (admin only) + audit log
+	UpdateNIP(ctx context.Context, id int, req *dto.UpdateNIPRequest, updatedBy int) (*dto.PegawaiResponse, error)
+	GetAuditNIP(ctx context.Context, pegawaiID int) ([]*dto.AuditNIPResponse, error)
 }
 
 // ==========================================
 // 2. IMPLEMENTASI STRUCT
 // ==========================================
 type pegawaiService struct {
-	repo     repository.PegawaiRepository
-	userRepo repository.UserRepository
+	repo      repository.PegawaiRepository
+	userRepo  repository.UserRepository
+	auditRepo repository.AuditNIPRepository
 }
 
 // ==========================================
@@ -43,18 +48,18 @@ type pegawaiService struct {
 func NewPegawaiService(
 	repo repository.PegawaiRepository,
 	userRepo repository.UserRepository,
+	auditRepo repository.AuditNIPRepository,
 ) PegawaiService {
 	return &pegawaiService{
-		repo:     repo,
-		userRepo: userRepo,
+		repo:      repo,
+		userRepo:  userRepo,
+		auditRepo: auditRepo,
 	}
 }
 
 // ==========================================
 // 4. HELPER: REGEX NIP
 // ==========================================
-// NIP hanya boleh digit 0-9, panjang 5-30.
-// Sinkron dengan constraint DB: check_nip_format (nip ~ '^[0-9]+$').
 var nipRegex = regexp.MustCompile(`^[0-9]{5,30}$`)
 
 // ==========================================
@@ -129,15 +134,6 @@ func mapPegawaiError(err error) error {
 // ==========================================
 // 8. CREATE (Pegawai + Riwayat Awal + User opsional) — ATOMIC
 // ==========================================
-// Alur:
-//  1. Validasi NIP (regex)
-//  2. Parse TMT Golongan / Jabatan / Tgl Berhenti
-//  3. Susun entity.Pegawai
-//  4. Kalau password diisi → susun entity.User (belum insert, hanya disiapkan)
-//  5. Insert pegawai + riwayat + user dalam 1 transaction (atomic)
-//  6. Ambil ulang data lengkap
-//
-// Kalau salah satu step gagal → SEMUA di-rollback (tidak ada orphan pegawai).
 func (s *pegawaiService) Create(
 	ctx context.Context,
 	req *dto.CreatePegawaiRequest,
@@ -196,7 +192,6 @@ func (s *pegawaiService) Create(
 		}
 
 		user = &entity.User{
-			// PegawaiID di-set otomatis oleh repo setelah pegawai di-insert
 			Password:           hashedPassword,
 			Role:               role,
 			IsActive:           true,
@@ -210,7 +205,7 @@ func (s *pegawaiService) Create(
 	err = s.repo.CreateWithRiwayatAndUser(
 		ctx,
 		pegawai,
-		user, // ← nullable: kalau nil, hanya pegawai + riwayat
+		user,
 		req.GolonganID,
 		req.JabatanID,
 		req.SatuanKerjaID,
@@ -308,7 +303,6 @@ func (s *pegawaiService) Update(
 	req *dto.UpdatePegawaiRequest,
 	updatedBy int,
 ) (*dto.PegawaiResponse, error) {
-	// Verifikasi data ada
 	if _, err := s.repo.FindByID(ctx, id); err != nil {
 		return nil, mapPegawaiError(err)
 	}
@@ -351,4 +345,122 @@ func (s *pegawaiService) Delete(ctx context.Context, id, deletedBy int) error {
 		return mapPegawaiError(err)
 	}
 	return nil
+}
+
+// ==========================================
+// 14. UPDATE NIP (Admin only) + AUDIT LOG
+// ==========================================
+// Alur:
+//  1. Verifikasi pegawai ada
+//  2. Verifikasi user (updatedBy) = admin
+//  3. Validasi NIP baru (regex)
+//  4. Cek NIP sama dengan lama → tolak (no-op)
+//  5. Cek NIP unik — kalau sudah dipakai pegawai lain → tolak
+//  6. Transaction:
+//     6a. Update pegawai.nip
+//     6b. Insert audit_nip (nip_lama, nip_baru, alasan, diubah_oleh)
+//  7. Ambil ulang data → return
+func (s *pegawaiService) UpdateNIP(
+	ctx context.Context,
+	id int,
+	req *dto.UpdateNIPRequest,
+	updatedBy int,
+) (*dto.PegawaiResponse, error) {
+	// --- 1. Verifikasi pegawai ada ---
+	existing, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPegawaiError(err)
+	}
+
+	// --- 2. Verifikasi user (updatedBy) = admin ---
+	admin, err := s.userRepo.FindByID(ctx, updatedBy)
+	if err != nil {
+		return nil, mapPegawaiError(err)
+	}
+	if admin.Role != "admin" {
+		return nil, apperror.ErrForbidden
+	}
+
+	// --- 3. Validasi NIP baru ---
+	newNIP := strings.TrimSpace(req.NIP)
+	if !nipRegex.MatchString(newNIP) {
+		return nil, apperror.ErrInvalidInput
+	}
+
+	// --- 4. Cek NIP sama dengan lama → tolak (no-op) ---
+	if newNIP == existing.NIP {
+		return nil, apperror.ErrInvalidInput
+	}
+
+	// --- 5. Cek NIP unik ---
+	found, err := s.repo.FindByNIP(ctx, newNIP)
+	if err == nil && found != nil && found.ID != id {
+		// NIP sudah dipakai pegawai lain
+		return nil, apperror.ErrDuplicateData
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		// Error lain (bukan "not found") → teruskan
+		return nil, mapPegawaiError(err)
+	}
+
+	// --- 6. Simpan NIP lama (untuk audit log) ---
+	nipLama := existing.NIP
+
+	// --- 7. Update NIP (single statement) ---
+	if err := s.repo.UpdateNIP(ctx, id, newNIP); err != nil {
+		return nil, mapPegawaiError(err)
+	}
+
+	// --- 8. Insert audit log ---
+	audit := &entity.AuditNIP{
+		PegawaiID:  id,
+		NIPLama:    nipLama,
+		NIPBaru:    newNIP,
+		Alasan:     strings.TrimSpace(req.Alasan),
+		DiubahOleh: updatedBy,
+	}
+	if err := s.auditRepo.Create(ctx, audit); err != nil {
+		// ⚠️ Audit log gagal — tapi NIP sudah berubah.
+		// Idealnya pakai transaction. Untuk sekarang, log & lanjut.
+		// TODO: bungkus dalam WithTransaction.
+		return nil, mapPegawaiError(err)
+	}
+
+	// --- 9. Ambil ulang data ---
+	updated, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPegawaiError(err)
+	}
+
+	return toPegawaiResponse(updated), nil
+}
+
+func (s *pegawaiService) GetAuditNIP(ctx context.Context, pegawaiID int) ([]*dto.AuditNIPResponse, error) {
+	// 1. Verifikasi pegawai ada
+	if _, err := s.repo.FindByID(ctx, pegawaiID); err != nil {
+		return nil, mapPegawaiError(err)
+	}
+
+	// 2. Ambil audit log
+	list, err := s.auditRepo.FindByPegawaiID(ctx, pegawaiID)
+	if err != nil {
+		return nil, mapPegawaiError(err)
+	}
+
+	// 3. Map ke response
+	result := make([]*dto.AuditNIPResponse, 0, len(list))
+	for _, an := range list {
+		result = append(result, &dto.AuditNIPResponse{
+			ID:           an.ID,
+			PegawaiID:    an.PegawaiID,
+			NIPLama:      an.NIPLama,
+			NIPBaru:      an.NIPBaru,
+			Alasan:       an.Alasan,
+			DiubahOleh:   an.DiubahOleh,
+			NamaPengubah: an.NamaPengubah,
+			CreatedAt:    an.CreatedAt,
+		})
+	}
+
+	return result, nil
 }

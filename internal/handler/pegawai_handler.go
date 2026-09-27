@@ -37,6 +37,8 @@ func (h *PegawaiHandler) RegisterRoutes(r chi.Router) {
 		r.Get("/", h.GetAll)
 		r.Get("/{id}", h.GetByID)
 		r.Get("/nip/{nip}", h.GetByNIP)
+		r.Patch("/{id}/nip", h.UpdateNIP)       // ← TAMBAH
+		r.Get("/{id}/audit-nip", h.GetAuditNIP) // ← TAMBAH
 		r.Put("/{id}", h.Update)
 		r.Delete("/{id}", h.Delete)
 	})
@@ -205,4 +207,59 @@ func (h *PegawaiHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, "Pegawai berhasil dihapus", nil)
+}
+
+// UpdateNIP menangani PATCH /pegawai/{id}/nip
+// Admin only — perbaiki NIP + catat audit log.
+func (h *PegawaiHandler) UpdateNIP(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	var req dto.UpdateNIPRequest
+	if err := decodeJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	if err := h.validate.Struct(req); err != nil {
+		response.JSON(w, http.StatusBadRequest, "Validasi gagal: pastikan input sesuai aturan", nil)
+		return
+	}
+
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	updatedBy := GetUserID(r.Context())
+
+	res, err := h.service.UpdateNIP(ctx, id, &req, updatedBy)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "NIP pegawai berhasil diperbarui", res)
+}
+
+// GetAuditNIP menangani GET /pegawai/{id}/audit-nip
+// Mengambil riwayat perubahan NIP untuk 1 pegawai.
+func (h *PegawaiHandler) GetAuditNIP(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	res, err := h.service.GetAuditNIP(ctx, id)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Berhasil mengambil audit NIP", res)
 }

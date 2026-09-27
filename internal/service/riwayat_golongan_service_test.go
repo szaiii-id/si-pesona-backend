@@ -67,8 +67,6 @@ func (m *MockRiwayatGolonganRepository) DeactivateAllByPegawaiID(ctx context.Con
 	return args.Error(0)
 }
 
-// WithTransaction: terima (ctx, fn); panggil fn(m) jika tidak error.
-// PENTING: m.Called(ctx, fn) — 2 argumen, sesuai yang dikirim service.
 func (m *MockRiwayatGolonganRepository) WithTransaction(
 	ctx context.Context,
 	fn func(r repository.RiwayatGolonganRepository) error,
@@ -82,7 +80,6 @@ func (m *MockRiwayatGolonganRepository) WithTransaction(
 
 // ==========================================================================
 // BAGIAN 2: MOCK PEGAWAI REPOSITORY (khusus RiwayatGolonganService)
-// Harus implement repository.PegawaiRepository secara penuh.
 // ==========================================================================
 type MockPegawaiRepoForRiwayat struct {
 	mock.Mock
@@ -112,7 +109,6 @@ func (m *MockPegawaiRepoForRiwayat) FindAll(ctx context.Context, search string, 
 	return nil, args.Int(1), args.Error(2)
 }
 
-// CreateWithRiwayat — method lama (backward compat, tetap ada di interface)
 func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayat(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -129,7 +125,6 @@ func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayat(
 	return args.Error(0)
 }
 
-// ✅ CreateWithRiwayatAndUser — method BARU (wajib agar implement interface)
 func (m *MockPegawaiRepoForRiwayat) CreateWithRiwayatAndUser(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -152,9 +147,14 @@ func (m *MockPegawaiRepoForRiwayat) Update(ctx context.Context, pegawai *entity.
 	return args.Error(0)
 }
 
-// SoftDelete — sesuai interface repository.PegawaiRepository (bukan Delete).
 func (m *MockPegawaiRepoForRiwayat) SoftDelete(ctx context.Context, id, deletedBy int) error {
 	args := m.Called(ctx, id, deletedBy)
+	return args.Error(0)
+}
+
+// ✅ UpdateNIP — method BARU (wajib agar implement interface PegawaiRepository)
+func (m *MockPegawaiRepoForRiwayat) UpdateNIP(ctx context.Context, id int, newNIP string) error {
+	args := m.Called(ctx, id, newNIP)
 	return args.Error(0)
 }
 

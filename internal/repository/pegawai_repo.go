@@ -15,7 +15,6 @@ import (
 // ==========================================
 type PegawaiRepository interface {
 	// --- Operasi transaction (Create dengan riwayat awal) ---
-	// CreateWithRiwayat: tanpa user (backward compat / dipakai kalau tidak ada akun login)
 	CreateWithRiwayat(
 		ctx context.Context,
 		pegawai *entity.Pegawai,
@@ -24,8 +23,6 @@ type PegawaiRepository interface {
 		tmtJabatan, nomorSKJabatan string,
 	) error
 
-	// CreateWithRiwayatAndUser: pegawai + riwayat + user dalam 1 transaction.
-	// Kalau user == nil → skip insert user (sama seperti CreateWithRiwayat).
 	CreateWithRiwayatAndUser(
 		ctx context.Context,
 		pegawai *entity.Pegawai,
@@ -41,6 +38,9 @@ type PegawaiRepository interface {
 	FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.Pegawai, int, error)
 	Update(ctx context.Context, pegawai *entity.Pegawai) error
 	SoftDelete(ctx context.Context, id, deletedBy int) error
+
+	// --- UpdateNIP (F1 — khusus admin, via endpoint PATCH) ---
+	UpdateNIP(ctx context.Context, id int, newNIP string) error
 }
 
 // ==========================================
@@ -62,8 +62,6 @@ func NewPegawaiRepository(db *pgxpool.Pool) PegawaiRepository {
 // ==========================================
 // 4. HELPER QUERY (SELECT BASE)
 // ==========================================
-// NIP sekarang di pegawai, bukan di users.
-// Filter deleted_at IS NULL untuk soft delete.
 const pegawaiBaseSelect = `
 	SELECT
 		p.id,
@@ -92,10 +90,7 @@ const pegawaiBaseSelect = `
 // ==========================================
 
 // CreateWithRiwayat membuat pegawai + riwayat golongan + riwayat jabatan
-// dalam 1 transaction. Kalau salah satu gagal → semua di-rollback.
-//
-// Method ini dipertahankan untuk backward compatibility.
-// Untuk create + user sekaligus, gunakan CreateWithRiwayatAndUser.
+// dalam 1 transaction. Backward compatibility.
 func (r *pegawaiRepository) CreateWithRiwayat(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -106,7 +101,7 @@ func (r *pegawaiRepository) CreateWithRiwayat(
 	return r.CreateWithRiwayatAndUser(
 		ctx,
 		pegawai,
-		nil, // ← tidak ada user
+		nil,
 		golonganID, jabatanID, satuanKerjaID,
 		tmtGolongan, nomorSKGolongan,
 		tmtJabatan, nomorSKJabatan,
@@ -114,17 +109,7 @@ func (r *pegawaiRepository) CreateWithRiwayat(
 }
 
 // CreateWithRiwayatAndUser membuat pegawai + riwayat golongan + riwayat jabatan
-// + user (opsional) dalam SATU transaction.
-//
-// Kalau user != nil → insert user setelah pegawai berhasil di-insert.
-// Kalau ada step yang gagal → SEMUA di-rollback (atomic).
-//
-// Parameter:
-//   - pegawai      : entity pegawai (ID akan di-set setelah insert)
-//   - user         : entity user (nullable) — kalau nil, skip insert user
-//   - golonganID   : ID golongan untuk riwayat_golongan
-//   - jabatanID    : ID jabatan untuk riwayat_jabatan
-//   - satuanKerjaID: ID satuan kerja untuk riwayat_jabatan
+// + user (opsional) dalam SATU transaction (atomic).
 func (r *pegawaiRepository) CreateWithRiwayatAndUser(
 	ctx context.Context,
 	pegawai *entity.Pegawai,
@@ -209,7 +194,7 @@ func (r *pegawaiRepository) CreateWithRiwayatAndUser(
 
 	// --- 4. Insert user (KALAU user != nil) ---
 	if user != nil {
-		user.PegawaiID = pegawai.ID // ← set FK ke pegawai yang baru di-insert
+		user.PegawaiID = pegawai.ID
 
 		insertUserQuery := `
 			INSERT INTO users (
@@ -316,7 +301,6 @@ func (r *pegawaiRepository) FindByNIP(ctx context.Context, nip string) (*entity.
 }
 
 // FindAll mengambil daftar pegawai dengan search + pagination.
-// Search by nama atau NIP. Exclude soft-deleted.
 func (r *pegawaiRepository) FindAll(
 	ctx context.Context,
 	search string,
@@ -329,7 +313,6 @@ func (r *pegawaiRepository) FindAll(
 		offset = 0
 	}
 
-	// Hitung total
 	countQuery := `
 		SELECT COUNT(*)
 		FROM pegawai p
@@ -344,7 +327,6 @@ func (r *pegawaiRepository) FindAll(
 		return nil, 0, fmt.Errorf("gagal count pegawai: %w", err)
 	}
 
-	// Ambil data halaman
 	dataQuery := pegawaiBaseSelect + `
 		WHERE p.deleted_at IS NULL
 			AND ($1 = ''
@@ -457,6 +439,28 @@ func (r *pegawaiRepository) SoftDelete(ctx context.Context, id, deletedBy int) e
 	commandTag, err := r.db.Exec(ctx, query, deletedBy, id)
 	if err != nil {
 		return fmt.Errorf("gagal soft delete pegawai: %w", err)
+	}
+
+	if commandTag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return nil
+}
+
+// UpdateNIP memperbarui NIP pegawai.
+// Endpoint ini khusus admin — validasi role dilakukan di layer service.
+func (r *pegawaiRepository) UpdateNIP(ctx context.Context, id int, newNIP string) error {
+	query := `
+		UPDATE pegawai SET
+			nip = $1,
+			updated_at = NOW()
+		WHERE id = $2 AND deleted_at IS NULL
+	`
+
+	commandTag, err := r.db.Exec(ctx, query, newNIP, id)
+	if err != nil {
+		return fmt.Errorf("gagal update NIP: %w", err)
 	}
 
 	if commandTag.RowsAffected() == 0 {
