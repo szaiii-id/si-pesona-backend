@@ -107,6 +107,8 @@ func toPegawaiResponse(p *entity.Pegawai) *dto.PegawaiResponse {
 // ==========================================
 // 7. HELPER: MAPPING ERROR POSTGRES
 // ==========================================
+// Dipakai juga oleh pegawai_export_service.go & pegawai_import_service.go
+// (package service yang sama).
 func mapPegawaiError(err error) error {
 	if err == nil {
 		return nil
@@ -435,6 +437,9 @@ func (s *pegawaiService) UpdateNIP(
 	return toPegawaiResponse(updated), nil
 }
 
+// ==========================================
+// 15. GET AUDIT NIP
+// ==========================================
 func (s *pegawaiService) GetAuditNIP(ctx context.Context, pegawaiID int) ([]*dto.AuditNIPResponse, error) {
 	// 1. Verifikasi pegawai ada
 	if _, err := s.repo.FindByID(ctx, pegawaiID); err != nil {

@@ -810,3 +810,534 @@ func TestPegawaiRepository_UpdateNIP(t *testing.T) {
 		require.Equal(t, "23514", pgErr.Code, "harus check_violation")
 	})
 }
+
+// ==========================================
+// F3 — FIND ALL FOR EXPORT
+// ==========================================
+
+func TestPegawaiRepository_FindAllForExport(t *testing.T) {
+	cleanPegawaiTables(t)
+	repo := NewPegawaiRepository(testDB)
+	ctx := context.Background()
+	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
+
+	// Setup: 3 pegawai dengan relasi lengkap
+	for i := 1; i <= 3; i++ {
+		p := &entity.Pegawai{
+			NIP:             "19900101202001" + strconv.Itoa(3000+i),
+			Nama:            "Export " + strconv.Itoa(i),
+			StatusPegawaiID: statusID,
+		}
+		err := repo.CreateWithRiwayat(
+			ctx, p,
+			golonganID, jabatanID, satkerID,
+			"2020-01-15", "SK-GOL-"+strconv.Itoa(i),
+			"2020-01-15", "SK-JAB-"+strconv.Itoa(i),
+		)
+		require.NoError(t, err)
+	}
+
+	t.Run("Happy Path - Ambil semua data dengan relasi lengkap", func(t *testing.T) {
+		result, err := repo.FindAllForExport(ctx, "")
+
+		require.NoError(t, err)
+		require.Len(t, result, 3)
+
+		// Cek field relasi ter-resolve
+		first := result[0]
+		require.NotEmpty(t, first.NIP)
+		require.NotEmpty(t, first.Nama)
+		require.Equal(t, "Aktif", first.StatusPegawai)
+		require.Equal(t, "III/a", first.GolonganKode)
+		require.Equal(t, "Kepala Dinas", first.JabatanNama)
+		require.Equal(t, "Dinas Test", first.SatuanKerjaNama)
+		require.NotEmpty(t, first.TMTGolongan)
+		require.NotEmpty(t, first.TMTJabatan)
+	})
+
+	t.Run("Happy Path - Search by nama", func(t *testing.T) {
+		result, err := repo.FindAllForExport(ctx, "Export 1")
+
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(result), 1)
+	})
+
+	t.Run("Happy Path - Search by NIP", func(t *testing.T) {
+		result, err := repo.FindAllForExport(ctx, "199001012020013001")
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		require.Equal(t, "Export 1", result[0].Nama)
+	})
+
+	t.Run("Edge Case - Search tanpa hasil", func(t *testing.T) {
+		result, err := repo.FindAllForExport(ctx, "xyz-tidak-ada")
+
+		require.NoError(t, err)
+		require.Empty(t, result)
+	})
+
+	t.Run("Edge Case - Database kosong", func(t *testing.T) {
+		cleanPegawaiTables(t)
+
+		result, err := repo.FindAllForExport(ctx, "")
+
+		require.NoError(t, err)
+		require.Empty(t, result)
+	})
+
+	t.Run("Edge Case - Pegawai tanpa riwayat (LEFT JOIN null)", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		// Insert pegawai langsung tanpa riwayat (bypass CreateWithRiwayat)
+		_, err := testDB.Exec(ctx, `
+			INSERT INTO pegawai (nip, nama, status_pegawai_id)
+			VALUES ('199001012020013099', 'Tanpa Riwayat', $1)
+		`, statusID)
+		require.NoError(t, err)
+
+		result, err := repo.FindAllForExport(ctx, "")
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		// Field relasi harus kosong (COALESCE → '')
+		require.Equal(t, "", result[0].GolonganKode)
+		require.Equal(t, "", result[0].JabatanNama)
+		require.Equal(t, "", result[0].SatuanKerjaNama)
+	})
+
+	t.Run("Behavioral - Hanya ambil riwayat aktif", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		p := &entity.Pegawai{
+			NIP:             "199001012020013100",
+			Nama:            "Multi Riwayat",
+			StatusPegawaiID: statusID,
+		}
+		err := repo.CreateWithRiwayat(
+			ctx, p,
+			golonganID, jabatanID, satkerID,
+			"2020-01-15", "SK-1",
+			"2020-01-15", "SK-1",
+		)
+		require.NoError(t, err)
+
+		// Tambah riwayat golongan lama (is_active = false)
+		_, err = testDB.Exec(ctx, `
+			INSERT INTO riwayat_golongan (pegawai_id, golongan_id, tmt_golongan, nomor_sk, is_active)
+			VALUES ($1, $2, '2010-01-01', 'SK-LAMA', false)
+		`, p.ID, golonganID)
+		require.NoError(t, err)
+
+		result, err := repo.FindAllForExport(ctx, "")
+
+		require.NoError(t, err)
+		require.Len(t, result, 1)
+		// Harus ambil yang aktif (SK-1), bukan SK-LAMA
+		require.Equal(t, "SK-1", result[0].NomorSKGolongan)
+	})
+}
+
+// ==========================================
+// F3 — FIND ALL NIPS
+// ==========================================
+
+func TestPegawaiRepository_FindAllNIPs(t *testing.T) {
+	cleanPegawaiTables(t)
+	repo := NewPegawaiRepository(testDB)
+	ctx := context.Background()
+	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
+
+	t.Run("Happy Path - Ambil semua NIP", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		for i := 1; i <= 3; i++ {
+			p := &entity.Pegawai{
+				NIP:             "19900101202001" + strconv.Itoa(4000+i),
+				Nama:            "NIP Test " + strconv.Itoa(i),
+				StatusPegawaiID: statusID,
+			}
+			err := repo.CreateWithRiwayat(
+				ctx, p,
+				golonganID, jabatanID, satkerID,
+				"2020-01-15", "",
+				"2020-01-15", "",
+			)
+			require.NoError(t, err)
+		}
+
+		result, err := repo.FindAllNIPs(ctx)
+
+		require.NoError(t, err)
+		require.Len(t, result, 3)
+		require.True(t, result["199001012020014001"])
+		require.True(t, result["199001012020014002"])
+		require.True(t, result["199001012020014003"])
+	})
+
+	t.Run("Edge Case - Database kosong", func(t *testing.T) {
+		cleanPegawaiTables(t)
+
+		result, err := repo.FindAllNIPs(ctx)
+
+		require.NoError(t, err)
+		require.Empty(t, result)
+		require.NotNil(t, result)
+	})
+
+	t.Run("Behavioral - Soft-deleted TIDAK termasuk", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		// Insert 2 pegawai
+		p1 := &entity.Pegawai{
+			NIP:             "199001012020014010",
+			Nama:            "Aktif",
+			StatusPegawaiID: statusID,
+		}
+		require.NoError(t, repo.CreateWithRiwayat(
+			ctx, p1,
+			golonganID, jabatanID, satkerID,
+			"2020-01-15", "",
+			"2020-01-15", "",
+		))
+
+		p2 := &entity.Pegawai{
+			NIP:             "199001012020014011",
+			Nama:            "Akan Dihapus",
+			StatusPegawaiID: statusID,
+		}
+		require.NoError(t, repo.CreateWithRiwayat(
+			ctx, p2,
+			golonganID, jabatanID, satkerID,
+			"2020-01-15", "",
+			"2020-01-15", "",
+		))
+
+		// Soft delete p2
+		require.NoError(t, repo.SoftDelete(ctx, p2.ID, 1))
+
+		result, err := repo.FindAllNIPs(ctx)
+		require.NoError(t, err)
+
+		// Hanya 1 (yang aktif)
+		require.Len(t, result, 1)
+		require.True(t, result["199001012020014010"])
+		require.False(t, result["199001012020014011"])
+	})
+}
+
+// ==========================================
+// F3 — BULK INSERT WITH RIWAYAT
+// ==========================================
+
+func TestPegawaiRepository_BulkInsertWithRiwayat(t *testing.T) {
+	cleanPegawaiTables(t)
+	repo := NewPegawaiRepository(testDB)
+	ctx := context.Background()
+	statusID, golonganID, jabatanID, satkerID := setupPegawaiForeignKey(t)
+
+	t.Run("Happy Path - Insert 3 pegawai sekaligus", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015001",
+					Nama:            "Bulk 1",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:      golonganID,
+				TMTGolongan:     "2020-01-15",
+				NomorSKGolongan: "SK-G1",
+				JabatanID:       jabatanID,
+				SatuanKerjaID:   satkerID,
+				TMTJabatan:      "2020-01-15",
+				NomorSKJabatan:  "SK-J1",
+			},
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015002",
+					Nama:            "Bulk 2",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:      golonganID,
+				TMTGolongan:     "2021-06-01",
+				NomorSKGolongan: "SK-G2",
+				JabatanID:       jabatanID,
+				SatuanKerjaID:   satkerID,
+				TMTJabatan:      "2021-06-01",
+				NomorSKJabatan:  "SK-J2",
+			},
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015003",
+					Nama:            "Bulk 3",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:      golonganID,
+				TMTGolongan:     "2022-01-01",
+				NomorSKGolongan: "SK-G3",
+				JabatanID:       jabatanID,
+				SatuanKerjaID:   satkerID,
+				TMTJabatan:      "2022-01-01",
+				NomorSKJabatan:  "SK-J3",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.NoError(t, err)
+
+		// Verify: 3 pegawai di DB
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai WHERE deleted_at IS NULL").Scan(&count)
+		require.Equal(t, 3, count)
+
+		// Verify: 3 riwayat golongan aktif
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_golongan WHERE is_active = true").Scan(&count)
+		require.Equal(t, 3, count)
+
+		// Verify: 3 riwayat jabatan aktif
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM riwayat_jabatan WHERE is_active = true").Scan(&count)
+		require.Equal(t, 3, count)
+
+		// Verify: ID terisi di entity
+		for _, item := range items {
+			require.Greater(t, item.Pegawai.ID, 0)
+		}
+	})
+
+	t.Run("Edge Case - Slice kosong (no-op)", func(t *testing.T) {
+		cleanPegawaiTables(t)
+
+		err := repo.BulkInsertWithRiwayat(ctx, []*BulkInsertPegawaiItem{})
+		require.NoError(t, err)
+
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai").Scan(&count)
+		require.Equal(t, 0, count)
+	})
+
+	t.Run("Edge Case - Slice nil (no-op)", func(t *testing.T) {
+		cleanPegawaiTables(t)
+
+		err := repo.BulkInsertWithRiwayat(ctx, nil)
+		require.NoError(t, err)
+	})
+
+	t.Run("Negative Path - Ada 1 duplikat NIP → semua rollback", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015010",
+					Nama:            "Valid 1",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015010", // ← DUPLIKAT
+					Nama:            "Valid 2 (duplikat)",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.Error(t, err)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23505", pgErr.Code, "harus unique violation")
+
+		// Verify: TIDAK ADA yang ter-insert (rollback)
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai").Scan(&count)
+		require.Equal(t, 0, count, "semua harus rollback")
+	})
+
+	t.Run("Negative Path - FK status_pegawai tidak ada → rollback semua", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015020",
+					Nama:            "Valid",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015021",
+					Nama:            "Invalid FK",
+					StatusPegawaiID: 99999, // ← FK tidak ada
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.Error(t, err)
+
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr)
+		require.Equal(t, "23503", pgErr.Code, "harus FK violation")
+
+		// Verify: TIDAK ADA yang ter-insert
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai").Scan(&count)
+		require.Equal(t, 0, count, "semua harus rollback")
+	})
+
+	t.Run("Negative Path - FK golongan tidak ada → rollback semua", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015030",
+					Nama:            "Valid",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015031",
+					Nama:            "Invalid Golongan",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    99999, // ← FK tidak ada
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.Error(t, err)
+
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai").Scan(&count)
+		require.Equal(t, 0, count, "semua harus rollback")
+	})
+
+	t.Run("Boundary - 1 item saja", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015040",
+					Nama:            "Single",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:      golonganID,
+				TMTGolongan:     "2020-01-15",
+				NomorSKGolongan: "SK-1",
+				JabatanID:       jabatanID,
+				SatuanKerjaID:   satkerID,
+				TMTJabatan:      "2020-01-15",
+				NomorSKJabatan:  "SK-1",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.NoError(t, err)
+
+		var count int
+		testDB.QueryRow(ctx, "SELECT COUNT(*) FROM pegawai").Scan(&count)
+		require.Equal(t, 1, count)
+	})
+
+	t.Run("Behavioral - NomorSK kosong OK", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015050",
+					Nama:            "Tanpa SK",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:      golonganID,
+				TMTGolongan:     "2020-01-15",
+				NomorSKGolongan: "", // ← kosong OK
+				JabatanID:       jabatanID,
+				SatuanKerjaID:   satkerID,
+				TMTJabatan:      "2020-01-15",
+				NomorSKJabatan:  "", // ← kosong OK
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.NoError(t, err)
+	})
+
+	t.Run("Behavioral - Riwayat aktif (is_active = true)", func(t *testing.T) {
+		cleanPegawaiTables(t)
+		setupPegawaiForeignKey(t)
+
+		items := []*BulkInsertPegawaiItem{
+			{
+				Pegawai: &entity.Pegawai{
+					NIP:             "199001012020015060",
+					Nama:            "Cek Aktif",
+					StatusPegawaiID: statusID,
+				},
+				GolonganID:    golonganID,
+				TMTGolongan:   "2020-01-15",
+				JabatanID:     jabatanID,
+				SatuanKerjaID: satkerID,
+				TMTJabatan:    "2020-01-15",
+			},
+		}
+
+		err := repo.BulkInsertWithRiwayat(ctx, items)
+		require.NoError(t, err)
+
+		// Verify is_active = true
+		var isActive bool
+		testDB.QueryRow(ctx,
+			"SELECT is_active FROM riwayat_golongan WHERE pegawai_id = $1",
+			items[0].Pegawai.ID,
+		).Scan(&isActive)
+		require.True(t, isActive)
+	})
+}

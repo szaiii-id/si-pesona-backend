@@ -158,6 +158,27 @@ func (m *MockPegawaiRepoForRiwayat) UpdateNIP(ctx context.Context, id int, newNI
 	return args.Error(0)
 }
 
+func (m *MockPegawaiRepoForRiwayat) FindAllForExport(ctx context.Context, search string) ([]*entity.PegawaiExportView, error) {
+	args := m.Called(ctx, search)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.PegawaiExportView), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepoForRiwayat) FindAllNIPs(ctx context.Context) (map[string]bool, error) {
+	args := m.Called(ctx)
+	if args.Get(0) != nil {
+		return args.Get(0).(map[string]bool), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepoForRiwayat) BulkInsertWithRiwayat(ctx context.Context, items []*repository.BulkInsertPegawaiItem) error {
+	args := m.Called(ctx, items)
+	return args.Error(0)
+}
+
 // ==========================================================================
 // BAGIAN 3: UNIT TEST - CREATE
 // ==========================================================================

@@ -9,6 +9,7 @@ import (
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
 	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/service"
 
 	"github.com/jackc/pgx/v5"
@@ -115,6 +116,27 @@ func (m *MockPegawaiRepository) FindByNIP(ctx context.Context, nip string) (*ent
 
 func (m *MockPegawaiRepository) UpdateNIP(ctx context.Context, id int, newNIP string) error {
 	args := m.Called(ctx, id, newNIP)
+	return args.Error(0)
+}
+
+func (m *MockPegawaiRepository) FindAllForExport(ctx context.Context, search string) ([]*entity.PegawaiExportView, error) {
+	args := m.Called(ctx, search)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.PegawaiExportView), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepository) FindAllNIPs(ctx context.Context) (map[string]bool, error) {
+	args := m.Called(ctx)
+	if args.Get(0) != nil {
+		return args.Get(0).(map[string]bool), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepository) BulkInsertWithRiwayat(ctx context.Context, items []*repository.BulkInsertPegawaiItem) error {
+	args := m.Called(ctx, items)
 	return args.Error(0)
 }
 

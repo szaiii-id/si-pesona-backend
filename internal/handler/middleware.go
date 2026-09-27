@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/utils/response"
@@ -17,12 +18,61 @@ import (
 func CorsMiddleware() func(http.Handler) http.Handler {
 	return cors.Handler(cors.Options{
 		AllowedOrigins:   []string{"http://localhost:5173", "http://127.0.0.1:5173", "http://sipesona:5173"},
-		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}, // ← PATCH ditambahkan
+		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},
 		AllowCredentials: true,
 		MaxAge:           300,
 	})
+}
+
+// ==========================================
+// 1b. ALLOW CONTENT TYPE (strip parameter)
+// ==========================================
+// Middleware AllowContentType bawaan chi terlalu strict:
+//   - Cek "multipart/form-data; boundary=xxx" → TIDAK match "multipart/form-data"
+//   - Akibatnya request multipart di-reject 415
+//
+// Middleware ini strip parameter setelah ';' sebelum cek.
+//
+// Penggunaan: sama seperti middleware.AllowContentType
+//
+//	AllowContentTypeStripped("application/json", "multipart/form-data")
+func AllowContentTypeStripped(types ...string) func(http.Handler) http.Handler {
+	allowed := make(map[string]bool, len(types))
+	for _, t := range types {
+		allowed[strings.ToLower(strings.TrimSpace(t))] = true
+	}
+
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ct := r.Header.Get("Content-Type")
+
+			// Kalau kosong DAN tidak ada body → izinkan (GET, DELETE tanpa body)
+			if ct == "" {
+				if r.ContentLength == 0 || r.ContentLength == -1 {
+					next.ServeHTTP(w, r)
+					return
+				}
+				// Ada body tapi tidak ada Content-Type → tolak
+				http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
+				return
+			}
+
+			// Strip parameter setelah ';' (boundary, charset, dll)
+			if idx := strings.Index(ct, ";"); idx != -1 {
+				ct = ct[:idx]
+			}
+			ct = strings.ToLower(strings.TrimSpace(ct))
+
+			if !allowed[ct] {
+				http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // ==========================================

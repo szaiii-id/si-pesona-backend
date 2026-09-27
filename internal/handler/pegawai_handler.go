@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 
@@ -17,14 +19,23 @@ import (
 // 1. STRUCT & CONSTRUCTOR
 // ==========================================
 type PegawaiHandler struct {
-	service  service.PegawaiService
-	validate *validator.Validate
+	service       service.PegawaiService
+	exportService service.PegawaiExportService
+	importService service.PegawaiImportService
+	validate      *validator.Validate
 }
 
-func NewPegawaiHandler(service service.PegawaiService, validate *validator.Validate) *PegawaiHandler {
+func NewPegawaiHandler(
+	service service.PegawaiService,
+	exportService service.PegawaiExportService,
+	importService service.PegawaiImportService,
+	validate *validator.Validate,
+) *PegawaiHandler {
 	return &PegawaiHandler{
-		service:  service,
-		validate: validate,
+		service:       service,
+		exportService: exportService,
+		importService: importService,
+		validate:      validate,
 	}
 }
 
@@ -35,10 +46,24 @@ func (h *PegawaiHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/pegawai", func(r chi.Router) {
 		r.Post("/", h.Create)
 		r.Get("/", h.GetAll)
+
+		// ==========================================
+		// F3 — Import/Export Excel
+		// ⚠️ WAJIB didaftarkan SEBELUM /{id}
+		//    supaya "export"/"import" tidak dianggap ID
+		// ==========================================
+		r.Get("/export", h.Export)
+		r.Get("/import/template", h.DownloadTemplate)
+		r.Post("/import/preview", h.PreviewImport)
+		r.Post("/import", h.CommitImport)
+
+		// ==========================================
+		// Route dengan path param
+		// ==========================================
 		r.Get("/{id}", h.GetByID)
 		r.Get("/nip/{nip}", h.GetByNIP)
-		r.Patch("/{id}/nip", h.UpdateNIP)       // ← TAMBAH
-		r.Get("/{id}/audit-nip", h.GetAuditNIP) // ← TAMBAH
+		r.Patch("/{id}/nip", h.UpdateNIP)
+		r.Get("/{id}/audit-nip", h.GetAuditNIP)
 		r.Put("/{id}", h.Update)
 		r.Delete("/{id}", h.Delete)
 	})
@@ -262,4 +287,106 @@ func (h *PegawaiHandler) GetAuditNIP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, "Berhasil mengambil audit NIP", res)
+}
+
+// ==========================================
+// 5. F3 — EXPORT / IMPORT EXCEL
+// ==========================================
+
+// Export menangani GET /pegawai/export
+// Generate file Excel berisi semua pegawai (atau hasil search).
+func (h *PegawaiHandler) Export(w http.ResponseWriter, r *http.Request) {
+	search := r.URL.Query().Get("search")
+
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	f, filename, err := h.exportService.Export(ctx, search)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	defer f.Close()
+
+	w.Header().Set(
+		"Content-Type",
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+
+	if err := f.Write(w); err != nil {
+		log.Printf("[Export] gagal write excel: %v", err)
+	}
+}
+
+// DownloadTemplate menangani GET /pegawai/import/template
+// Generate file Excel kosong (header + contoh) + dropdown referensi.
+func (h *PegawaiHandler) DownloadTemplate(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	f, filename, err := h.exportService.DownloadTemplate(ctx)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	defer f.Close()
+
+	w.Header().Set(
+		"Content-Type",
+		"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+
+	if err := f.Write(w); err != nil {
+		log.Printf("[DownloadTemplate] gagal write excel: %v", err)
+	}
+}
+
+// PreviewImport menangani POST /pegawai/import/preview
+// Upload file Excel → parse → validasi → return ringkasan (dry-run, tidak commit).
+func (h *PegawaiHandler) PreviewImport(w http.ResponseWriter, r *http.Request) {
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		response.JSON(w, http.StatusBadRequest, "File Excel wajib diupload (field: file)", nil)
+		return
+	}
+	defer file.Close()
+
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	res, err := h.importService.Preview(ctx, file)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Preview import berhasil", res)
+}
+
+// CommitImport menangani POST /pegawai/import
+// Upload file Excel → parse → validasi → insert (atomic).
+func (h *PegawaiHandler) CommitImport(w http.ResponseWriter, r *http.Request) {
+	file, _, err := r.FormFile("file")
+	if err != nil {
+		response.JSON(w, http.StatusBadRequest, "File Excel wajib diupload (field: file)", nil)
+		return
+	}
+	defer file.Close()
+
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+
+	createdBy := GetUserID(r.Context())
+
+	res, err := h.importService.Commit(ctx, file, createdBy)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	response.JSON(w, http.StatusOK, "Import berhasil", res)
 }

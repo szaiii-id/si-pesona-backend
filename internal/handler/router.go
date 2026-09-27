@@ -62,10 +62,35 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	authHandler := NewAuthHandler(authService, validate, os.Getenv("APP_ENV"))
 
 	// --- Wiring Pegawai ---
-	auditNIPRepo := repository.NewAuditNIPRepository(db) // ← TAMBAH
+	auditNIPRepo := repository.NewAuditNIPRepository(db)
 	pegawaiRepo := repository.NewPegawaiRepository(db)
-	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo, auditNIPRepo) // ← TAMBAH auditNIPRepo
-	pegawaiHandler := NewPegawaiHandler(pegawaiService, validate)
+	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo, auditNIPRepo)
+
+	// ==========================================
+	// F3 — Wiring Export & Import Excel
+	// ==========================================
+	pegawaiExportService := service.NewPegawaiExportService(
+		pegawaiRepo,
+		statusPegawaiRepo,
+		golonganRepo,
+		jabatanRepo,
+		satkerRepo,
+	)
+
+	pegawaiImportService := service.NewPegawaiImportService(
+		pegawaiRepo,
+		statusPegawaiRepo,
+		golonganRepo,
+		jabatanRepo,
+		satkerRepo,
+	)
+
+	pegawaiHandler := NewPegawaiHandler(
+		pegawaiService,
+		pegawaiExportService,
+		pegawaiImportService,
+		validate,
+	)
 
 	// --- Wiring Riwayat Golongan ---
 	riwayatGolonganRepo := repository.NewRiwayatGolonganRepository(db)
@@ -85,7 +110,7 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	// 1. API ROUTES (BACKEND)
 	// ==========================================
 	r.Route("/api/v1", func(r chi.Router) {
-		r.Use(middleware.AllowContentType("application/json"))
+		r.Use(AllowContentTypeStripped("application/json", "multipart/form-data"))
 
 		r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")

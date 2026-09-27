@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -17,10 +19,11 @@ import (
 	"github.com/go-playground/validator/v10"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"github.com/xuri/excelize/v2"
 )
 
 // ==========================================================================
-// 1. MOCK SERVICE — sesuai interface service.PegawaiService
+// 1. MOCK SERVICE — PegawaiService
 // ==========================================================================
 type MockPegawaiService struct {
 	mock.Mock
@@ -71,7 +74,6 @@ func (m *MockPegawaiService) Delete(ctx context.Context, id, deletedBy int) erro
 	return args.Error(0)
 }
 
-// UpdateNIP — sesuai signature interface service.PegawaiService
 func (m *MockPegawaiService) UpdateNIP(ctx context.Context, id int, req *dto.UpdateNIPRequest, updatedBy int) (*dto.PegawaiResponse, error) {
 	args := m.Called(ctx, id, req, updatedBy)
 	if args.Get(0) != nil {
@@ -80,7 +82,6 @@ func (m *MockPegawaiService) UpdateNIP(ctx context.Context, id int, req *dto.Upd
 	return nil, args.Error(1)
 }
 
-// GetAuditNIP — return slice of pointer, sesuai interface
 func (m *MockPegawaiService) GetAuditNIP(ctx context.Context, pegawaiID int) ([]*dto.AuditNIPResponse, error) {
 	args := m.Called(ctx, pegawaiID)
 	if args.Get(0) != nil {
@@ -90,13 +91,63 @@ func (m *MockPegawaiService) GetAuditNIP(ctx context.Context, pegawaiID int) ([]
 }
 
 // ==========================================================================
-// 2. HELPER SETUP ROUTER
+// 2. MOCK SERVICE — PegawaiExportService
 // ==========================================================================
-func setupTestPegawaiRouter(mockSvc *MockPegawaiService) *chi.Mux {
+type MockPegawaiExportService struct {
+	mock.Mock
+}
+
+func (m *MockPegawaiExportService) Export(ctx context.Context, search string) (*excelize.File, string, error) {
+	args := m.Called(ctx, search)
+	if args.Get(0) != nil {
+		return args.Get(0).(*excelize.File), args.String(1), args.Error(2)
+	}
+	return nil, args.String(1), args.Error(2)
+}
+
+func (m *MockPegawaiExportService) DownloadTemplate(ctx context.Context) (*excelize.File, string, error) {
+	args := m.Called(ctx)
+	if args.Get(0) != nil {
+		return args.Get(0).(*excelize.File), args.String(1), args.Error(2)
+	}
+	return nil, args.String(1), args.Error(2)
+}
+
+// ==========================================================================
+// 3. MOCK SERVICE — PegawaiImportService
+// ==========================================================================
+type MockPegawaiImportService struct {
+	mock.Mock
+}
+
+func (m *MockPegawaiImportService) Preview(ctx context.Context, file io.Reader) (*dto.ImportPreviewResponse, error) {
+	args := m.Called(ctx, file)
+	if args.Get(0) != nil {
+		return args.Get(0).(*dto.ImportPreviewResponse), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiImportService) Commit(ctx context.Context, file io.Reader, createdBy int) (*dto.ImportCommitResponse, error) {
+	args := m.Called(ctx, file, createdBy)
+	if args.Get(0) != nil {
+		return args.Get(0).(*dto.ImportCommitResponse), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+// ==========================================================================
+// 4. HELPER SETUP ROUTER
+// ==========================================================================
+func setupTestPegawaiRouter(
+	mockSvc *MockPegawaiService,
+	mockExportSvc *MockPegawaiExportService,
+	mockImportSvc *MockPegawaiImportService,
+) *chi.Mux {
 	r := chi.NewRouter()
 	v := validator.New()
 
-	h := handler.NewPegawaiHandler(mockSvc, v)
+	h := handler.NewPegawaiHandler(mockSvc, mockExportSvc, mockImportSvc, v)
 	h.RegisterRoutes(r)
 
 	return r
@@ -106,12 +157,12 @@ func setupTestPegawaiRouter(mockSvc *MockPegawaiService) *chi.Mux {
 const testActorID = 0
 
 // ==========================================================================
-// 3. UNIT TESTS - CREATE
+// 5. UNIT TESTS - CREATE
 // ==========================================================================
 func TestPegawaiHandler_Create(t *testing.T) {
 	t.Run("Happy Path - Berhasil (HTTP 201)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -143,7 +194,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal Nama Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -169,7 +220,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal Nama Terlalu Pendek (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -195,7 +246,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal StatusPegawaiID Nol (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -221,7 +272,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal GolonganID Nol (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -247,7 +298,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal TMT Golongan Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -273,7 +324,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal TMT Jabatan Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -299,7 +350,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal NIP Terlalu Pendek (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "123",
@@ -326,7 +377,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal AvatarURL Tidak Valid (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -353,7 +404,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		invalidBody := bytes.NewBufferString("{invalid json")
 
@@ -369,7 +420,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Duplicate (HTTP 409/400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -398,7 +449,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Invalid Input (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -424,7 +475,7 @@ func TestPegawaiHandler_Create(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.CreatePegawaiRequest{
 			NIP:             "199001012020011001",
@@ -450,12 +501,12 @@ func TestPegawaiHandler_Create(t *testing.T) {
 }
 
 // ==========================================================================
-// 4. UNIT TESTS - GET ALL
+// 6. UNIT TESTS - GET ALL
 // ==========================================================================
 func TestPegawaiHandler_GetAll(t *testing.T) {
 	t.Run("Happy Path - Mengembalikan List Pegawai (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiListResponse{
 			Data: []dto.PegawaiResponse{
@@ -479,7 +530,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 
 	t.Run("Happy Path - Database Kosong (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiListResponse{
 			Data:       []dto.PegawaiResponse{},
@@ -498,7 +549,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 
 	t.Run("Happy Path - Search & Pagination dari Query String", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiListResponse{
 			Data:       []dto.PegawaiResponse{},
@@ -517,7 +568,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 
 	t.Run("Edge Case - Page Negatif Dinormalisasi ke 1 oleh Handler", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiListResponse{
 			Data:       []dto.PegawaiResponse{},
@@ -536,7 +587,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 
 	t.Run("Edge Case - Limit > 100 Dinormalisasi ke Default oleh Handler", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiListResponse{
 			Data:       []dto.PegawaiResponse{},
@@ -555,7 +606,7 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetAll", mock.Anything, "", 1, 10).
 			Return(nil, apperror.ErrInternalServer).Once()
@@ -571,12 +622,12 @@ func TestPegawaiHandler_GetAll(t *testing.T) {
 }
 
 // ==========================================================================
-// 5. UNIT TESTS - GET BY ID
+// 7. UNIT TESTS - GET BY ID
 // ==========================================================================
 func TestPegawaiHandler_GetByID(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiResponse{
 			ID: 5, Nama: "Budi", StatusPegawaiID: 1,
@@ -593,7 +644,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodGet, "/pegawai/abc", nil)
 		w := httptest.NewRecorder()
@@ -606,7 +657,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 
 	t.Run("Negative Path - ID Negatif (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodGet, "/pegawai/-1", nil)
 		w := httptest.NewRecorder()
@@ -619,7 +670,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 
 	t.Run("Boundary - ID Nol (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodGet, "/pegawai/0", nil)
 		w := httptest.NewRecorder()
@@ -632,7 +683,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 
 	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetByID", mock.Anything, 9999).Return(nil, apperror.ErrNotFound).Once()
 
@@ -646,7 +697,7 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetByID", mock.Anything, 1).
 			Return(nil, apperror.ErrInternalServer).Once()
@@ -661,12 +712,12 @@ func TestPegawaiHandler_GetByID(t *testing.T) {
 }
 
 // ==========================================================================
-// 6. UNIT TESTS - GET BY NIP
+// 8. UNIT TESTS - GET BY NIP
 // ==========================================================================
 func TestPegawaiHandler_GetByNIP(t *testing.T) {
 	t.Run("Happy Path - Ditemukan (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := &dto.PegawaiResponse{
 			ID: 5, NIP: "199001012020011001", Nama: "Budi",
@@ -684,7 +735,7 @@ func TestPegawaiHandler_GetByNIP(t *testing.T) {
 
 	t.Run("Negative Path - NIP Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetByNIP", mock.Anything, "999").
 			Return(nil, apperror.ErrNotFound).Once()
@@ -699,7 +750,7 @@ func TestPegawaiHandler_GetByNIP(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetByNIP", mock.Anything, "123").
 			Return(nil, apperror.ErrInternalServer).Once()
@@ -714,12 +765,12 @@ func TestPegawaiHandler_GetByNIP(t *testing.T) {
 }
 
 // ==========================================================================
-// 7. UNIT TESTS - UPDATE
+// 9. UNIT TESTS - UPDATE
 // ==========================================================================
 func TestPegawaiHandler_Update(t *testing.T) {
 	t.Run("Happy Path - Update Berhasil (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -743,7 +794,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -763,7 +814,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal Nama Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -783,7 +834,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal StatusPegawaiID Nol (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 0,
@@ -803,7 +854,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal AvatarURL Tidak Valid (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -824,7 +875,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		invalidBody := bytes.NewBufferString("{invalid json")
 
@@ -840,7 +891,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -861,7 +912,7 @@ func TestPegawaiHandler_Update(t *testing.T) {
 
 	t.Run("Negative Path - Duplicate saat Update (HTTP 409/400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdatePegawaiRequest{
 			StatusPegawaiID: 1,
@@ -885,12 +936,12 @@ func TestPegawaiHandler_Update(t *testing.T) {
 }
 
 // ==========================================================================
-// 8. UNIT TESTS - DELETE
+// 10. UNIT TESTS - DELETE
 // ==========================================================================
 func TestPegawaiHandler_Delete(t *testing.T) {
 	t.Run("Happy Path - Delete Berhasil (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("Delete", mock.Anything, 1, testActorID).Return(nil).Once()
 
@@ -905,7 +956,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodDelete, "/pegawai/abc", nil)
 		w := httptest.NewRecorder()
@@ -919,7 +970,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 
 	t.Run("Negative Path - ID Negatif (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodDelete, "/pegawai/-1", nil)
 		w := httptest.NewRecorder()
@@ -933,7 +984,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 
 	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("Delete", mock.Anything, 9999, testActorID).Return(apperror.ErrNotFound).Once()
 
@@ -948,7 +999,7 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 
 	t.Run("Negative Path - Foreign Key Restrict (HTTP 400/500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("Delete", mock.Anything, 5, testActorID).Return(apperror.ErrInvalidInput).Once()
 
@@ -966,12 +1017,12 @@ func TestPegawaiHandler_Delete(t *testing.T) {
 }
 
 // ==========================================================================
-// 9. UNIT TESTS - UPDATE NIP (PATCH /pegawai/{id}/nip)
+// 11. UNIT TESTS - UPDATE NIP
 // ==========================================================================
 func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 	t.Run("Happy Path - Update NIP Berhasil (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -996,7 +1047,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -1016,7 +1067,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal NIP Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "",
@@ -1036,7 +1087,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal NIP Terlalu Pendek (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "123",
@@ -1056,7 +1107,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal NIP Non-Numerik (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "abcdefghij",
@@ -1076,7 +1127,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal Alasan Kosong (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -1096,11 +1147,11 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Validasi Gagal Alasan < 10 Karakter (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
-			Alasan: "pendek", // 6 karakter, min=10
+			Alasan: "pendek",
 		}
 		body, _ := json.Marshal(reqBody)
 
@@ -1116,7 +1167,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Body Bukan JSON Valid (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		invalidBody := bytes.NewBufferString("{invalid json")
 
@@ -1132,7 +1183,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -1153,7 +1204,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - NIP Duplikat (HTTP 409/400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011001",
@@ -1177,7 +1228,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Forbidden (Bukan Admin) (HTTP 403)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -1198,7 +1249,7 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		reqBody := &dto.UpdateNIPRequest{
 			NIP:    "199001012020011002",
@@ -1219,12 +1270,12 @@ func TestPegawaiHandler_UpdateNIP(t *testing.T) {
 }
 
 // ==========================================================================
-// 10. UNIT TESTS - GET AUDIT NIP (GET /pegawai/{id}/audit-nip)
+// 12. UNIT TESTS - GET AUDIT NIP
 // ==========================================================================
 func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 	t.Run("Happy Path - Mengembalikan Audit NIP (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := []*dto.AuditNIPResponse{
 			{
@@ -1251,7 +1302,7 @@ func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 
 	t.Run("Happy Path - Audit Kosong (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockResp := []*dto.AuditNIPResponse{}
 		mockSvc.On("GetAuditNIP", mock.Anything, 5).Return(mockResp, nil).Once()
@@ -1267,7 +1318,7 @@ func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 
 	t.Run("Negative Path - ID Bukan Angka (HTTP 400)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		req, _ := http.NewRequest(http.MethodGet, "/pegawai/abc/audit-nip", nil)
 		w := httptest.NewRecorder()
@@ -1281,7 +1332,7 @@ func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 
 	t.Run("Negative Path - Data Tidak Ditemukan (HTTP 404)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetAuditNIP", mock.Anything, 9999).
 			Return(nil, apperror.ErrNotFound).Once()
@@ -1297,7 +1348,7 @@ func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 
 	t.Run("Negative Path - Service Error Generic (HTTP 500)", func(t *testing.T) {
 		mockSvc := new(MockPegawaiService)
-		router := setupTestPegawaiRouter(mockSvc)
+		router := setupTestPegawaiRouter(mockSvc, new(MockPegawaiExportService), new(MockPegawaiImportService))
 
 		mockSvc.On("GetAuditNIP", mock.Anything, 1).
 			Return(nil, apperror.ErrInternalServer).Once()
@@ -1309,5 +1360,270 @@ func TestPegawaiHandler_GetAuditNIP(t *testing.T) {
 
 		require.Equal(t, http.StatusInternalServerError, w.Code)
 		mockSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 13. UNIT TESTS - EXPORT (F3)
+// ==========================================================================
+func TestPegawaiHandler_Export(t *testing.T) {
+	t.Run("Happy Path — return file Excel (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		f := excelize.NewFile()
+		_ = f.SetCellValue("Sheet1", "A1", "test")
+
+		mockExportSvc.On("Export", mock.Anything, "").
+			Return(f, "pegawai-export.xlsx", nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/export", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Contains(t, w.Header().Get("Content-Type"), "spreadsheetml")
+		require.Contains(t, w.Header().Get("Content-Disposition"), "pegawai-export.xlsx")
+		mockExportSvc.AssertExpectations(t)
+	})
+
+	t.Run("Happy Path — dengan search query", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		f := excelize.NewFile()
+		mockExportSvc.On("Export", mock.Anything, "budi").
+			Return(f, "pegawai-export.xlsx", nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/export?search=budi", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockExportSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path — service error (HTTP 500)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockExportSvc.On("Export", mock.Anything, "").
+			Return(nil, "", apperror.ErrInternalServer).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/export", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+		mockExportSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 14. UNIT TESTS - DOWNLOAD TEMPLATE (F3)
+// ==========================================================================
+func TestPegawaiHandler_DownloadTemplate(t *testing.T) {
+	t.Run("Happy Path — return file template (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		f := excelize.NewFile()
+		mockExportSvc.On("DownloadTemplate", mock.Anything).
+			Return(f, "pegawai-template.xlsx", nil).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/import/template", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		require.Contains(t, w.Header().Get("Content-Disposition"), "pegawai-template.xlsx")
+		mockExportSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path — service error (HTTP 500)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockExportSvc.On("DownloadTemplate", mock.Anything).
+			Return(nil, "", apperror.ErrInternalServer).Once()
+
+		req, _ := http.NewRequest(http.MethodGet, "/pegawai/import/template", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusInternalServerError, w.Code)
+		mockExportSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 15. UNIT TESTS - PREVIEW IMPORT (F3)
+// ==========================================================================
+func TestPegawaiHandler_PreviewImport(t *testing.T) {
+	t.Run("Happy Path — preview berhasil (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockResp := &dto.ImportPreviewResponse{
+			Total: 10, Inserted: 8, Skipped: 2, Errors: []dto.ImportRowError{},
+		}
+		mockImportSvc.On("Preview", mock.Anything, mock.Anything).
+			Return(mockResp, nil).Once()
+
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("file", "test.xlsx")
+		_, _ = part.Write([]byte("dummy excel content"))
+		_ = writer.Close()
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import/preview", body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockImportSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path — tidak ada file (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import/preview", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockImportSvc.AssertNotCalled(t, "Preview", mock.Anything, mock.Anything)
+	})
+
+	t.Run("Negative Path — service error (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockImportSvc.On("Preview", mock.Anything, mock.Anything).
+			Return(nil, apperror.ErrInvalidInput).Once()
+
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("file", "test.xlsx")
+		_, _ = part.Write([]byte("dummy"))
+		_ = writer.Close()
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import/preview", body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockImportSvc.AssertExpectations(t)
+	})
+}
+
+// ==========================================================================
+// 16. UNIT TESTS - COMMIT IMPORT (F3)
+// ==========================================================================
+func TestPegawaiHandler_CommitImport(t *testing.T) {
+	t.Run("Happy Path — commit berhasil (HTTP 200)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockResp := &dto.ImportCommitResponse{
+			Total: 10, Inserted: 8, Skipped: 2, Errors: []dto.ImportRowError{},
+		}
+		mockImportSvc.On("Commit", mock.Anything, mock.Anything, testActorID).
+			Return(mockResp, nil).Once()
+
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("file", "test.xlsx")
+		_, _ = part.Write([]byte("dummy"))
+		_ = writer.Close()
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import", body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusOK, w.Code)
+		mockImportSvc.AssertExpectations(t)
+	})
+
+	t.Run("Negative Path — tidak ada file (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import", nil)
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockImportSvc.AssertNotCalled(t, "Commit", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("Negative Path — service error (HTTP 400)", func(t *testing.T) {
+		mockSvc := new(MockPegawaiService)
+		mockExportSvc := new(MockPegawaiExportService)
+		mockImportSvc := new(MockPegawaiImportService)
+
+		router := setupTestPegawaiRouter(mockSvc, mockExportSvc, mockImportSvc)
+
+		mockImportSvc.On("Commit", mock.Anything, mock.Anything, testActorID).
+			Return(nil, apperror.ErrInvalidInput).Once()
+
+		body := &bytes.Buffer{}
+		writer := multipart.NewWriter(body)
+		part, _ := writer.CreateFormFile("file", "test.xlsx")
+		_, _ = part.Write([]byte("dummy"))
+		_ = writer.Close()
+
+		req, _ := http.NewRequest(http.MethodPost, "/pegawai/import", body)
+		req.Header.Set("Content-Type", writer.FormDataContentType())
+		w := httptest.NewRecorder()
+
+		router.ServeHTTP(w, req)
+
+		require.Equal(t, http.StatusBadRequest, w.Code)
+		mockImportSvc.AssertExpectations(t)
 	})
 }
