@@ -54,12 +54,17 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	statusPegawaiService := service.NewStatusPegawaiService(statusPegawaiRepo)
 	statusPegawaiHandler := NewStatusPegawaiHandler(statusPegawaiService, validate)
 
-	// --- Wiring User (dibutuhkan oleh Pegawai & Auth) ---
+	// --- Wiring User ---
 	userRepo := repository.NewUserRepository(db)
+	auditUserRepo := repository.NewAuditUserRepository(db)
 
 	// --- Wiring Auth ---
 	authService := service.NewAuthService(userRepo)
 	authHandler := NewAuthHandler(authService, validate, os.Getenv("APP_ENV"))
+
+	// --- Wiring User Management ---
+	userService := service.NewUserService(userRepo, auditUserRepo)
+	userHandler := NewUserHandler(userService, validate)
 
 	// --- Wiring Pegawai ---
 	auditNIPRepo := repository.NewAuditNIPRepository(db)
@@ -133,7 +138,14 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 			// Auth endpoints yang butuh login
 			r.Get("/auth/me", authHandler.Me)
 			r.Post("/auth/change-password", authHandler.ChangePassword)
-			r.Get("/auth/users", authHandler.GetAll)
+
+			// ==========================================
+			// USER MANAGEMENT — admin & operator only
+			// ==========================================
+			r.Group(func(r chi.Router) {
+				r.Use(RequireRole("admin", "operator"))
+				userHandler.RegisterRoutes(r)
+			})
 
 			// Master data
 			satkerHandler.RegisterRoutes(r)
@@ -169,7 +181,6 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 		}
 
 		path := strings.TrimPrefix(r.URL.Path, "/")
-
 		_, err := fs.Stat(distFS, path)
 		if err == nil && path != "" {
 			fileServer.ServeHTTP(w, r)

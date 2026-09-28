@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
@@ -34,27 +33,7 @@ func (h *AuthHandler) RegisterRoutes(r chi.Router) {
 		r.Post("/logout", h.Logout)
 		r.Get("/me", h.Me)
 		r.Post("/change-password", h.ChangePassword)
-		r.Get("/users", h.GetAll)
 	})
-}
-
-func parsePagination(r *http.Request) (page, limit int) {
-	page = 1
-	limit = 10
-
-	if v := r.URL.Query().Get("page"); v != "" {
-		if p, err := strconv.Atoi(v); err == nil && p > 0 {
-			page = p
-		}
-	}
-
-	if v := r.URL.Query().Get("limit"); v != "" {
-		if l, err := strconv.Atoi(v); err == nil && l > 0 && l <= 100 {
-			limit = l
-		}
-	}
-
-	return page, limit
 }
 
 // setAuthCookie menulis JWT sebagai httpOnly cookie.
@@ -147,18 +126,4 @@ func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response.JSON(w, http.StatusOK, "Password berhasil diubah", nil)
-}
-
-// GetAll menangani GET /auth/users?search=&page=&limit=
-func (h *AuthHandler) GetAll(w http.ResponseWriter, r *http.Request) {
-	search := r.URL.Query().Get("search")
-	page, limit := parsePagination(r)
-
-	res, err := h.service.GetAll(r.Context(), search, page, limit)
-	if err != nil {
-		response.Error(w, err)
-		return
-	}
-
-	response.JSON(w, http.StatusOK, "Berhasil mengambil data users", res)
 }

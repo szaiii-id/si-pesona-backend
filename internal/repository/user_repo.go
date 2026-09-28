@@ -14,6 +14,7 @@ import (
 // 1. KONTRAK INTERFACE
 // ==========================================
 type UserRepository interface {
+	// === Existing ===
 	Create(ctx context.Context, user *entity.User) error
 	FindByID(ctx context.Context, id int) (*entity.User, error)
 	FindByPegawaiID(ctx context.Context, pegawaiID int) (*entity.User, error)
@@ -22,6 +23,14 @@ type UserRepository interface {
 	Update(ctx context.Context, user *entity.User) error
 	UpdateLastLogin(ctx context.Context, id int) error
 	SoftDelete(ctx context.Context, id, deletedBy int) error
+
+	// === BARU — untuk User Management ===
+	FindAllWithFilter(ctx context.Context, search, role string, isActive *bool, limit, offset int) ([]*entity.User, int, error)
+	UpdateRole(ctx context.Context, id int, role string, updatedBy int) error
+	UpdateStatus(ctx context.Context, id int, isActive bool, updatedBy int) error
+	ResetPassword(ctx context.Context, id int, hashedPassword string, mustChange bool, updatedBy int) error
+	FindPegawaiWithoutUser(ctx context.Context, search string, limit int) ([]*entity.Pegawai, error)
+	CountByRole(ctx context.Context, role string) (int, error)
 }
 
 // ==========================================
@@ -74,7 +83,7 @@ const userBaseSelect = `
 `
 
 // ==========================================
-// 5. METHOD IMPLEMENTASI
+// 5. METHOD IMPLEMENTASI (EXISTING)
 // ==========================================
 
 func (r *userRepository) Create(ctx context.Context, user *entity.User) error {
@@ -367,4 +376,232 @@ func (r *userRepository) SoftDelete(ctx context.Context, id, deletedBy int) erro
 	}
 
 	return nil
+}
+
+// ==========================================
+// 6. METHOD BARU — USER MANAGEMENT
+// ==========================================
+
+// FindAllWithFilter — list user dengan filter search, role, is_active.
+func (r *userRepository) FindAllWithFilter(
+	ctx context.Context,
+	search, role string,
+	isActive *bool,
+	limit, offset int,
+) ([]*entity.User, int, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	if offset < 0 {
+		offset = 0
+	}
+
+	// WHERE clause dengan filter dinamis
+	where := `
+		WHERE u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
+			AND ($1 = ''
+				OR p.nip ILIKE '%' || $1 || '%'
+				OR p.nama ILIKE '%' || $1 || '%')
+			AND ($2 = '' OR u.role = $2)
+			AND ($3::bool IS NULL OR u.is_active = $3)
+	`
+
+	// Hitung total
+	var total int
+	countQuery := `
+		SELECT COUNT(*)
+		FROM users u
+		INNER JOIN pegawai p ON p.id = u.pegawai_id
+	` + where
+
+	if err := r.db.QueryRow(ctx, countQuery, search, role, isActive).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("gagal count users: %w", err)
+	}
+
+	// Ambil data
+	dataQuery := userBaseSelect + where + `
+		ORDER BY u.id ASC
+		LIMIT $4 OFFSET $5
+	`
+
+	rows, err := r.db.Query(ctx, dataQuery, search, role, isActive, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("gagal query users: %w", err)
+	}
+	defer rows.Close()
+
+	var listUser []*entity.User
+	for rows.Next() {
+		var u entity.User
+		if err := rows.Scan(
+			&u.ID,
+			&u.PegawaiID,
+			&u.NIP,
+			&u.Nama,
+			&u.Password,
+			&u.Role,
+			&u.IsActive,
+			&u.MustChangePassword,
+			&u.LastLoginAt,
+			&u.CreatedAt,
+			&u.UpdatedAt,
+			&u.CreatedBy,
+			&u.UpdatedBy,
+			&u.DeletedAt,
+			&u.DeletedBy,
+		); err != nil {
+			return nil, 0, fmt.Errorf("gagal scan user: %w", err)
+		}
+		listUser = append(listUser, &u)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, 0, fmt.Errorf("error iterasi rows: %w", err)
+	}
+
+	return listUser, total, nil
+}
+
+// UpdateRole — update role user saja.
+func (r *userRepository) UpdateRole(ctx context.Context, id int, role string, updatedBy int) error {
+	query := `
+		UPDATE users SET
+			role = $1,
+			updated_by = $2,
+			updated_at = NOW()
+		WHERE id = $3 AND deleted_at IS NULL
+	`
+
+	commandTag, err := r.db.Exec(ctx, query, role, updatedBy, id)
+	if err != nil {
+		return fmt.Errorf("gagal update role user: %w", err)
+	}
+
+	if commandTag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return nil
+}
+
+// UpdateStatus — update is_active user saja.
+func (r *userRepository) UpdateStatus(ctx context.Context, id int, isActive bool, updatedBy int) error {
+	query := `
+		UPDATE users SET
+			is_active = $1,
+			updated_by = $2,
+			updated_at = NOW()
+		WHERE id = $3 AND deleted_at IS NULL
+	`
+
+	commandTag, err := r.db.Exec(ctx, query, isActive, updatedBy, id)
+	if err != nil {
+		return fmt.Errorf("gagal update status user: %w", err)
+	}
+
+	if commandTag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return nil
+}
+
+// ResetPassword — update password + must_change_password.
+func (r *userRepository) ResetPassword(
+	ctx context.Context,
+	id int,
+	hashedPassword string,
+	mustChange bool,
+	updatedBy int,
+) error {
+	query := `
+		UPDATE users SET
+			password = $1,
+			must_change_password = $2,
+			updated_by = $3,
+			updated_at = NOW()
+		WHERE id = $4 AND deleted_at IS NULL
+	`
+
+	commandTag, err := r.db.Exec(ctx, query, hashedPassword, mustChange, updatedBy, id)
+	if err != nil {
+		return fmt.Errorf("gagal reset password: %w", err)
+	}
+
+	if commandTag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+
+	return nil
+}
+
+// FindPegawaiWithoutUser — cari pegawai yang BELUM punya user aktif.
+// Dipakai untuk dropdown "Pilih Pegawai" saat create user.
+func (r *userRepository) FindPegawaiWithoutUser(
+	ctx context.Context,
+	search string,
+	limit int,
+) ([]*entity.Pegawai, error) {
+	if limit <= 0 {
+		limit = 50
+	}
+
+	query := `
+		SELECT
+			p.id,
+			p.nip,
+			p.nama
+		FROM pegawai p
+		LEFT JOIN users u ON u.pegawai_id = p.id AND u.deleted_at IS NULL
+		WHERE p.deleted_at IS NULL
+			AND u.id IS NULL
+			AND ($1 = ''
+				OR p.nip ILIKE '%' || $1 || '%'
+				OR p.nama ILIKE '%' || $1 || '%')
+		ORDER BY p.nama ASC
+		LIMIT $2
+	`
+
+	rows, err := r.db.Query(ctx, query, search, limit)
+	if err != nil {
+		return nil, fmt.Errorf("gagal query pegawai tanpa user: %w", err)
+	}
+	defer rows.Close()
+
+	var list []*entity.Pegawai
+	for rows.Next() {
+		var p entity.Pegawai
+		if err := rows.Scan(&p.ID, &p.NIP, &p.Nama); err != nil {
+			return nil, fmt.Errorf("gagal scan pegawai: %w", err)
+		}
+		list = append(list, &p)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterasi rows: %w", err)
+	}
+
+	return list, nil
+}
+
+// CountByRole — hitung jumlah user aktif dengan role tertentu.
+// Dipakai untuk proteksi "admin terakhir".
+func (r *userRepository) CountByRole(ctx context.Context, role string) (int, error) {
+	query := `
+		SELECT COUNT(*)
+		FROM users u
+		INNER JOIN pegawai p ON p.id = u.pegawai_id
+		WHERE u.role = $1
+			AND u.is_active = true
+			AND u.deleted_at IS NULL
+			AND p.deleted_at IS NULL
+	`
+
+	var total int
+	if err := r.db.QueryRow(ctx, query, role).Scan(&total); err != nil {
+		return 0, fmt.Errorf("gagal count by role: %w", err)
+	}
+
+	return total, nil
 }

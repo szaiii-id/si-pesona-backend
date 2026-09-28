@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 // ==========================================
 // REQUEST
 // ==========================================
@@ -19,13 +21,15 @@ type ChangePasswordRequest struct {
 // ==========================================
 
 type UserResponse struct {
-	ID                 int    `json:"id"`
-	PegawaiID          int    `json:"pegawai_id"`
-	NIP                string `json:"nip"`
-	Nama               string `json:"nama"`
-	Role               string `json:"role"`
-	IsActive           bool   `json:"is_active"`
-	MustChangePassword bool   `json:"must_change_password"`
+	ID                 int        `json:"id"`
+	PegawaiID          int        `json:"pegawai_id"`
+	NIP                string     `json:"nip"`
+	Nama               string     `json:"nama"`
+	Role               string     `json:"role"`
+	IsActive           bool       `json:"is_active"`
+	MustChangePassword bool       `json:"must_change_password"`
+	LastLoginAt        *time.Time `json:"last_login_at"`
+	CreatedAt          time.Time  `json:"created_at"`
 }
 
 type LoginResponse struct {

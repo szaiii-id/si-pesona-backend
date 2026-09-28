@@ -236,6 +236,57 @@ func (m *MockAuditNIPRepository) FindByID(ctx context.Context, id int) (*entity.
 	return nil, args.Error(1)
 }
 
+// ==========================================
+// METHOD BARU — USER MANAGEMENT
+// ==========================================
+
+func (m *MockUserRepository) FindAllWithFilter(
+	ctx context.Context,
+	search, role string,
+	isActive *bool,
+	limit, offset int,
+) ([]*entity.User, int, error) {
+	args := m.Called(ctx, search, role, isActive, limit, offset)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.User), args.Int(1), args.Error(2)
+	}
+	return nil, args.Int(1), args.Error(2)
+}
+
+func (m *MockUserRepository) UpdateRole(ctx context.Context, id int, role string, updatedBy int) error {
+	args := m.Called(ctx, id, role, updatedBy)
+	return args.Error(0)
+}
+
+func (m *MockUserRepository) UpdateStatus(ctx context.Context, id int, isActive bool, updatedBy int) error {
+	args := m.Called(ctx, id, isActive, updatedBy)
+	return args.Error(0)
+}
+
+func (m *MockUserRepository) ResetPassword(
+	ctx context.Context,
+	id int,
+	hashedPassword string,
+	mustChange bool,
+	updatedBy int,
+) error {
+	args := m.Called(ctx, id, hashedPassword, mustChange, updatedBy)
+	return args.Error(0)
+}
+
+func (m *MockUserRepository) FindPegawaiWithoutUser(ctx context.Context, search string, limit int) ([]*entity.Pegawai, error) {
+	args := m.Called(ctx, search, limit)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.Pegawai), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockUserRepository) CountByRole(ctx context.Context, role string) (int, error) {
+	args := m.Called(ctx, role)
+	return args.Int(0), args.Error(1)
+}
+
 // ==========================================================================
 // HELPER
 // ==========================================================================

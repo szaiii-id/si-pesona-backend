@@ -93,7 +93,6 @@ func TestAuthHandler_Login(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		// Cek cookie jwt di-set
 		cookies := w.Result().Cookies()
 		var jwtCookie *http.Cookie
 		for _, c := range cookies {
@@ -133,7 +132,6 @@ func TestAuthHandler_Login(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		// Parse response body
 		var respBody map[string]any
 		err := json.Unmarshal(w.Body.Bytes(), &respBody)
 		require.NoError(t, err)
@@ -231,7 +229,6 @@ func TestAuthHandler_Logout(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		// Cek cookie jwt di-clear
 		cookies := w.Result().Cookies()
 		var jwtCookie *http.Cookie
 		for _, c := range cookies {
@@ -261,7 +258,6 @@ func TestAuthHandler_Me(t *testing.T) {
 		}
 		mockSvc.On("GetByID", mock.Anything, 1).Return(mockUser, nil).Once()
 
-		// Setup request dengan context user_id
 		req, _ := http.NewRequest(http.MethodGet, "/auth/me", nil)
 		ctx := context.WithValue(req.Context(), ContextKeyUserID, 1)
 		req = req.WithContext(ctx)
@@ -405,104 +401,5 @@ func TestAuthHandler_ChangePassword(t *testing.T) {
 
 		require.Equal(t, http.StatusBadRequest, w.Code)
 		mockSvc.AssertNotCalled(t, "ChangePassword", mock.Anything, mock.Anything, mock.Anything)
-	})
-}
-
-// ==========================================
-// 7. TESTS - GET ALL
-// ==========================================
-
-func TestAuthHandler_GetAll(t *testing.T) {
-	t.Run("Happy Path - Default page & limit", func(t *testing.T) {
-		mockSvc := new(MockAuthService)
-		router := setupTestAuthRouter(mockSvc)
-
-		mockResp := &dto.UserListResponse{
-			Data: []dto.UserResponse{
-				{ID: 1, NIP: "111", Role: "admin", IsActive: true},
-			},
-			Pagination: dto.Pagination{Page: 1, Limit: 10, Total: 1, TotalPages: 1},
-		}
-		mockSvc.On("GetAll", mock.Anything, "", 1, 10).Return(mockResp, nil).Once()
-
-		req, _ := http.NewRequest(http.MethodGet, "/auth/users", nil)
-		w := httptest.NewRecorder()
-
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusOK, w.Code)
-		mockSvc.AssertExpectations(t)
-	})
-
-	t.Run("Happy Path - Query param lengkap", func(t *testing.T) {
-		mockSvc := new(MockAuthService)
-		router := setupTestAuthRouter(mockSvc)
-
-		mockResp := &dto.UserListResponse{
-			Data:       []dto.UserResponse{},
-			Pagination: dto.Pagination{Page: 2, Limit: 5, Total: 12, TotalPages: 3},
-		}
-		mockSvc.On("GetAll", mock.Anything, "admin", 2, 5).Return(mockResp, nil).Once()
-
-		req, _ := http.NewRequest(http.MethodGet, "/auth/users?search=admin&page=2&limit=5", nil)
-		w := httptest.NewRecorder()
-
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusOK, w.Code)
-		mockSvc.AssertExpectations(t)
-	})
-
-	t.Run("Boundary - page & limit invalid → default", func(t *testing.T) {
-		mockSvc := new(MockAuthService)
-		router := setupTestAuthRouter(mockSvc)
-
-		mockResp := &dto.UserListResponse{
-			Data:       []dto.UserResponse{},
-			Pagination: dto.Pagination{Page: 1, Limit: 10, Total: 0, TotalPages: 0},
-		}
-		mockSvc.On("GetAll", mock.Anything, "", 1, 10).Return(mockResp, nil).Once()
-
-		req, _ := http.NewRequest(http.MethodGet, "/auth/users?page=abc&limit=xyz", nil)
-		w := httptest.NewRecorder()
-
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusOK, w.Code)
-		mockSvc.AssertExpectations(t)
-	})
-
-	t.Run("Boundary - limit > 100 → fallback default", func(t *testing.T) {
-		mockSvc := new(MockAuthService)
-		router := setupTestAuthRouter(mockSvc)
-
-		mockResp := &dto.UserListResponse{
-			Data:       []dto.UserResponse{},
-			Pagination: dto.Pagination{Page: 1, Limit: 10, Total: 0, TotalPages: 0},
-		}
-		mockSvc.On("GetAll", mock.Anything, "", 1, 10).Return(mockResp, nil).Once()
-
-		req, _ := http.NewRequest(http.MethodGet, "/auth/users?limit=999", nil)
-		w := httptest.NewRecorder()
-
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusOK, w.Code)
-		mockSvc.AssertExpectations(t)
-	})
-
-	t.Run("Negative Path - Service Error (HTTP 500)", func(t *testing.T) {
-		mockSvc := new(MockAuthService)
-		router := setupTestAuthRouter(mockSvc)
-
-		mockSvc.On("GetAll", mock.Anything, "", 1, 10).Return(nil, apperror.ErrInternalServer).Once()
-
-		req, _ := http.NewRequest(http.MethodGet, "/auth/users", nil)
-		w := httptest.NewRecorder()
-
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusInternalServerError, w.Code)
-		mockSvc.AssertExpectations(t)
 	})
 }

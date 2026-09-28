@@ -16,26 +16,21 @@ import (
 // ==========================================
 // HELPER
 // ==========================================
-// cleanUsersTable + seed pegawai (karena users butuh pegawai_id).
 func cleanUsersTable(t *testing.T) {
 	_, err := testDB.Exec(context.Background(),
-		"TRUNCATE TABLE users, pegawai RESTART IDENTITY CASCADE")
+		"TRUNCATE TABLE audit_user, users, pegawai RESTART IDENTITY CASCADE")
 	require.NoError(t, err, "Gagal membersihkan tabel users & pegawai")
 }
 
-// seedPegawaiForUser membuat 1 pegawai untuk test user.
-// Return pegawaiID.
 func seedPegawaiForUser(t *testing.T, nip string) int {
 	ctx := context.Background()
 
-	// Pastikan status_pegawai ada
 	_, err := testDB.Exec(ctx, `
 		INSERT INTO status_pegawai (id, nama_status) VALUES (1, 'Aktif')
 		ON CONFLICT (id) DO NOTHING;
 	`)
 	require.NoError(t, err, "Gagal seed status_pegawai")
 
-	// Insert pegawai
 	var pegawaiID int
 	err = testDB.QueryRow(ctx, `
 		INSERT INTO pegawai (nip, nama, status_pegawai_id)
@@ -81,7 +76,6 @@ func TestUserRepository_Create(t *testing.T) {
 		err1 := repo.Create(ctx, u1)
 		require.NoError(t, err1)
 
-		// Coba insert user kedua dengan pegawai_id sama
 		u2 := &entity.User{PegawaiID: pegawaiID, Password: "hash2", Role: "admin", IsActive: true}
 		err2 := repo.Create(ctx, u2)
 
@@ -128,7 +122,7 @@ func TestUserRepository_FindByID(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		require.Equal(t, nip, result.NIP) // ← NIP dari join pegawai
+		require.Equal(t, nip, result.NIP)
 		require.Equal(t, "admin", result.Role)
 		require.True(t, result.IsActive)
 	})
@@ -191,7 +185,7 @@ func TestUserRepository_FindByPegawaiID(t *testing.T) {
 }
 
 // ==========================================
-// FIND BY NIP (join ke pegawai)
+// FIND BY NIP
 // ==========================================
 func TestUserRepository_FindByNIP(t *testing.T) {
 	cleanUsersTable(t)
@@ -231,14 +225,13 @@ func TestUserRepository_FindByNIP(t *testing.T) {
 }
 
 // ==========================================
-// FIND ALL (dengan Search + Pagination)
+// FIND ALL
 // ==========================================
 func TestUserRepository_FindAll(t *testing.T) {
 	cleanUsersTable(t)
 	repo := NewUserRepository(testDB)
 	ctx := context.Background()
 
-	// Seed 25 user (dengan pegawai masing-masing)
 	for i := 1; i <= 25; i++ {
 		nip := fmt.Sprintf("19900101%06d", 1000+i)
 		pegawaiID := seedPegawaiForUser(t, nip)
@@ -416,13 +409,11 @@ func TestUserRepository_SoftDelete(t *testing.T) {
 		err := repo.SoftDelete(ctx, u.ID, 1)
 		require.NoError(t, err)
 
-		// Verifikasi: FindByID tidak menemukan
 		result, errFind := repo.FindByID(ctx, u.ID)
 		require.Error(t, errFind)
 		require.Equal(t, pgx.ErrNoRows, errFind)
 		require.Nil(t, result)
 
-		// Verifikasi: data masih ada di DB (deleted_at terisi)
 		var deletedAt *string
 		testDB.QueryRow(ctx, "SELECT deleted_at::text FROM users WHERE id = $1", u.ID).Scan(&deletedAt)
 		require.NotNil(t, deletedAt)
@@ -459,7 +450,6 @@ func TestUserRepository_Concurrency(t *testing.T) {
 	t.Run("Concurrency - Beberapa goroutine insert pegawai_id sama", func(t *testing.T) {
 		cleanUsersTable(t)
 
-		// Buat 1 pegawai — semua goroutine coba pakai pegawai_id ini
 		pegawaiID := seedPegawaiForUser(t, "199001012015011777")
 
 		const goroutines = 5
@@ -499,8 +489,6 @@ func TestUserRepository_Concurrency(t *testing.T) {
 			wg.Add(1)
 			go func(idx int) {
 				defer wg.Done()
-				// ✅ FIXED: NIP hanya digit (constraint check_nip_format = ^[0-9]+$)
-				// Sebelumnya: "PAR" + strconv.Itoa(idx) → melanggar constraint
 				nip := fmt.Sprintf("19900101%06d", 900000+idx)
 				pegawaiID := seedPegawaiForUser(t, nip)
 
@@ -519,5 +507,311 @@ func TestUserRepository_Concurrency(t *testing.T) {
 		_, total, err := repo.FindAll(ctx, "", 100, 0)
 		require.NoError(t, err)
 		require.Equal(t, goroutines, total)
+	})
+}
+
+// ==========================================
+// 7. METHOD BARU — USER MANAGEMENT
+// ==========================================
+
+// FindAllWithFilter — test filter search, role, is_active
+func TestUserRepository_FindAllWithFilter(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	// Seed: 10 user
+	// - 5 pegawai aktif
+	// - 3 admin aktif
+	// - 2 pegawai nonaktif
+	for i := 1; i <= 10; i++ {
+		nip := fmt.Sprintf("19900101%06d", 2000+i)
+		pegawaiID := seedPegawaiForUser(t, nip)
+
+		role := "pegawai"
+		isActive := true
+
+		if i > 5 && i <= 8 {
+			role = "admin"
+		}
+		if i > 8 {
+			isActive = false
+		}
+
+		repo.Create(ctx, &entity.User{
+			PegawaiID: pegawaiID, Password: "hash", Role: role, IsActive: isActive,
+		})
+	}
+
+	t.Run("Happy Path - Tanpa filter (semua user)", func(t *testing.T) {
+		list, total, err := repo.FindAllWithFilter(ctx, "", "", nil, 10, 0)
+
+		require.NoError(t, err)
+		require.Len(t, list, 10)
+		require.Equal(t, 10, total)
+	})
+
+	t.Run("Filter by role 'pegawai'", func(t *testing.T) {
+		list, total, err := repo.FindAllWithFilter(ctx, "", "pegawai", nil, 10, 0)
+
+		require.NoError(t, err)
+		require.Equal(t, 7, total)
+		for _, u := range list {
+			require.Equal(t, "pegawai", u.Role)
+		}
+	})
+
+	t.Run("Filter by role 'admin'", func(t *testing.T) {
+		list, total, err := repo.FindAllWithFilter(ctx, "", "admin", nil, 10, 0)
+
+		require.NoError(t, err)
+		require.Equal(t, 3, total)
+		for _, u := range list {
+			require.Equal(t, "admin", u.Role)
+		}
+	})
+
+	t.Run("Filter by is_active=true", func(t *testing.T) {
+		active := true
+		list, total, err := repo.FindAllWithFilter(ctx, "", "", &active, 10, 0)
+
+		require.NoError(t, err)
+		require.Equal(t, 8, total)
+		for _, u := range list {
+			require.True(t, u.IsActive)
+		}
+	})
+
+	t.Run("Filter by is_active=false", func(t *testing.T) {
+		inactive := false
+		list, total, err := repo.FindAllWithFilter(ctx, "", "", &inactive, 10, 0)
+
+		require.NoError(t, err)
+		require.Equal(t, 2, total)
+		for _, u := range list {
+			require.False(t, u.IsActive)
+		}
+	})
+
+	t.Run("Kombinasi role + is_active", func(t *testing.T) {
+		active := true
+		list, total, err := repo.FindAllWithFilter(ctx, "", "pegawai", &active, 10, 0)
+
+		require.NoError(t, err)
+		require.Equal(t, 5, total)
+		for _, u := range list {
+			require.Equal(t, "pegawai", u.Role)
+			require.True(t, u.IsActive)
+		}
+	})
+
+	t.Run("Search by NIP substring", func(t *testing.T) {
+		list, total, err := repo.FindAllWithFilter(ctx, "2003", "", nil, 10, 0)
+
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, total, 1)
+		require.GreaterOrEqual(t, len(list), 1)
+	})
+
+	t.Run("Filter tidak ada hasil", func(t *testing.T) {
+		list, total, err := repo.FindAllWithFilter(ctx, "", "pimpinan", nil, 10, 0)
+
+		require.NoError(t, err)
+		require.Empty(t, list)
+		require.Equal(t, 0, total)
+	})
+}
+
+// UpdateRole
+func TestUserRepository_UpdateRole(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	t.Run("Happy Path - Update role berhasil", func(t *testing.T) {
+		pegawaiID := seedPegawaiForUser(t, "199001012015011001")
+
+		u := &entity.User{PegawaiID: pegawaiID, Password: "hash", Role: "pegawai", IsActive: true}
+		repo.Create(ctx, u)
+
+		err := repo.UpdateRole(ctx, u.ID, "admin", 1)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, u.ID)
+		require.Equal(t, "admin", updated.Role)
+	})
+
+	t.Run("Negative Path - User tidak ada", func(t *testing.T) {
+		err := repo.UpdateRole(ctx, 9999, "admin", 1)
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+}
+
+// UpdateStatus
+func TestUserRepository_UpdateStatus(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	t.Run("Happy Path - Nonaktifkan user", func(t *testing.T) {
+		pegawaiID := seedPegawaiForUser(t, "199001012015011001")
+
+		u := &entity.User{PegawaiID: pegawaiID, Password: "hash", Role: "pegawai", IsActive: true}
+		repo.Create(ctx, u)
+
+		err := repo.UpdateStatus(ctx, u.ID, false, 1)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, u.ID)
+		require.False(t, updated.IsActive)
+	})
+
+	t.Run("Happy Path - Aktifkan user", func(t *testing.T) {
+		pegawaiID := seedPegawaiForUser(t, "199001012015011002")
+
+		u := &entity.User{PegawaiID: pegawaiID, Password: "hash", Role: "pegawai", IsActive: false}
+		repo.Create(ctx, u)
+
+		err := repo.UpdateStatus(ctx, u.ID, true, 1)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, u.ID)
+		require.True(t, updated.IsActive)
+	})
+
+	t.Run("Negative Path - User tidak ada", func(t *testing.T) {
+		err := repo.UpdateStatus(ctx, 9999, false, 1)
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+}
+
+// ResetPassword
+func TestUserRepository_ResetPassword(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	t.Run("Happy Path - Reset password berhasil", func(t *testing.T) {
+		pegawaiID := seedPegawaiForUser(t, "199001012015011001")
+
+		u := &entity.User{
+			PegawaiID: pegawaiID, Password: "hash-lama",
+			Role: "pegawai", IsActive: true, MustChangePassword: false,
+		}
+		repo.Create(ctx, u)
+
+		err := repo.ResetPassword(ctx, u.ID, "hash-baru", true, 1)
+		require.NoError(t, err)
+
+		updated, _ := repo.FindByID(ctx, u.ID)
+		require.Equal(t, "hash-baru", updated.Password)
+		require.True(t, updated.MustChangePassword)
+	})
+
+	t.Run("Negative Path - User tidak ada", func(t *testing.T) {
+		err := repo.ResetPassword(ctx, 9999, "hash", true, 1)
+		require.Error(t, err)
+		require.Equal(t, pgx.ErrNoRows, err)
+	})
+}
+
+// FindPegawaiWithoutUser
+func TestUserRepository_FindPegawaiWithoutUser(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	// Seed 5 pegawai
+	pegawaiIDs := make([]int, 5)
+	for i := 0; i < 5; i++ {
+		nip := fmt.Sprintf("19900101%06d", 3000+i)
+		pegawaiIDs[i] = seedPegawaiForUser(t, nip)
+	}
+
+	// Bikin user untuk pegawai ke-1 dan ke-3
+	repo.Create(ctx, &entity.User{PegawaiID: pegawaiIDs[0], Password: "hash", Role: "pegawai", IsActive: true})
+	repo.Create(ctx, &entity.User{PegawaiID: pegawaiIDs[2], Password: "hash", Role: "pegawai", IsActive: true})
+
+	t.Run("Happy Path - Hanya tampil pegawai tanpa user", func(t *testing.T) {
+		list, err := repo.FindPegawaiWithoutUser(ctx, "", 50)
+
+		require.NoError(t, err)
+		require.Len(t, list, 3)
+
+		// Pastikan pegawai yang sudah punya user TIDAK muncul
+		for _, p := range list {
+			require.NotEqual(t, pegawaiIDs[0], p.ID)
+			require.NotEqual(t, pegawaiIDs[2], p.ID)
+		}
+	})
+
+	t.Run("Search by NIP", func(t *testing.T) {
+		list, err := repo.FindPegawaiWithoutUser(ctx, "3001", 50)
+
+		require.NoError(t, err)
+		require.GreaterOrEqual(t, len(list), 1)
+	})
+
+	t.Run("Semua pegawai sudah punya user", func(t *testing.T) {
+		// Bikin user untuk semua pegawai
+		repo.Create(ctx, &entity.User{PegawaiID: pegawaiIDs[1], Password: "hash", Role: "pegawai", IsActive: true})
+		repo.Create(ctx, &entity.User{PegawaiID: pegawaiIDs[3], Password: "hash", Role: "pegawai", IsActive: true})
+		repo.Create(ctx, &entity.User{PegawaiID: pegawaiIDs[4], Password: "hash", Role: "pegawai", IsActive: true})
+
+		list, err := repo.FindPegawaiWithoutUser(ctx, "", 50)
+
+		require.NoError(t, err)
+		require.Empty(t, list)
+	})
+}
+
+// CountByRole
+func TestUserRepository_CountByRole(t *testing.T) {
+	cleanUsersTable(t)
+	repo := NewUserRepository(testDB)
+	ctx := context.Background()
+
+	// Seed: 2 admin aktif, 1 admin nonaktif, 3 pegawai aktif
+	roles := []struct {
+		role     string
+		isActive bool
+	}{
+		{"admin", true},
+		{"admin", true},
+		{"admin", false},
+		{"pegawai", true},
+		{"pegawai", true},
+		{"pegawai", true},
+	}
+
+	for i, r := range roles {
+		nip := fmt.Sprintf("19900101%06d", 4000+i)
+		pegawaiID := seedPegawaiForUser(t, nip)
+		repo.Create(ctx, &entity.User{
+			PegawaiID: pegawaiID, Password: "hash", Role: r.role, IsActive: r.isActive,
+		})
+	}
+
+	t.Run("Count admin aktif (2)", func(t *testing.T) {
+		count, err := repo.CountByRole(ctx, "admin")
+
+		require.NoError(t, err)
+		require.Equal(t, 2, count)
+	})
+
+	t.Run("Count pegawai aktif (3)", func(t *testing.T) {
+		count, err := repo.CountByRole(ctx, "pegawai")
+
+		require.NoError(t, err)
+		require.Equal(t, 3, count)
+	})
+
+	t.Run("Count role yang tidak ada (0)", func(t *testing.T) {
+		count, err := repo.CountByRole(ctx, "pimpinan")
+
+		require.NoError(t, err)
+		require.Equal(t, 0, count)
 	})
 }

@@ -23,11 +23,11 @@ CREATE TABLE users (
     deleted_at TIMESTAMP,
     deleted_by INT,
     
-    -- Constraint
-    CONSTRAINT check_role CHECK (role IN ('admin', 'pegawai', 'pimpinan'))
+    -- Constraint — sudah include 'operator'
+    CONSTRAINT check_role CHECK (role IN ('admin', 'operator', 'pegawai', 'pimpinan'))
 );
 
--- Partial unique index
+-- Partial unique index: 1 pegawai = 1 user aktif
 CREATE UNIQUE INDEX unique_users_pegawai_id 
     ON users(pegawai_id) 
     WHERE deleted_at IS NULL;

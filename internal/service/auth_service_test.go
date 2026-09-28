@@ -18,7 +18,7 @@ import (
 )
 
 // ==========================================================================
-// MOCK REPOSITORY
+// MOCK REPOSITORY — User (untuk AuthService)
 // ==========================================================================
 
 type UserRepositoryMock struct {
@@ -106,12 +106,58 @@ func (m *UserRepositoryMock) SoftDelete(ctx context.Context, id, deletedBy int) 
 	return m.SoftDeleteErr
 }
 
+// ==========================================
+// METHOD BARU — USER MANAGEMENT (agar implement UserRepository)
+// ==========================================
+
+func (m *UserRepositoryMock) FindAllWithFilter(
+	ctx context.Context,
+	search, role string,
+	isActive *bool,
+	limit, offset int,
+) ([]*entity.User, int, error) {
+	m.FindAllCallCount++
+	m.LastSearchArg = search
+	m.LastLimitArg = limit
+	m.LastOffsetArg = offset
+	return m.FindAllRes, m.FindAllTotal, m.FindAllErr
+}
+
+func (m *UserRepositoryMock) UpdateRole(ctx context.Context, id int, role string, updatedBy int) error {
+	return nil
+}
+
+func (m *UserRepositoryMock) UpdateStatus(ctx context.Context, id int, isActive bool, updatedBy int) error {
+	return nil
+}
+
+func (m *UserRepositoryMock) ResetPassword(
+	ctx context.Context,
+	id int,
+	hashedPassword string,
+	mustChange bool,
+	updatedBy int,
+) error {
+	return nil
+}
+
+func (m *UserRepositoryMock) FindPegawaiWithoutUser(
+	ctx context.Context,
+	search string,
+	limit int,
+) ([]*entity.Pegawai, error) {
+	return nil, nil
+}
+
+func (m *UserRepositoryMock) CountByRole(ctx context.Context, role string) (int, error) {
+	return 0, nil
+}
+
 // ==========================================================================
 // LOGIN
 // ==========================================================================
 
 func TestAuthService_Login(t *testing.T) {
-	// Set JWT_SECRET untuk test login
 	os.Setenv("JWT_SECRET", "test-secret-minimal-32-karakter-panjang")
 	os.Setenv("JWT_EXPIRY_HOURS", "24")
 	defer func() {
@@ -203,7 +249,6 @@ func TestAuthService_Login(t *testing.T) {
 		assert.NotEmpty(t, res.Token)
 		assert.Equal(t, "199001012015011001", res.User.NIP)
 		assert.Equal(t, "admin", res.User.Role)
-		// UpdateLastLogin dipanggil
 		assert.Equal(t, 1, repo.UpdateLastLoginCallCount)
 		assert.Equal(t, 1, repo.LastUpdateLastLoginArg)
 	})
@@ -312,6 +357,40 @@ func TestAuthService_ChangePassword(t *testing.T) {
 		err := svc.ChangePassword(ctx, 1, req)
 
 		assert.ErrorIs(t, err, dbErr)
+	})
+}
+
+// ==========================================================================
+// GET BY ID
+// ==========================================================================
+
+func TestAuthService_GetByID(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("Happy Path - Ditemukan", func(t *testing.T) {
+		repo := &UserRepositoryMock{
+			FindByIDRes: &entity.User{
+				ID: 1, PegawaiID: 1, NIP: "111", Nama: "A", Role: "admin", IsActive: true,
+			},
+		}
+		svc := service.NewAuthService(repo)
+
+		res, err := svc.GetByID(ctx, 1)
+
+		require.NoError(t, err)
+		require.NotNil(t, res)
+		assert.Equal(t, 1, res.ID)
+		assert.Equal(t, "111", res.NIP)
+	})
+
+	t.Run("Negative Path - Tidak ditemukan", func(t *testing.T) {
+		repo := &UserRepositoryMock{FindByIDErr: pgx.ErrNoRows}
+		svc := service.NewAuthService(repo)
+
+		res, err := svc.GetByID(ctx, 9999)
+
+		assert.Nil(t, res)
+		assert.ErrorIs(t, err, apperror.ErrNotFound)
 	})
 }
 

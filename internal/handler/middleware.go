@@ -29,15 +29,6 @@ func CorsMiddleware() func(http.Handler) http.Handler {
 // ==========================================
 // 1b. ALLOW CONTENT TYPE (strip parameter)
 // ==========================================
-// Middleware AllowContentType bawaan chi terlalu strict:
-//   - Cek "multipart/form-data; boundary=xxx" → TIDAK match "multipart/form-data"
-//   - Akibatnya request multipart di-reject 415
-//
-// Middleware ini strip parameter setelah ';' sebelum cek.
-//
-// Penggunaan: sama seperti middleware.AllowContentType
-//
-//	AllowContentTypeStripped("application/json", "multipart/form-data")
 func AllowContentTypeStripped(types ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]bool, len(types))
 	for _, t := range types {
@@ -48,18 +39,15 @@ func AllowContentTypeStripped(types ...string) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ct := r.Header.Get("Content-Type")
 
-			// Kalau kosong DAN tidak ada body → izinkan (GET, DELETE tanpa body)
 			if ct == "" {
 				if r.ContentLength == 0 || r.ContentLength == -1 {
 					next.ServeHTTP(w, r)
 					return
 				}
-				// Ada body tapi tidak ada Content-Type → tolak
 				http.Error(w, "Unsupported Media Type", http.StatusUnsupportedMediaType)
 				return
 			}
 
-			// Strip parameter setelah ';' (boundary, charset, dll)
 			if idx := strings.Index(ct, ";"); idx != -1 {
 				ct = ct[:idx]
 			}
@@ -86,11 +74,6 @@ const (
 	ContextKeyRole   contextKey = "role"
 )
 
-// AuthMiddleware memverifikasi JWT di cookie httpOnly.
-//
-// Cookie name: "jwt" (di-set oleh handler Login).
-// Kalau tidak ada / invalid → 401 Unauthorized.
-// Kalau valid → claims disimpan di context, lanjut ke handler.
 func AuthMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie("jwt")
@@ -136,4 +119,28 @@ func GetRole(ctx context.Context) string {
 		return v
 	}
 	return ""
+}
+
+// ==========================================
+// 4. REQUIRE ROLE — protect route by role
+// ==========================================
+func RequireRole(roles ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			role := GetRole(r.Context())
+			if role == "" {
+				response.Error(w, apperror.ErrUnauthorized)
+				return
+			}
+
+			for _, allowed := range roles {
+				if role == allowed {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+
+			response.Error(w, apperror.ErrForbidden)
+		})
+	}
 }
