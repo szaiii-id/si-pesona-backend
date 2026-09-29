@@ -147,6 +147,14 @@ func (m *MockSatkerRepoForExport) FindAll(ctx context.Context) ([]*entity.Satuan
 	return nil, args.Error(1)
 }
 
+func (m *MockSatkerRepoForExport) FindAllWithParent(ctx context.Context) ([]*entity.SatuanKerja, error) {
+	args := m.Called(ctx)
+	if args.Get(0) != nil {
+		return args.Get(0).([]*entity.SatuanKerja), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 func (m *MockSatkerRepoForExport) Update(ctx context.Context, satker *entity.SatuanKerja) error {
 	args := m.Called(ctx, satker)
 	return args.Error(0)
@@ -155,6 +163,33 @@ func (m *MockSatkerRepoForExport) Update(ctx context.Context, satker *entity.Sat
 func (m *MockSatkerRepoForExport) Delete(ctx context.Context, id int64) error {
 	args := m.Called(ctx, id)
 	return args.Error(0)
+}
+
+// ==========================================
+// Method baru (hierarki + computed)
+// ==========================================
+
+func (m *MockSatkerRepoForExport) CountChildren(ctx context.Context, id int64) (int, error) {
+	args := m.Called(ctx, id)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *MockSatkerRepoForExport) CountPegawai(ctx context.Context, id int64) (int, error) {
+	args := m.Called(ctx, id)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *MockSatkerRepoForExport) FindDescendantIDs(ctx context.Context, id int64) ([]int64, error) {
+	args := m.Called(ctx, id)
+	if args.Get(0) != nil {
+		return args.Get(0).([]int64), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockSatkerRepoForExport) IsDescendant(ctx context.Context, ancestorID, descendantID int64) (bool, error) {
+	args := m.Called(ctx, ancestorID, descendantID)
+	return args.Bool(0), args.Error(1)
 }
 
 // ==========================================
