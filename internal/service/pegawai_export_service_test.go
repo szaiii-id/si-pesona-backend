@@ -192,6 +192,70 @@ func (m *MockSatkerRepoForExport) IsDescendant(ctx context.Context, ancestorID, 
 	return args.Bool(0), args.Error(1)
 }
 
+// FindPegawaiLengkap — mock method untuk cetak surat.
+func (m *MockPegawaiRepository) FindPegawaiLengkap(
+	ctx context.Context,
+	pegawaiID int,
+) (*entity.PegawaiLengkap, error) {
+	args := m.Called(ctx, pegawaiID)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.PegawaiLengkap), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+// FindPejabatByEselon — mock method untuk cetak surat.
+//
+// Cari pejabat dengan eselon tertentu di satker tertentu.
+func (m *MockPegawaiRepository) FindPejabatByEselon(
+	ctx context.Context,
+	satkerID int64,
+	eselonTingkat int,
+	excludeID int,
+) (*entity.Pegawai, error) {
+	args := m.Called(ctx, satkerID, eselonTingkat, excludeID)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.Pegawai), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+// FindSatkerHierarchy — mock method untuk cetak surat.
+//
+// Cari self, parent, dan root dari satker.
+func (m *MockPegawaiRepository) FindSatkerHierarchy(
+	ctx context.Context,
+	satkerID int64,
+) (selfID, parentID, rootID int64, err error) {
+	args := m.Called(ctx, satkerID)
+
+	// Ambil nilai dari mock — bisa int atau int64
+	if v := args.Get(0); v != nil {
+		selfID = toInt64(v)
+	}
+	if v := args.Get(1); v != nil {
+		parentID = toInt64(v)
+	}
+	if v := args.Get(2); v != nil {
+		rootID = toInt64(v)
+	}
+
+	return selfID, parentID, rootID, args.Error(3)
+}
+
+// toInt64 — helper konversi int/int64 dari mock.
+func toInt64(v any) int64 {
+	switch val := v.(type) {
+	case int:
+		return int64(val)
+	case int64:
+		return val
+	case int32:
+		return int64(val)
+	}
+	return 0
+}
+
 // ==========================================
 // TEST — Export
 // ==========================================

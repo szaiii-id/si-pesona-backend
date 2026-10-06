@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	embedFS "si-pesona-backend/embed"
+	"si-pesona-backend/internal/config"
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/service"
 )
@@ -54,6 +55,11 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	statusPegawaiService := service.NewStatusPegawaiService(statusPegawaiRepo)
 	statusPegawaiHandler := NewStatusPegawaiHandler(statusPegawaiService, validate)
 
+	// --- Wiring Jenis Cuti ---
+	jenisCutiRepo := repository.NewJenisCutiRepository(db)
+	jenisCutiService := service.NewJenisCutiService(jenisCutiRepo)
+	jenisCutiHandler := NewJenisCutiHandler(jenisCutiService, validate)
+
 	// --- Wiring User ---
 	userRepo := repository.NewUserRepository(db)
 	auditUserRepo := repository.NewAuditUserRepository(db)
@@ -70,6 +76,44 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 	auditNIPRepo := repository.NewAuditNIPRepository(db)
 	pegawaiRepo := repository.NewPegawaiRepository(db)
 	pegawaiService := service.NewPegawaiService(pegawaiRepo, userRepo, auditNIPRepo)
+
+	// --- Wiring Kuota Cuti ---
+	kuotaCutiRepo := repository.NewKuotaCutiRepository(db)
+	kuotaCutiService := service.NewKuotaCutiService(kuotaCutiRepo, pegawaiRepo, jenisCutiRepo)
+
+	// Export/Import service
+	kuotaCutiExportService := service.NewKuotaCutiExportService(
+		kuotaCutiRepo,
+		pegawaiRepo,
+		jenisCutiRepo,
+	)
+	kuotaCutiImportService := service.NewKuotaCutiImportService(
+		kuotaCutiRepo,
+		pegawaiRepo,
+		jenisCutiRepo,
+	)
+
+	kuotaCutiHandler := NewKuotaCutiHandler(
+		kuotaCutiService,
+		kuotaCutiExportService,
+		kuotaCutiImportService,
+		validate,
+	)
+
+	// --- Wiring Pengajuan Cuti ---
+	pengajuanCutiRepo := repository.NewPengajuanCutiRepository(db)
+	pengajuanCutiService := service.NewPengajuanCutiService(pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo, userRepo)
+	pengajuanCutiHandler := NewPengajuanCutiHandler(pengajuanCutiService, validate)
+
+	// --- Wiring Cuti Cetak ---
+	cutiCetakService := service.NewCutiCetakService(
+		pengajuanCutiRepo,
+		pegawaiRepo,
+		jenisCutiRepo,
+		kuotaCutiRepo,
+		config.Get().TemplateDir,
+	)
+	cutiCetakHandler := NewCutiCetakHandler(cutiCetakService)
 
 	// ==========================================
 	// F3 — Wiring Export & Import Excel
@@ -154,6 +198,14 @@ func SetupRouter(db *pgxpool.Pool) *chi.Mux {
 			jabatanHandler.RegisterRoutes(r)
 			golonganHandler.RegisterRoutes(r)
 			statusPegawaiHandler.RegisterRoutes(r)
+
+			// Cuti — PENTING: urutan mempengaruhi matching
+			// PengajuanCutiHandler daftarkan dulu (untuk /cuti, /cuti/{id})
+			// CutiCetakHandler daftarkan setelah (untuk /cuti/{id}/cetak-*)
+			jenisCutiHandler.RegisterRoutes(r)
+			kuotaCutiHandler.RegisterRoutes(r)
+			pengajuanCutiHandler.RegisterRoutes(r)
+			cutiCetakHandler.RegisterRoutes(r)
 
 			// Pegawai
 			pegawaiHandler.RegisterRoutes(r)

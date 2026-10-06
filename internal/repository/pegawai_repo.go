@@ -54,6 +54,10 @@ type PegawaiRepository interface {
 	// BulkInsertWithRiwayat — insert banyak pegawai + riwayat awal
 	// (golongan & jabatan) dalam 1 transaction. Atomic.
 	BulkInsertWithRiwayat(ctx context.Context, items []*BulkInsertPegawaiItem) error
+
+	FindPejabatByEselon(ctx context.Context, satkerID int64, eselonTingkat int, excludeID int) (*entity.Pegawai, error)
+	FindSatkerHierarchy(ctx context.Context, satkerID int64) (selfID, parentID, rootID int64, err error)
+	FindPegawaiLengkap(ctx context.Context, pegawaiID int) (*entity.PegawaiLengkap, error)
 }
 
 // ==========================================
@@ -730,4 +734,214 @@ func (r *pegawaiRepository) BulkInsertWithRiwayat(
 	}
 
 	return nil
+
+}
+
+// ==========================================
+// 8. CARI PEJABAT (untuk cetak surat)
+// ==========================================
+
+// FindPejabatByEselon mencari pejabat dengan eselon tertentu di satker tertentu.
+//
+// Parameter:
+//   - satkerID       : ID satker tempat mencari
+//   - eselonTingkat  : tingkat eselon (1=JPT, 2=Administrator, 3=Pengawas)
+//   - excludeID      : pegawai ID yang di-exclude (untuk hindari diri sendiri)
+//
+// Query:
+//   - Join riwayat_jabatan (is_active = true)
+//   - Join jabatan → eselon
+//   - Filter by satker_id, eselon.tingkat, dan exclude ID
+func (r *pegawaiRepository) FindPejabatByEselon(
+	ctx context.Context,
+	satkerID int64,
+	eselonTingkat int,
+	excludeID int,
+) (*entity.Pegawai, error) {
+	query := pegawaiBaseSelect + `
+		WHERE p.deleted_at IS NULL
+		  AND p.id != $1
+		  AND EXISTS (
+			SELECT 1 FROM riwayat_jabatan rj
+			JOIN jabatan j ON j.id = rj.jabatan_id
+			JOIN eselon e ON e.id = j.eselon_id
+			WHERE rj.pegawai_id = p.id
+			  AND rj.is_active = true
+			  AND rj.satuan_kerja_id = $2
+			  AND e.tingkat = $3
+		  )
+		LIMIT 1
+	`
+
+	var p entity.Pegawai
+	err := r.db.QueryRow(ctx, query, excludeID, satkerID, eselonTingkat).Scan(
+		&p.ID,
+		&p.NIP,
+		&p.Nama,
+		&p.GelarDepan,
+		&p.GelarBelakang,
+		&p.NamaPanggilan,
+		&p.StatusPegawaiID,
+		&p.StatusPegawai,
+		&p.PendidikanAkhir,
+		&p.AvatarURL,
+		&p.TglBerhenti,
+		&p.CreatedAt,
+		&p.UpdatedAt,
+		&p.CreatedBy,
+		&p.UpdatedBy,
+		&p.DeletedAt,
+		&p.DeletedBy,
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &p, nil
+}
+
+// FindSatkerHierarchy mencari self, parent, dan root dari satker.
+//
+// Return:
+//   - selfID   : ID satker itu sendiri
+//   - parentID : ID parent (langsung). 0 kalau tidak ada
+//   - rootID   : ID root (paling atas). 0 kalau tidak ada
+func (r *pegawaiRepository) FindSatkerHierarchy(
+	ctx context.Context,
+	satkerID int64,
+) (selfID, parentID, rootID int64, err error) {
+	query := `
+		WITH RECURSIVE parents AS (
+			-- Anchor: satker itu sendiri
+			SELECT id, parent_id FROM satuan_kerja
+			WHERE id = $1 AND deleted_at IS NULL
+
+			UNION ALL
+
+			-- Recursive: naik ke parent
+			SELECT sk.id, sk.parent_id FROM satuan_kerja sk
+			INNER JOIN parents p ON sk.id = p.parent_id
+			WHERE sk.deleted_at IS NULL
+		)
+		SELECT
+			$1::bigint AS self_id,
+			COALESCE(
+				(SELECT parent_id FROM satuan_kerja WHERE id = $1 AND deleted_at IS NULL),
+				0
+			) AS parent_id,
+			COALESCE(
+				(SELECT id FROM parents WHERE parent_id IS NULL ORDER BY id ASC LIMIT 1),
+				0
+			) AS root_id
+	`
+
+	var selfIDVal, parentIDVal, rootIDVal int64
+	err = r.db.QueryRow(ctx, query, satkerID).Scan(
+		&selfIDVal,
+		&parentIDVal,
+		&rootIDVal,
+	)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+
+	return selfIDVal, parentIDVal, rootIDVal, nil
+}
+
+// ==========================================
+// 9. FIND PEGAWAI LENGKAP (untuk cetak surat)
+// ==========================================
+
+// FindPegawaiLengkap mengambil pegawai + jabatan aktif + golongan aktif + satker aktif.
+//
+// Query pakai LATERAL JOIN untuk ambil data aktif dari riwayat.
+func (r *pegawaiRepository) FindPegawaiLengkap(
+	ctx context.Context,
+	pegawaiID int,
+) (*entity.PegawaiLengkap, error) {
+	query := `
+		SELECT
+			p.id,
+			p.nip,
+			p.nama,
+			COALESCE(p.gelar_depan, '')      AS gelar_depan,
+			COALESCE(p.gelar_belakang, '')   AS gelar_belakang,
+			COALESCE(p.nama_panggilan, '')   AS nama_panggilan,
+			p.status_pegawai_id,
+			COALESCE(sp.nama_status, '')     AS status_pegawai,
+			COALESCE(p.pendidikan_akhir, '') AS pendidikan_akhir,
+
+			COALESCE(j.id, 0)                AS jabatan_id,
+			COALESCE(j.nama_jabatan, '')     AS jabatan_nama,
+			COALESCE(j.jenis_id, 0)          AS jabatan_jenis_id,
+			COALESCE(j.eselon_id, 0)         AS jabatan_eselon_id,
+			COALESCE(e.tingkat, 0)           AS eselon_tingkat,
+
+			COALESCE(g.id, 0)                AS golongan_id,
+			COALESCE(g.kategori, '')         AS golongan_kategori,
+			COALESCE(g.kode_ruang, '')       AS golongan_kode_ruang,
+			COALESCE(g.nama_pangkat, '')     AS golongan_pangkat,
+
+			COALESCE(sk.id, 0)               AS satuan_kerja_id,
+			COALESCE(sk.nama_satuan_kerja, '') AS satuan_kerja_nama,
+			COALESCE(sk.alias, '')           AS satuan_kerja_alias,
+
+			COALESCE(rj.tmt_jabatan::text, '') AS tmt_jabatan  -- ← TAMBAH
+
+		FROM pegawai p
+		LEFT JOIN status_pegawai sp ON sp.id = p.status_pegawai_id
+
+		LEFT JOIN LATERAL (
+			SELECT jabatan_id, satuan_kerja_id, tmt_jabatan  -- ← TAMBAH tmt_jabatan
+			FROM riwayat_jabatan
+			WHERE pegawai_id = p.id AND is_active = true
+			ORDER BY tmt_jabatan DESC
+			LIMIT 1
+		) rj ON true
+		LEFT JOIN jabatan j ON j.id = rj.jabatan_id
+		LEFT JOIN eselon e ON e.id = j.eselon_id
+		LEFT JOIN satuan_kerja sk ON sk.id = rj.satuan_kerja_id
+
+		LEFT JOIN LATERAL (
+			SELECT golongan_id
+			FROM riwayat_golongan
+			WHERE pegawai_id = p.id AND is_active = true
+			ORDER BY tmt_golongan DESC
+			LIMIT 1
+		) rg ON true
+		LEFT JOIN golongan g ON g.id = rg.golongan_id
+
+		WHERE p.id = $1 AND p.deleted_at IS NULL
+	`
+
+	var pl entity.PegawaiLengkap
+	err := r.db.QueryRow(ctx, query, pegawaiID).Scan(
+		&pl.ID,
+		&pl.NIP,
+		&pl.Nama,
+		&pl.GelarDepan,
+		&pl.GelarBelakang,
+		&pl.NamaPanggilan,
+		&pl.StatusPegawaiID,
+		&pl.StatusPegawai,
+		&pl.PendidikanAkhir,
+		&pl.JabatanID,
+		&pl.JabatanNama,
+		&pl.JabatanJenisID,
+		&pl.JabatanEselonID,
+		&pl.EselonTingkat,
+		&pl.GolonganID,
+		&pl.GolonganKategori,
+		&pl.GolonganKodeRuang,
+		&pl.GolonganPangkat,
+		&pl.SatuanKerjaID,
+		&pl.SatuanKerjaNama,
+		&pl.SatuanKerjaAlias,
+		&pl.TMTJabatan, // ← TAMBAH
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	return &pl, nil
 }

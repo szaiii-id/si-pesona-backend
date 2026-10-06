@@ -179,6 +179,53 @@ func (m *MockPegawaiRepoForRiwayat) BulkInsertWithRiwayat(ctx context.Context, i
 	return args.Error(0)
 }
 
+// ==========================================
+// Method cetak surat — WAJIB implement interface PegawaiRepository
+// ==========================================
+
+func (m *MockPegawaiRepoForRiwayat) FindPejabatByEselon(
+	ctx context.Context,
+	satkerID int64,
+	eselonTingkat int,
+	excludeID int,
+) (*entity.Pegawai, error) {
+	args := m.Called(ctx, satkerID, eselonTingkat, excludeID)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.Pegawai), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockPegawaiRepoForRiwayat) FindSatkerHierarchy(
+	ctx context.Context,
+	satkerID int64,
+) (selfID, parentID, rootID int64, err error) {
+	args := m.Called(ctx, satkerID)
+
+	if v := args.Get(0); v != nil {
+		selfID = toInt64(v)
+	}
+	if v := args.Get(1); v != nil {
+		parentID = toInt64(v)
+	}
+	if v := args.Get(2); v != nil {
+		rootID = toInt64(v)
+	}
+
+	return selfID, parentID, rootID, args.Error(3)
+}
+
+func (m *MockPegawaiRepoForRiwayat) FindPegawaiLengkap(
+	ctx context.Context,
+	pegawaiID int,
+) (*entity.PegawaiLengkap, error) {
+	args := m.Called(ctx, pegawaiID)
+	if args.Get(0) != nil {
+		return args.Get(0).(*entity.PegawaiLengkap), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 // ==========================================================================
 // BAGIAN 3: UNIT TEST - CREATE
 // ==========================================================================

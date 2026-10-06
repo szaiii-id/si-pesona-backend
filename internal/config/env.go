@@ -16,34 +16,67 @@ type Config struct {
 	Port           string
 	JWTSecret      string
 	JWTExpiryHours string
-	AppEnv         string // "development" | "production" | "test"
+	AppEnv         string
+	TemplateDir    string // ← TAMBAH (untuk cetak DOCX)
+
+	// Instansi (untuk cetak surat)
+	Instansi InstansiConfig
 }
+
+// ==========================================
+// INSTANSI CONFIG
+// ==========================================
+type InstansiConfig struct {
+	Pemprov              string
+	Dinas                string
+	Alamat               string
+	Telepon              string
+	Website              string
+	Email                string
+	Kota                 string
+	KodeKlasifikasiSurat string
+	KodeInstansiSurat    string
+}
+
+// ==========================================
+// GLOBAL SINGLETON
+// ==========================================
+var globalCfg *Config
 
 // ==========================================
 // LOAD: BACA ENV + VALIDASI
 // ==========================================
 func Load() (*Config, error) {
-	// ==========================================
-	// 1. Coba load .env dari beberapa lokasi
-	// ==========================================
+	// 1. Load .env
 	for _, path := range []string{".env", "../.env", "../../.env"} {
 		if err := godotenv.Load(path); err == nil {
 			break
 		}
 	}
 
-	// ==========================================
 	// 2. Baca env
-	// ==========================================
 	cfg := &Config{
 		DatabaseURL:    os.Getenv("DATABASE_URL"),
 		Port:           os.Getenv("PORT"),
 		JWTSecret:      os.Getenv("JWT_SECRET"),
 		JWTExpiryHours: os.Getenv("JWT_EXPIRY_HOURS"),
 		AppEnv:         os.Getenv("APP_ENV"),
+		TemplateDir:    os.Getenv("TEMPLATE_DIR"), // ← TAMBAH
+
+		Instansi: InstansiConfig{
+			Pemprov:              os.Getenv("INSTANSI_PEMPROV"),
+			Dinas:                os.Getenv("INSTANSI_DINAS"),
+			Alamat:               os.Getenv("INSTANSI_ALAMAT"),
+			Telepon:              os.Getenv("INSTANSI_TELEPON"),
+			Website:              os.Getenv("INSTANSI_WEBSITE"),
+			Email:                os.Getenv("INSTANSI_EMAIL"),
+			Kota:                 os.Getenv("INSTANSI_KOTA"),
+			KodeKlasifikasiSurat: os.Getenv("INSTANSI_KODE_KLASIFIKASI"),
+			KodeInstansiSurat:    os.Getenv("INSTANSI_KODE_INSTANSI"),
+		},
 	}
 
-	// Default untuk yang opsional
+	// 3. Default untuk yang opsional
 	if cfg.Port == "" {
 		cfg.Port = "8080"
 	}
@@ -53,19 +86,23 @@ func Load() (*Config, error) {
 	if cfg.AppEnv == "" {
 		cfg.AppEnv = "development"
 	}
+	if cfg.TemplateDir == "" {
+		cfg.TemplateDir = "templates" // ← default
+	}
 
-	// ==========================================
-	// 3. Validasi env wajib
-	// ==========================================
+	// 4. Validasi
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
+
+	// 5. Simpan ke global singleton
+	globalCfg = cfg
 
 	return cfg, nil
 }
 
 // ==========================================
-// VALIDATE: PASTIKAN ENV WAJIB ADA
+// VALIDATE
 // ==========================================
 func (c *Config) validate() error {
 	var missing []string
@@ -92,4 +129,21 @@ func (c *Config) validate() error {
 	}
 
 	return nil
+}
+
+// ==========================================
+// GET — ambil config global (singleton)
+// ==========================================
+func Get() *Config {
+	if globalCfg == nil {
+		panic("config belum di-load. Panggil config.Load() di main.go")
+	}
+	return globalCfg
+}
+
+// ==========================================
+// GET INSTANSI — shortcut
+// ==========================================
+func GetInstansi() InstansiConfig {
+	return Get().Instansi
 }
