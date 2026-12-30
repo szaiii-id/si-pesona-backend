@@ -61,6 +61,16 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Master hari libur ada di tabel `hari_libur` (tanggal, nama, jenis).
 - Raised default `MAX_REQUEST_BYTES` menjadi 32 MB untuk mendukung multipart.
 
+## Penandatangan Dokumen Cuti
+
+- Penandatangan ditentukan dinamis oleh `ResolvePenandatangan` berdasarkan eselon dan hierarki satuan kerja pengaju:
+  - Non-Eselon: Atasan 1 Kasubbag/Kasi, Atasan 2 Sekretaris/Kabid, Keputusan Pejabat Kepala Dinas.
+  - Pengawas: Atasan 1 Sekretaris/Kabid, Atasan 2 kosong, Keputusan Pejabat Kepala Dinas.
+  - Administrator: Atasan 1 Kepala Dinas, Atasan 2 kosong, Keputusan Pejabat Kepala Dinas.
+  - JPT Pratama (Kepala Dinas): memakai konfigurasi pejabat atas/eksternal di `pengaturan_instansi` (default label `Gubernur Kalimantan Selatan / Sekretaris Daerah`, nama dan NIP dapat dikosongkan).
+- Paraf hierarki di surat mengikuti hierarki satuan kerja pengaju.
+- Label jabatan di surat dan formulir diambil dari data, bukan hardcode.
+
 ## Menjalankan Lokal
 
 ```bash

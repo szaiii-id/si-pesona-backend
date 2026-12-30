@@ -72,6 +72,9 @@ func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.Instansi
 		Kota:                 i.Kota,
 		KodeKlasifikasiSurat: i.KodeKlasifikasiSurat,
 		KodeInstansiSurat:    i.KodeInstansiSurat,
+		PejabatAtasJabatan:   i.PejabatAtasJabatan,
+		PejabatAtasNama:      i.PejabatAtasNama,
+		PejabatAtasNIP:       i.PejabatAtasNIP,
 		HasLogo:              true,
 		IsDefaultLogo:        i.LogoPath == "" || i.LogoPath == DefaultLogoName,
 		LogoUpdatedAt:        i.LogoUpdatedAt,
@@ -119,6 +122,12 @@ func (s *instansiService) Update(ctx context.Context, req *dto.UpdateInstansiReq
 	i.Kota = strings.TrimSpace(req.Kota)
 	i.KodeKlasifikasiSurat = strings.TrimSpace(req.KodeKlasifikasiSurat)
 	i.KodeInstansiSurat = strings.TrimSpace(req.KodeInstansiSurat)
+	i.PejabatAtasJabatan = strings.TrimSpace(req.PejabatAtasJabatan)
+	if i.PejabatAtasJabatan == "" {
+		i.PejabatAtasJabatan = "Gubernur Kalimantan Selatan / Sekretaris Daerah"
+	}
+	i.PejabatAtasNama = strings.TrimSpace(req.PejabatAtasNama)
+	i.PejabatAtasNIP = strings.TrimSpace(req.PejabatAtasNIP)
 
 	if err := s.repo.Update(ctx, i, updatedBy); err != nil {
 		return nil, mapInstansiError(err)

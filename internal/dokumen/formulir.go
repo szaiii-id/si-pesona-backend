@@ -291,15 +291,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		}},
 		docgen.Row{Height: 1000, Cells: []docgen.Cell{
 			{ColSpan: 16},
-			{ColSpan: 4, VAlign: "top", Paragraphs: []docgen.Paragraph{
-				{
-					Runs:       []docgen.Run{{Text: "KEPALA DINAS", Size: 18}},
-					Align:      "center",
-					SpaceAfter: 1418,
-				},
-				centered(data.NamaKadis, 18, true),
-				centered("NIP. "+data.NIPKadis, 18, false),
-			}},
+			{ColSpan: 4, VAlign: "top", Paragraphs: formulirPejabatBerwenangParagraphs(data)},
 		}},
 	)
 
@@ -329,28 +321,54 @@ func formSpacerRow() docgen.Row {
 
 // signatureLines menyusun blok tanda tangan dengan jarak ruang tanda tangan di atas nama.
 func signatureLines(jabatan, nama, nip string, gapAfterTitle, gapAfterNIP int) []docgen.Paragraph {
-	if strings.TrimSpace(jabatan) == "" {
+	jabatan = strings.TrimSpace(jabatan)
+	nama = strings.TrimSpace(nama)
+	nip = strings.TrimSpace(nip)
+	if jabatan == "" && nama == "" && nip == "" {
+		return nil
+	}
+	if jabatan == "" {
 		jabatan = "-"
 	}
-	if strings.TrimSpace(nama) == "" {
-		nama = "-"
-	}
-	if strings.TrimSpace(nip) == "" {
-		nip = "-"
-	}
-	return []docgen.Paragraph{
+	paras := []docgen.Paragraph{
 		{
-			Runs:       []docgen.Run{{Text: jabatan, Size: 18}},
+			Runs:       []docgen.Run{{Text: strings.ToUpper(jabatan), Size: 18}},
 			Align:      "center",
 			SpaceAfter: gapAfterTitle,
 		},
-		centered(nama, 18, true),
-		{
+	}
+	if nama != "" {
+		paras = append(paras, centered(nama, 18, true))
+	}
+	if nip != "" {
+		paras = append(paras, docgen.Paragraph{
 			Runs:       []docgen.Run{{Text: "NIP. " + nip, Size: 18}},
 			Align:      "center",
 			SpaceAfter: gapAfterNIP,
+		})
+	}
+	return paras
+}
+
+func formulirPejabatBerwenangParagraphs(data *Data) []docgen.Paragraph {
+	jabatan := strings.ToUpper(strings.TrimSpace(data.JabatanPejabatBerwenang))
+	if jabatan == "" {
+		jabatan = "KEPALA DINAS"
+	}
+	paras := []docgen.Paragraph{
+		{
+			Runs:       []docgen.Run{{Text: jabatan, Size: 18}},
+			Align:      "center",
+			SpaceAfter: 1418,
 		},
 	}
+	if strings.TrimSpace(data.NamaPejabatBerwenang) != "" {
+		paras = append(paras, centered(data.NamaPejabatBerwenang, 18, true))
+	}
+	if strings.TrimSpace(data.NIPPejabatBerwenang) != "" {
+		paras = append(paras, centered("NIP. "+data.NIPPejabatBerwenang, 18, false))
+	}
+	return paras
 }
 
 func sectionHeaderRow(text string, span int) docgen.Row {

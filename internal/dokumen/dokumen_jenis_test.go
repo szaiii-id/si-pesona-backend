@@ -25,23 +25,28 @@ func dataDokumenUntukTest(kode, nama string, durasiNilai int, satuan string, tam
 			NomorUrutSurat: "002", TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
 			SisaN2: 0, SisaN1: 0, SisaN: 9, CarryN2: 0, CarryN1: 0, SisaNRumus: "12 + 0 + 0 - 3 = 9",
 		},
-		Pegawai:        &entity.Pegawai{ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis"},
-		JenisCuti:      &entity.JenisCuti{ID: 3, Kode: kode, Nama: nama},
-		JenisCutiList:  []*entity.JenisCuti{{ID: 1, Kode: "TAHUNAN", Nama: "Cuti Tahunan"}, {ID: 2, Kode: "BESAR", Nama: "Cuti Besar"}, {ID: 3, Kode: kode, Nama: nama}, {ID: 4, Kode: "MELAHIRKAN", Nama: "Cuti Melahirkan"}, {ID: 5, Kode: "ALASAN_PENTING", Nama: "Cuti Karena Alasan Penting"}, {ID: 6, Kode: "LUAR_TANGGUNGAN", Nama: "Cuti Di Luar Tanggungan Negara"}},
-		NamaLengkap:    "Muchlis Ridhani, S.Kom",
-		Jabatan:        "Ahli Pertama - Pranata Komputer",
-		Golongan:       "III/a",
-		SatuanKerja:    "Sub Bagian Perencanaan, Keuangan, dan Aset",
-		MasaKerja:      "6 TAHUN 0 BULAN",
-		JabatanAtasan1: "Kepala Sub Bagian Perencanaan, Keuangan, dan Aset",
-		NamaAtasan1:    "Miftahul Chair, SE",
-		NIPAtasan1:     "197203121993031005",
-		JabatanAtasan2: "Sekretaris Dinas Pariwisata",
-		NamaAtasan2:    "DR. Tanwiriah, S.KEP, NS, M.M.KES",
-		NIPAtasan2:     "197608131999032004",
-		NamaKadis:      "Iwan Fitriady, SH, MH",
-		PangkatKadis:   "Pembina Utama Muda",
-		NIPKadis:       "196812251998031004",
+		Pegawai:                 &entity.Pegawai{ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis"},
+		JenisCuti:               &entity.JenisCuti{ID: 3, Kode: kode, Nama: nama},
+		JenisCutiList:           []*entity.JenisCuti{{ID: 1, Kode: "TAHUNAN", Nama: "Cuti Tahunan"}, {ID: 2, Kode: "BESAR", Nama: "Cuti Besar"}, {ID: 3, Kode: kode, Nama: nama}, {ID: 4, Kode: "MELAHIRKAN", Nama: "Cuti Melahirkan"}, {ID: 5, Kode: "ALASAN_PENTING", Nama: "Cuti Karena Alasan Penting"}, {ID: 6, Kode: "LUAR_TANGGUNGAN", Nama: "Cuti Di Luar Tanggungan Negara"}},
+		NamaLengkap:             "Muchlis Ridhani, S.Kom",
+		Jabatan:                 "Ahli Pertama - Pranata Komputer",
+		Golongan:                "III/a",
+		SatuanKerja:             "Sub Bagian Perencanaan, Keuangan, dan Aset",
+		MasaKerja:               "6 TAHUN 0 BULAN",
+		JabatanAtasan1:          "Kepala Sub Bagian Perencanaan, Keuangan, dan Aset",
+		NamaAtasan1:             "Miftahul Chair, SE",
+		NIPAtasan1:              "197203121993031005",
+		JabatanAtasan2:          "Sekretaris Dinas Pariwisata",
+		NamaAtasan2:             "DR. Tanwiriah, S.KEP, NS, M.M.KES",
+		NIPAtasan2:              "197608131999032004",
+		JabatanPejabatBerwenang: "Kepala Dinas Pariwisata",
+		NamaPejabatBerwenang:    "Iwan Fitriady, SH, MH",
+		PangkatPejabatBerwenang: "Pembina Utama Muda",
+		NIPPejabatBerwenang:     "196812251998031004",
+		ParafHierarki: []ParafPejabat{
+			{Jabatan: "Sekretaris Dinas Pariwisata", Nama: "Dr. Tanwiriah", NIP: "197608131999032004"},
+			{Jabatan: "Kepala Sub Bagian Perencanaan, Keuangan, dan Aset", Nama: "Miftahul Chair, SE", NIP: "197203121993031005"},
+		},
 	}
 }
 
@@ -165,5 +170,44 @@ func TestDokumenSakitMemuatNomorSuratDanCltnMemuatSK(t *testing.T) {
 		if !strings.Contains(formCltnXML, want) {
 			t.Errorf("formulir CLTN tidak memuat %q", want)
 		}
+	}
+}
+
+func TestDokumenLabelPejabatDanParafDinamis(t *testing.T) {
+	instansi := instansiTest()
+	data := dataDokumenUntukTest("TAHUNAN", "Cuti Tahunan", 3, "hari_kerja", nil)
+	data.JabatanPejabatBerwenang = "Gubernur Kalimantan Selatan"
+	data.NamaPejabatBerwenang = ""
+	data.PangkatPejabatBerwenang = ""
+	data.NIPPejabatBerwenang = ""
+	data.ParafHierarki = []ParafPejabat{
+		{Jabatan: "Kepala Bidang Pemasaran Pariwisata"},
+		{Jabatan: "Kepala Seksi Promosi Wisata"},
+	}
+
+	surat, err := RenderSurat(data, instansi, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xmlSurat := extractDocumentXML(t, surat)
+	for _, want := range []string{"GUBERNUR KALIMANTAN SELATAN,", "KEPALA BIDANG PEMASARAN PARIWISATA", "KEPALA SEKSI PROMOSI WISATA"} {
+		if !strings.Contains(xmlSurat, want) {
+			t.Errorf("surat dinamis tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(xmlSurat, "KASUBBAG UMUM DAN KEPEGAWAIAN") {
+		t.Error("surat masih memuat paraf hardcoded lama")
+	}
+
+	form, err := RenderFormulir(data, instansi)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xmlForm := extractDocumentXML(t, form)
+	if !strings.Contains(xmlForm, "GUBERNUR KALIMANTAN SELATAN") {
+		t.Error("formulir harus memakai label pejabat berwenang dinamis")
+	}
+	if strings.Contains(xmlForm, "KEPALA DINAS") {
+		t.Error("formulir masih memuat label KEPALA DINAS hardcoded")
 	}
 }

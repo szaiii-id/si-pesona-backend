@@ -760,6 +760,7 @@ func (r *pegawaiRepository) FindPejabatByEselon(
 ) (*entity.Pegawai, error) {
 	query := pegawaiBaseSelect + `
 		WHERE p.deleted_at IS NULL
+		  AND p.tgl_berhenti IS NULL
 		  AND p.id != $1
 		  AND EXISTS (
 			SELECT 1 FROM riwayat_jabatan rj
@@ -770,6 +771,7 @@ func (r *pegawaiRepository) FindPejabatByEselon(
 			  AND rj.satuan_kerja_id = $2
 			  AND e.tingkat = $3
 		  )
+		ORDER BY p.id ASC
 		LIMIT 1
 	`
 

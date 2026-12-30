@@ -13,6 +13,9 @@ type PengaturanInstansi struct {
 	Kota                 string     `json:"kota"`
 	KodeKlasifikasiSurat string     `json:"kode_klasifikasi_surat"`
 	KodeInstansiSurat    string     `json:"kode_instansi_surat"`
+	PejabatAtasJabatan   string     `json:"pejabat_atas_jabatan"`
+	PejabatAtasNama      string     `json:"pejabat_atas_nama"`
+	PejabatAtasNIP       string     `json:"pejabat_atas_nip"`
 	LogoPath             string     `json:"-"`
 	LogoMime             string     `json:"-"`
 	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`

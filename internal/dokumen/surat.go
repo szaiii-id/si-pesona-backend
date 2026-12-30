@@ -168,13 +168,25 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 
 	sigWidth := 3600
 	leftWidth := total - sigWidth
+	jabatanBerwenang := strings.TrimSpace(data.JabatanPejabatBerwenang)
+	if jabatanBerwenang == "" {
+		jabatanBerwenang = "KEPALA DINAS"
+	}
 	sigParagraphs := []docgen.Paragraph{
 		left(fmt.Sprintf("%s, %s", instansi.Kota, cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat)), 22, false),
-		left("KEPALA DINAS,", 22, false),
+		left(strings.ToUpper(jabatanBerwenang)+",", 22, false),
 		{SpaceAfter: 500},
-		{Runs: []docgen.Run{{Text: data.NamaKadis, Bold: true, Underline: true, Size: 22}}},
-		left(data.PangkatKadis, 22, false),
-		left("NIP. "+data.NIPKadis, 22, false),
+	}
+	if strings.TrimSpace(data.NamaPejabatBerwenang) != "" {
+		sigParagraphs = append(sigParagraphs, docgen.Paragraph{
+			Runs: []docgen.Run{{Text: data.NamaPejabatBerwenang, Bold: true, Underline: true, Size: 22}},
+		})
+	}
+	if strings.TrimSpace(data.PangkatPejabatBerwenang) != "" {
+		sigParagraphs = append(sigParagraphs, left(data.PangkatPejabatBerwenang, 22, false))
+	}
+	if strings.TrimSpace(data.NIPPejabatBerwenang) != "" {
+		sigParagraphs = append(sigParagraphs, left("NIP. "+data.NIPPejabatBerwenang, 22, false))
 	}
 	doc.AddTable(docgen.Table{
 		Width:   total,
@@ -188,28 +200,34 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 		Border: "none",
 	})
 	doc.AddParagraph(docgen.Paragraph{SpaceAfter: 160})
-	parafRows := []docgen.Row{
-		{Cells: []docgen.Cell{{
-			ColSpan: 2,
-			Paragraphs: []docgen.Paragraph{
-				centered("PARAF HIERARKI", 22, true),
-			},
-		}}},
-		{Cells: []docgen.Cell{
-			{Paragraphs: []docgen.Paragraph{left("SEKRETARIS", 22, false)}},
-			{},
-		}},
-		{Cells: []docgen.Cell{
-			{Paragraphs: []docgen.Paragraph{left("KASUBBAG UMUM DAN KEPEGAWAIAN", 22, false)}},
-			{},
-		}},
+	if len(data.ParafHierarki) > 0 {
+		parafRows := []docgen.Row{
+			{Cells: []docgen.Cell{{
+				ColSpan: 2,
+				Paragraphs: []docgen.Paragraph{
+					centered("PARAF HIERARKI", 22, true),
+				},
+			}}},
+		}
+		for _, pejabat := range data.ParafHierarki {
+			jabatan := strings.ToUpper(strings.TrimSpace(pejabat.Jabatan))
+			if jabatan == "" {
+				continue
+			}
+			parafRows = append(parafRows, docgen.Row{Cells: []docgen.Cell{
+				{Paragraphs: []docgen.Paragraph{left(jabatan, 22, false)}},
+				{},
+			}})
+		}
+		if len(parafRows) > 1 {
+			doc.AddTable(docgen.Table{
+				Width:   4800,
+				Columns: []int{2800, 2000},
+				Rows:    parafRows,
+				Border:  "grid",
+			})
+		}
 	}
-	doc.AddTable(docgen.Table{
-		Width:   4800,
-		Columns: []int{2800, 2000},
-		Rows:    parafRows,
-		Border:  "grid",
-	})
 
 	return doc.Bytes()
 }
