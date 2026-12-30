@@ -308,17 +308,17 @@ type cetakData struct {
 func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*cetakData, error) {
 	pengajuan, err := s.pengajuanRepo.FindByID(ctx, id)
 	if err != nil {
-		return nil, fmt.Errorf("pengajuan tidak ditemukan: %w", err)
+		return nil, fmt.Errorf("pengajuan tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
 
 	pegawai, err := s.pegawaiRepo.FindByID(ctx, pengajuan.PegawaiID)
 	if err != nil {
-		return nil, fmt.Errorf("pegawai tidak ditemukan: %w", err)
+		return nil, fmt.Errorf("pegawai tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
 
 	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
 	if err != nil {
-		return nil, fmt.Errorf("jenis cuti tidak ditemukan: %w", err)
+		return nil, fmt.Errorf("jenis cuti tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
 
 	// Ambil kuota tahun berjalan (masih dipakai untuk keperluan lain kalau perlu)
