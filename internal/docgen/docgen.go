@@ -56,12 +56,13 @@ type ImageData struct {
 }
 
 type Table struct {
-	Width       int
-	Columns     []int
-	Rows        []Row
-	Border      string // "grid" (default) atau "none"
-	CellPadding int
-	Align       string
+	Width        int
+	Columns      []int
+	Rows         []Row
+	Border       string // "grid" (default) atau "none"
+	CellPadding  int
+	CellPaddingV int // padding atas/bawah dalam twips; <=0 memakai default 30
+	Align        string
 }
 
 type Row struct {
@@ -331,6 +332,10 @@ func (s *renderState) table(t Table) string {
 	if t.CellPadding <= 0 {
 		t.CellPadding = 60
 	}
+	vPad := t.CellPaddingV
+	if vPad <= 0 {
+		vPad = 30
+	}
 	border := t.Border
 	if border == "" {
 		border = "grid"
@@ -351,7 +356,7 @@ func (s *renderState) table(t Table) string {
 		b.WriteString(`</w:tblBorders>`)
 	}
 	b.WriteString(`<w:tblLayout w:type="fixed"/>`)
-	fmt.Fprintf(&b, `<w:tblCellMar><w:top w:w="30" w:type="dxa"/><w:left w:w="%d" w:type="dxa"/><w:bottom w:w="30" w:type="dxa"/><w:right w:w="%d" w:type="dxa"/></w:tblCellMar>`, t.CellPadding, t.CellPadding)
+	fmt.Fprintf(&b, `<w:tblCellMar><w:top w:w="%d" w:type="dxa"/><w:left w:w="%d" w:type="dxa"/><w:bottom w:w="%d" w:type="dxa"/><w:right w:w="%d" w:type="dxa"/></w:tblCellMar>`, vPad, t.CellPadding, vPad, t.CellPadding)
 	b.WriteString(`</w:tblPr><w:tblGrid>`)
 	for _, w := range t.Columns {
 		fmt.Fprintf(&b, `<w:gridCol w:w="%d"/>`, w)

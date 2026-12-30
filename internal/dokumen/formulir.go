@@ -15,7 +15,7 @@ var formColumns = []int{1100, 691, 425, 25, 942, 541, 556, 113, 46, 876, 65, 690
 
 func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, error) {
 	doc := docgen.NewA4()
-	doc.Margins = docgen.Margins{Top: 454, Right: 567, Bottom: 454, Left: 567, Header: 709, Footer: 709}
+	doc.Margins = docgen.Margins{Top: 300, Right: 567, Bottom: 300, Left: 567, Header: 709, Footer: 709}
 	doc.DefaultFont = fontSerif
 	doc.DefaultSize = 18
 	tableWidth := 0
@@ -27,7 +27,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:  []docgen.Run{{Text: fmt.Sprintf("%s, %s", instansi.Kota, tanggalSurat), Size: 18}},
 		Align: "right",
-		Line:  220,
+		Line:  200,
 	})
 	headIndent := 5600
 	for _, line := range []string{
@@ -40,14 +40,14 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		doc.AddParagraph(docgen.Paragraph{
 			Runs:       []docgen.Run{{Text: line, Size: 18}},
 			IndentLeft: headIndent,
-			Line:       220,
+			Line:       200,
 		})
 	}
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: "FORMULIR PERMINTAAN DAN PEMBERIAN CUTI", Bold: true, Size: 28}},
 		Align:       "center",
-		SpaceBefore: 30,
-		SpaceAfter:  30,
+		SpaceBefore: 0,
+		SpaceAfter:  0,
 	})
 
 	jenisList := data.JenisCutiList
@@ -204,7 +204,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 					{
 						Runs:       []docgen.Run{{Text: "Hormat Saya,", Size: 18}},
 						Align:      "center",
-						SpaceAfter: 520,
+						SpaceAfter: 1418,
 					},
 					centered(data.NamaLengkap, 18, true),
 					centered("NIP "+data.Pegawai.NIP, 18, false),
@@ -220,8 +220,8 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
 	atasanParagraphs := append(
-		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 520, 80),
-		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 520, 0)...,
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 1418, 80),
+		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 1418, 0)...,
 	)
 	addSection(
 		sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19),
@@ -258,7 +258,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 				{
 					Runs:       []docgen.Run{{Text: "KEPALA DINAS", Size: 18}},
 					Align:      "center",
-					SpaceAfter: 520,
+					SpaceAfter: 1418,
 				},
 				centered(data.NamaKadis, 18, true),
 				centered("NIP. "+data.NIPKadis, 18, false),
@@ -267,11 +267,12 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	)
 
 	doc.AddTable(docgen.Table{
-		Width:       tableWidth,
-		Columns:     formColumns,
-		Rows:        rows,
-		Border:      "grid",
-		CellPadding: 60,
+		Width:        tableWidth,
+		Columns:      formColumns,
+		Rows:         rows,
+		Border:       "grid",
+		CellPadding:  60,
+		CellPaddingV: 3,
 	})
 
 	return doc.Bytes()
