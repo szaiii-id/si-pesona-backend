@@ -24,7 +24,17 @@ type Data struct {
 	NamaAtasan2    string
 	NIPAtasan2     string
 
-	NamaKadis    string
-	PangkatKadis string
-	NIPKadis     string
+	JabatanPejabatBerwenang string
+	NamaPejabatBerwenang    string
+	PangkatPejabatBerwenang string
+	NIPPejabatBerwenang     string
+
+	ParafHierarki []ParafPejabat
+}
+
+// ParafPejabat adalah satu baris paraf hierarki pada Surat Izin Cuti.
+type ParafPejabat struct {
+	Jabatan string
+	Nama    string
+	NIP     string
 }

@@ -69,10 +69,16 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 		res, err := svc.Update(ctx, &dto.UpdateInstansiRequest{
 			Pemprov: " PEMERINTAH ", Dinas: " DINAS BARU ", Alamat: "Alamat", Kota: "Kota",
 			KodeKlasifikasiSurat: "800", KodeInstansiSurat: "Dispar",
+			PejabatAtasJabatan: " Gubernur Kalimantan Selatan ",
+			PejabatAtasNama:    " Gubernur Kalsel ",
+			PejabatAtasNIP:     " 196000000000000001 ",
 		}, 1)
 		require.NoError(t, err)
 		assert.Equal(t, "DINAS BARU", res.Dinas)
 		assert.Equal(t, "PEMERINTAH", res.Pemprov)
+		assert.Equal(t, "Gubernur Kalimantan Selatan", res.PejabatAtasJabatan)
+		assert.Equal(t, "Gubernur Kalsel", res.PejabatAtasNama)
+		assert.Equal(t, "196000000000000001", res.PejabatAtasNIP)
 	})
 
 	t.Run("Upload logo PNG lalu baca dan hapus", func(t *testing.T) {

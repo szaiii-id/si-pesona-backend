@@ -12,6 +12,9 @@ type UpdateInstansiRequest struct {
 	Kota                 string `json:"kota" validate:"required,max=100"`
 	KodeKlasifikasiSurat string `json:"kode_klasifikasi_surat" validate:"required,max=50"`
 	KodeInstansiSurat    string `json:"kode_instansi_surat" validate:"required,max=50"`
+	PejabatAtasJabatan   string `json:"pejabat_atas_jabatan" validate:"omitempty,max=200"`
+	PejabatAtasNama      string `json:"pejabat_atas_nama" validate:"omitempty,max=150"`
+	PejabatAtasNIP       string `json:"pejabat_atas_nip" validate:"omitempty,max=50"`
 }
 
 type InstansiResponse struct {
@@ -25,6 +28,9 @@ type InstansiResponse struct {
 	Kota                 string     `json:"kota"`
 	KodeKlasifikasiSurat string     `json:"kode_klasifikasi_surat"`
 	KodeInstansiSurat    string     `json:"kode_instansi_surat"`
+	PejabatAtasJabatan   string     `json:"pejabat_atas_jabatan"`
+	PejabatAtasNama      string     `json:"pejabat_atas_nama"`
+	PejabatAtasNIP       string     `json:"pejabat_atas_nip"`
 	HasLogo              bool       `json:"has_logo"`
 	IsDefaultLogo        bool       `json:"is_default_logo"`
 	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`
