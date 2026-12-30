@@ -116,9 +116,28 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 		Border: "none",
 	})
 	doc.AddParagraph(docgen.Paragraph{SpaceAfter: 160})
-	doc.AddParagraph(left("PARAF HIERARKI", 22, false))
-	doc.AddParagraph(left("SEKRETARIS", 22, false))
-	doc.AddParagraph(left("KASUBBAG UMUM DAN KEPEGAWAIAN", 22, false))
+	parafRows := []docgen.Row{
+		{Cells: []docgen.Cell{{
+			ColSpan: 2,
+			Paragraphs: []docgen.Paragraph{
+				centered("PARAF HIERARKI", 22, true),
+			},
+		}}},
+		{Cells: []docgen.Cell{
+			{Paragraphs: []docgen.Paragraph{left("SEKRETARIS", 22, false)}},
+			{},
+		}},
+		{Cells: []docgen.Cell{
+			{Paragraphs: []docgen.Paragraph{left("KASUBBAG UMUM DAN KEPEGAWAIAN", 22, false)}},
+			{},
+		}},
+	}
+	doc.AddTable(docgen.Table{
+		Width:   4800,
+		Columns: []int{2800, 2000},
+		Rows:    parafRows,
+		Border:  "grid",
+	})
 
 	return doc.Bytes()
 }

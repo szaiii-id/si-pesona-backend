@@ -215,7 +215,7 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 		b.WriteString("<w:keepNext/>")
 	}
 	if p.BottomBorder {
-		b.WriteString(`<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="000000"/></w:pBdr>`)
+		b.WriteString(`<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="4" w:color="000000"/></w:pBdr>`)
 	}
 	if p.Shading != "" {
 		fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(p.Shading))
