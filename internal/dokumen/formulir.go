@@ -27,6 +27,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:  []docgen.Run{{Text: fmt.Sprintf("%s, %s", instansi.Kota, tanggalSurat), Size: 18}},
 		Align: "right",
+		Line:  220,
 	})
 	headIndent := 5600
 	for _, line := range []string{
@@ -39,13 +40,14 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		doc.AddParagraph(docgen.Paragraph{
 			Runs:       []docgen.Run{{Text: line, Size: 18}},
 			IndentLeft: headIndent,
+			Line:       220,
 		})
 	}
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: "FORMULIR PERMINTAAN DAN PEMBERIAN CUTI", Bold: true, Size: 28}},
 		Align:       "center",
-		SpaceBefore: 60,
-		SpaceAfter:  60,
+		SpaceBefore: 30,
+		SpaceAfter:  30,
 	})
 
 	jenisList := data.JenisCutiList
@@ -202,7 +204,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 					{
 						Runs:       []docgen.Run{{Text: "Hormat Saya,", Size: 18}},
 						Align:      "center",
-						SpaceAfter: 600,
+						SpaceAfter: 720,
 					},
 					centered(data.NamaLengkap, 18, true),
 					centered("NIP "+data.Pegawai.NIP, 18, false),
@@ -218,7 +220,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
 	atasanParagraphs := append(
-		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 420, 300),
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 660, 300),
 		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 420, 0)...,
 	)
 	addSection(
@@ -235,10 +237,6 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		docgen.Row{Cells: []docgen.Cell{
 			{ColSpan: 12},
 			{ColSpan: 7, VAlign: "top", Paragraphs: atasanParagraphs},
-		}},
-		docgen.Row{Height: 300, Cells: []docgen.Cell{
-			{ColSpan: 12},
-			{ColSpan: 7},
 		}},
 	)
 
@@ -260,7 +258,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 				{
 					Runs:       []docgen.Run{{Text: "KEPALA DINAS", Size: 18}},
 					Align:      "center",
-					SpaceAfter: 480,
+					SpaceAfter: 760,
 				},
 				centered(data.NamaKadis, 18, true),
 				centered("NIP. "+data.NIPKadis, 18, false),
@@ -282,11 +280,11 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 // formSpacerRow memberi jarak vertikal tanpa garis antar bagian formulir.
 func formSpacerRow() docgen.Row {
 	return docgen.Row{
-		Height:     100,
+		Height:     60,
 		Borderless: true,
 		Cells: []docgen.Cell{{
 			ColSpan:    19,
-			Paragraphs: []docgen.Paragraph{{ExactLine: 20, Runs: []docgen.Run{{Size: 2}}}},
+			Paragraphs: []docgen.Paragraph{{ExactLine: 10, Runs: []docgen.Run{{Size: 2}}}},
 		}},
 	}
 }
