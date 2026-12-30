@@ -249,12 +249,22 @@ func SeedPegawaiDinasPariwisata(
 	pegawaiIDs := map[string]int{} // NIP → pegawai_id (untuk insert user nanti)
 
 	for _, p := range DataPegawaiDinasPariwisata {
+		namaPanggilan := NamaPanggilanOtomatis(p.Nama)
 		// Cek NIP sudah ada (partial unique: WHERE deleted_at IS NULL)
 		var existingID int
 		err := tx.QueryRow(ctx, `
 			SELECT id FROM pegawai WHERE nip = $1 AND deleted_at IS NULL
 		`, p.NIP).Scan(&existingID)
 		if err == nil {
+			if namaPanggilan != "" {
+				if _, err := tx.Exec(ctx, `
+					UPDATE pegawai
+					SET nama_panggilan = $1, updated_at = NOW()
+					WHERE id = $2 AND COALESCE(BTRIM(nama_panggilan), '') = ''
+				`, namaPanggilan, existingID); err != nil {
+					return fmt.Errorf("update nama_panggilan %s: %w", p.NIP, err)
+				}
+			}
 			skippedPegawai++
 			pegawaiIDs[p.NIP] = existingID
 			continue
@@ -267,12 +277,12 @@ func SeedPegawaiDinasPariwisata(
 		var pegawaiID int
 		err = tx.QueryRow(ctx, `
 			INSERT INTO pegawai (
-				nip, nama, status_pegawai_id, pendidikan_akhir,
+				nip, nama, nama_panggilan, status_pegawai_id, pendidikan_akhir,
 				created_by, updated_by
 			)
-			VALUES ($1, $2, $3, $4, NULL, NULL)
+			VALUES ($1, $2, $3, $4, $5, NULL, NULL)
 			RETURNING id
-		`, p.NIP, p.Nama, statusAktifID, p.PendidikanAkhir).Scan(&pegawaiID)
+		`, p.NIP, p.Nama, namaPanggilan, statusAktifID, p.PendidikanAkhir).Scan(&pegawaiID)
 		if err != nil {
 			return fmt.Errorf("insert pegawai %s (%s): %w", p.Nama, p.NIP, err)
 		}

@@ -138,10 +138,8 @@ func (s *cutiCetakService) CetakSurat(ctx context.Context, id int) (*bytes.Buffe
 		return nil, "", fmt.Errorf("gagal write DOCX: %w", err)
 	}
 
-	// --- 6. Nama file ---
-	namaFile := s.sanitizeFilename(data.Pegawai.Nama)
-	tanggal := data.Pengajuan.TanggalSurat.Format("2006-01-02")
-	filename := fmt.Sprintf("surat-izin-cuti-%s-%s.docx", namaFile, tanggal)
+	// --- 6. Nama file: jenis pengajuan + nama panggilan/full name ---
+	filename := fmt.Sprintf("surat_izin_cuti_%s.docx", s.namaFilePegawai(data.Pegawai))
 
 	return &buf, filename, nil
 }
@@ -237,10 +235,8 @@ func (s *cutiCetakService) CetakFormulir(ctx context.Context, id int) (*bytes.Bu
 		return nil, "", fmt.Errorf("gagal write DOCX: %w", err)
 	}
 
-	// --- 8. Nama file ---
-	namaFile := s.sanitizeFilename(data.Pegawai.Nama)
-	tanggal := data.Pengajuan.TanggalSurat.Format("2006-01-02")
-	filename := fmt.Sprintf("formulir-permintaan-cuti-%s-%s.docx", namaFile, tanggal)
+	// --- 8. Nama file: jenis pengajuan + nama panggilan/full name ---
+	filename := fmt.Sprintf("formulir_permintaan_cuti_%s.docx", s.namaFilePegawai(data.Pegawai))
 
 	return &buf, filename, nil
 }
@@ -537,11 +533,18 @@ func (s *cutiCetakService) buildCheckboxMap(jenisKode string) map[string]string 
 }
 
 // ==========================================
-// 10. HELPER: SANITIZE FILENAME
+// 10. HELPER: NAMA FILE
 // ==========================================
+func (s *cutiCetakService) namaFilePegawai(p *entity.Pegawai) string {
+	name := strings.TrimSpace(p.NamaPanggilan)
+	if name == "" {
+		name = p.Nama
+	}
+	return s.sanitizeFilename(name)
+}
+
 func (s *cutiCetakService) sanitizeFilename(name string) string {
 	replacer := strings.NewReplacer(
-		" ", "-",
 		"/", "-",
 		"\\", "-",
 		":", "-",
@@ -553,6 +556,8 @@ func (s *cutiCetakService) sanitizeFilename(name string) string {
 		"|", "",
 		",", "",
 		".", "",
+		"'", "",
 	)
-	return strings.ToLower(replacer.Replace(name))
+	cleaned := strings.ToLower(replacer.Replace(strings.TrimSpace(name)))
+	return strings.Join(strings.Fields(cleaned), "_")
 }
