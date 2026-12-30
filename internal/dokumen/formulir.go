@@ -64,7 +64,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	}
 	checkbox := func(jc *entity.JenisCuti) string {
 		if jc.ID == selectedID || strings.EqualFold(jc.Kode, data.JenisCuti.Kode) {
-			return "v"
+			return "✓"
 		}
 		return ""
 	}
