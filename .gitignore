@@ -3,6 +3,7 @@
 .env.*.local
 !.env.example
 bin/
+uploads/
 *.test
 *.out
 coverage/

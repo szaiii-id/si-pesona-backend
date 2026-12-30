@@ -7,23 +7,18 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
-	"strconv"
+	"sort"
 	"strings"
 	"time"
 
 	"si-pesona-backend/internal/apperror"
-	"si-pesona-backend/internal/config"
+	"si-pesona-backend/internal/dokumen"
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/platform/converter"
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/utils/cuti"
-
-	"github.com/nguyenthenguyen/docx"
 )
 
-// ==========================================
-// 1. KONTRAK INTERFACE
-// ==========================================
 type CutiCetakService interface {
 	CetakSurat(ctx context.Context, id int) (*bytes.Buffer, string, error)
 	CetakFormulir(ctx context.Context, id int) (*bytes.Buffer, string, error)
@@ -31,17 +26,13 @@ type CutiCetakService interface {
 	CetakFormulirPDF(ctx context.Context, id int) (*bytes.Buffer, string, error)
 }
 
-// ==========================================
-// 2. IMPLEMENTASI STRUCT
-// ==========================================
 type cutiCetakService struct {
 	pengajuanRepo repository.PengajuanCutiRepository
 	pegawaiRepo   repository.PegawaiRepository
 	jenisCutiRepo repository.JenisCutiRepository
 	kuotaRepo     repository.KuotaCutiRepository
-	templateDir   string
+	instansi      InstansiProvider
 	converter     converter.Converter
-	instansi      config.InstansiConfig
 }
 
 type CutiCetakOption func(*cutiCetakService)
@@ -50,19 +41,12 @@ func WithConverter(c converter.Converter) CutiCetakOption {
 	return func(s *cutiCetakService) { s.converter = c }
 }
 
-func WithInstansi(i config.InstansiConfig) CutiCetakOption {
-	return func(s *cutiCetakService) { s.instansi = i }
-}
-
-// ==========================================
-// 3. CONSTRUCTOR
-// ==========================================
 func NewCutiCetakService(
 	pengajuanRepo repository.PengajuanCutiRepository,
 	pegawaiRepo repository.PegawaiRepository,
 	jenisCutiRepo repository.JenisCutiRepository,
 	kuotaRepo repository.KuotaCutiRepository,
-	templateDir string,
+	instansi InstansiProvider,
 	opts ...CutiCetakOption,
 ) CutiCetakService {
 	s := &cutiCetakService{
@@ -70,7 +54,7 @@ func NewCutiCetakService(
 		pegawaiRepo:   pegawaiRepo,
 		jenisCutiRepo: jenisCutiRepo,
 		kuotaRepo:     kuotaRepo,
-		templateDir:   templateDir,
+		instansi:      instansi,
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -78,172 +62,53 @@ func NewCutiCetakService(
 	return s
 }
 
-// ==========================================
-// 4. CETAK SURAT IZIN CUTI
-// ==========================================
 func (s *cutiCetakService) CetakSurat(ctx context.Context, id int) (*bytes.Buffer, string, error) {
-	// --- 1. Fetch data lengkap ---
 	data, err := s.fetchData(ctx, id)
 	if err != nil {
 		return nil, "", err
 	}
-
-	// --- 2. Load template ---
-	templatePath := filepath.Join(s.templateDir, "surat_izin_cuti.docx")
-	doc, err := docx.ReadDocxFile(templatePath)
+	if s.instansi == nil {
+		return nil, "", apperror.ErrServiceUnavailable
+	}
+	instansi, err := s.instansi.GetEntity(ctx)
 	if err != nil {
-		return nil, "", fmt.Errorf("gagal load template: %w", err)
+		return nil, "", err
 	}
-	defer doc.Close()
-
-	// --- 3. Susun replacements ---
-	instansi := s.instansi
-
-	replacements := map[string]string{
-		"{{jenis_cuti_upper}}": strings.ToUpper(data.JenisCuti.Nama),
-		"{{nomor_surat}}": s.formatNomorSurat(
-			data.Pengajuan.NomorUrutSurat,
-			data.Pengajuan.TanggalSurat.Year(),
-			instansi,
-		),
-		"{{tahun}}":             strconv.Itoa(data.Pengajuan.TanggalMulai.Year()),
-		"{{nama_lengkap}}":      data.NamaLengkap,
-		"{{nip}}":               data.Pegawai.NIP,
-		"{{golongan}}":          data.Golongan,
-		"{{jabatan}}":           data.Jabatan,
-		"{{satuan_organisasi}}": data.SatuanKerja,
-		"{{masa_kerja}}":        data.MasaKerja,
-		"{{jumlah_hari}}":       strconv.Itoa(data.Pengajuan.JumlahHariKerja),
-		"{{jumlah_huruf}}":      cuti.AngkaKeHuruf(data.Pengajuan.JumlahHariKerja),
-		"{{tanggal_mulai}}":     cuti.FormatTanggalIndo(data.Pengajuan.TanggalMulai),
-		"{{tanggal_selesai}}":   cuti.FormatTanggalIndo(data.Pengajuan.TanggalSelesai),
-		"{{alamat}}":            data.Pengajuan.AlamatSelamaCuti,
-		"{{telepon}}":           data.Pengajuan.TeleponSelamaCuti,
-		"{{kota}}":              instansi.Kota,
-		"{{tanggal_surat}}":     cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat),
-		"{{nama_kadis}}":        data.NamaKadis,
-		"{{pangkat_kadis}}":     data.PangkatKadis,
-		"{{nip_kadis}}":         data.NIPKadis,
+	var logo []byte
+	if logoData, err := s.instansi.ReadLogo(ctx); err == nil {
+		logo = logoData
+	} else if !errors.Is(err, apperror.ErrNotFound) {
+		slog.Warn("gagal membaca logo instansi untuk cetak surat", "pengajuan_id", id, "error", err)
 	}
 
-	// --- 4. Replace placeholder ---
-	editable := doc.Editable()
-	for key, value := range replacements {
-		editable.Replace(key, value, -1)
+	docxBytes, err := dokumen.RenderSurat(data, instansi, logo)
+	if err != nil {
+		return nil, "", fmt.Errorf("gagal generate surat: %w", err)
 	}
-
-	// --- 5. Write ke buffer ---
-	var buf bytes.Buffer
-	if err := editable.Write(&buf); err != nil {
-		return nil, "", fmt.Errorf("gagal write DOCX: %w", err)
-	}
-
-	// --- 6. Nama file: jenis pengajuan + nama panggilan/full name ---
 	filename := fmt.Sprintf("surat_izin_cuti_%s.docx", s.namaFilePegawai(data.Pegawai))
-
-	return &buf, filename, nil
+	return bytes.NewBuffer(docxBytes), filename, nil
 }
 
-// ==========================================
-// 5. CETAK FORMULIR PERMINTAAN CUTI
-// ==========================================
 func (s *cutiCetakService) CetakFormulir(ctx context.Context, id int) (*bytes.Buffer, string, error) {
-	// --- 1. Fetch data lengkap ---
 	data, err := s.fetchData(ctx, id)
 	if err != nil {
 		return nil, "", err
 	}
-
-	// --- 2. Load template ---
-	templatePath := filepath.Join(s.templateDir, "formulir_permintaan_cuti.docx")
-	doc, err := docx.ReadDocxFile(templatePath)
+	if s.instansi == nil {
+		return nil, "", apperror.ErrServiceUnavailable
+	}
+	instansi, err := s.instansi.GetEntity(ctx)
 	if err != nil {
-		return nil, "", fmt.Errorf("gagal load template: %w", err)
+		return nil, "", err
 	}
-	defer doc.Close()
-
-	// --- 3. Siapkan checkbox ---
-	checkboxMap := s.buildCheckboxMap(data.JenisCuti.Kode)
-
-	// --- 4. Ambil snapshot kuota dari entity PengajuanCuti ---
-	//        Snapshot sudah dihitung saat Create (pengajuan_cuti_service.go)
-	//        Jadi di sini tinggal pakai — tidak perlu hitung ulang.
-	sisaN2 := data.Pengajuan.SisaN2
-	sisaN1 := data.Pengajuan.SisaN1
-	sisaN := data.Pengajuan.SisaN
-	carryN2 := data.Pengajuan.CarryN2
-	carryN1 := data.Pengajuan.CarryN1
-	sisaNRumus := data.Pengajuan.SisaNRumus
-
-	// --- 5. Susun replacements ---
-	instansi := s.instansi
-
-	replacements := map[string]string{
-		"{{kota}}":                instansi.Kota,
-		"{{tanggal_surat}}":       cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat),
-		"{{nama_lengkap}}":        data.NamaLengkap,
-		"{{nip}}":                 data.Pegawai.NIP,
-		"{{jabatan}}":             data.Jabatan,
-		"{{golongan}}":            data.Golongan,
-		"{{satuan_organisasi}}":   data.SatuanKerja,
-		"{{masa_kerja}}":          data.MasaKerja,
-		"{{checkbox_tahunan}}":    checkboxMap["TAHUNAN"],
-		"{{checkbox_besar}}":      checkboxMap["BESAR"],
-		"{{checkbox_sakit}}":      checkboxMap["SAKIT"],
-		"{{checkbox_melahirkan}}": checkboxMap["MELAHIRKAN"],
-		"{{checkbox_alasan}}":     checkboxMap["ALASAN_PENTING"],
-		"{{checkbox_luar}}":       checkboxMap["LUAR_TANGGUNGAN"],
-		"{{alasan}}":              data.Pengajuan.Alasan,
-		"{{jumlah_hari}}":         strconv.Itoa(data.Pengajuan.JumlahHariKerja),
-		"{{jumlah_huruf}}":        cuti.AngkaKeHuruf(data.Pengajuan.JumlahHariKerja),
-		"{{tanggal_mulai}}":       cuti.FormatTanggalIndo(data.Pengajuan.TanggalMulai),
-		"{{tanggal_selesai}}":     cuti.FormatTanggalIndo(data.Pengajuan.TanggalSelesai),
-
-		// Sisa murni (angka)
-		"{{sisa_n2}}": strconv.Itoa(sisaN2),
-		"{{sisa_n1}}": strconv.Itoa(sisaN1),
-		"{{sisa_n}}":  strconv.Itoa(sisaN),
-
-		// Carry ke N
-		"{{carry_n2}}": strconv.Itoa(carryN2),
-		"{{carry_n1}}": strconv.Itoa(carryN1),
-
-		// Rumus total tersedia di N
-		"{{sisa_n_rumus}}": sisaNRumus,
-
-		"{{alamat}}":           data.Pengajuan.AlamatSelamaCuti,
-		"{{telepon}}":          data.Pengajuan.TeleponSelamaCuti,
-		"{{jabatan_atasan_1}}": data.JabatanAtasan1,
-		"{{nama_atasan_1}}":    data.NamaAtasan1,
-		"{{nip_atasan_1}}":     data.NIPAtasan1,
-		"{{jabatan_atasan_2}}": data.JabatanAtasan2,
-		"{{nama_atasan_2}}":    data.NamaAtasan2,
-		"{{nip_atasan_2}}":     data.NIPAtasan2,
-		"{{nama_kadis}}":       data.NamaKadis,
-		"{{nip_kadis}}":        data.NIPKadis,
+	docxBytes, err := dokumen.RenderFormulir(data, instansi)
+	if err != nil {
+		return nil, "", fmt.Errorf("gagal generate formulir: %w", err)
 	}
-
-	// --- 6. Replace placeholder ---
-	editable := doc.Editable()
-	for key, value := range replacements {
-		editable.Replace(key, value, -1)
-	}
-
-	// --- 7. Write ke buffer ---
-	var buf bytes.Buffer
-	if err := editable.Write(&buf); err != nil {
-		return nil, "", fmt.Errorf("gagal write DOCX: %w", err)
-	}
-
-	// --- 8. Nama file: jenis pengajuan + nama panggilan/full name ---
 	filename := fmt.Sprintf("formulir_permintaan_cuti_%s.docx", s.namaFilePegawai(data.Pegawai))
-
-	return &buf, filename, nil
+	return bytes.NewBuffer(docxBytes), filename, nil
 }
 
-// ==========================================
-// 5b. CETAK PDF — DOCX dirender lalu dikonversi
-// ==========================================
 func (s *cutiCetakService) CetakSuratPDF(ctx context.Context, id int) (*bytes.Buffer, string, error) {
 	buf, filename, err := s.CetakSurat(ctx, id)
 	if err != nil {
@@ -272,63 +137,51 @@ func (s *cutiCetakService) convertToPDF(ctx context.Context, docxBuf *bytes.Buff
 	return bytes.NewBuffer(pdf), pdfName, nil
 }
 
-// ==========================================
-// 6. HELPER: FETCH DATA LENGKAP
-// ==========================================
-type cetakData struct {
-	Pengajuan *entity.PengajuanCuti
-	Pegawai   *entity.Pegawai
-	JenisCuti *entity.JenisCuti
-	Kuota     *entity.KuotaCuti
-
-	PegawaiLengkap *entity.PegawaiLengkap
-
-	NamaLengkap string
-	Jabatan     string
-	Golongan    string
-	SatuanKerja string
-	MasaKerja   string
-
-	JabatanAtasan1 string
-	NamaAtasan1    string
-	NIPAtasan1     string
-	JabatanAtasan2 string
-	NamaAtasan2    string
-	NIPAtasan2     string
-
-	NamaKadis    string
-	PangkatKadis string
-	NIPKadis     string
-}
-
-func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*cetakData, error) {
+func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*dokumen.Data, error) {
 	pengajuan, err := s.pengajuanRepo.FindByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("pengajuan tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
-
 	pegawai, err := s.pegawaiRepo.FindByID(ctx, pengajuan.PegawaiID)
 	if err != nil {
 		return nil, fmt.Errorf("pegawai tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
-
 	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
 	if err != nil {
 		return nil, fmt.Errorf("jenis cuti tidak ditemukan: %w (%v)", apperror.ErrNotFound, err)
 	}
 
-	// Ambil kuota tahun berjalan (masih dipakai untuk keperluan lain kalau perlu)
 	tahun := pengajuan.TanggalMulai.Year()
 	kuota, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, pengajuan.PegawaiID, pengajuan.JenisCutiID, tahun)
 
-	data := &cetakData{
-		Pengajuan: pengajuan,
-		Pegawai:   pegawai,
-		JenisCuti: jenisCuti,
-		Kuota:     kuota,
+	data := &dokumen.Data{
+		Pengajuan:   pengajuan,
+		Pegawai:     pegawai,
+		JenisCuti:   jenisCuti,
+		Kuota:       kuota,
+		NamaLengkap: s.formatNamaLengkap(pegawai),
 	}
 
-	data.NamaLengkap = s.formatNamaLengkap(pegawai)
+	if list, err := s.jenisCutiRepo.FindAll(ctx); err == nil {
+		for _, j := range list {
+			if j.IsActive {
+				data.JenisCutiList = append(data.JenisCutiList, j)
+			}
+		}
+		found := false
+		for _, j := range data.JenisCutiList {
+			if j.ID == jenisCuti.ID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			data.JenisCutiList = append(data.JenisCutiList, jenisCuti)
+		}
+		sort.SliceStable(data.JenisCutiList, func(i, j int) bool {
+			return data.JenisCutiList[i].ID < data.JenisCutiList[j].ID
+		})
+	}
 
 	pegawaiLengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawai.ID)
 	if err != nil {
@@ -340,18 +193,15 @@ func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*cetakData, e
 	if data.Jabatan == "" {
 		data.Jabatan = "-"
 	}
-
 	data.Golongan = pegawaiLengkap.GolonganKodeRuang
 	if data.Golongan == "" {
 		data.Golongan = "-"
 	}
-
 	data.SatuanKerja = pegawaiLengkap.SatuanKerjaNama
 	if data.SatuanKerja == "" {
 		data.SatuanKerja = "-"
 	}
 
-	// Masa kerja: NIP (PNS) → fallback TMT Jabatan (PPPK)
 	if mk, err := cuti.HitungMasaKerjaDariNIP(pegawai.NIP, pengajuan.TanggalSurat); err == nil {
 		data.MasaKerja = mk.Format()
 	} else if pegawaiLengkap.TMTJabatan != "" {
@@ -368,37 +218,18 @@ func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*cetakData, e
 	if err := s.fetchPejabat(ctx, data, pegawaiLengkap); err != nil {
 		slog.Warn("gagal mengambil data pejabat untuk cetak cuti", "pengajuan_id", id, "error", err)
 	}
-
 	return data, nil
 }
 
-// ==========================================
-// 6b. HELPER: FETCH PEJABAT
-// ==========================================
-func (s *cutiCetakService) fetchPejabat(
-	ctx context.Context,
-	data *cetakData,
-	pegawaiLengkap *entity.PegawaiLengkap,
-) error {
+func (s *cutiCetakService) fetchPejabat(ctx context.Context, data *dokumen.Data, pegawaiLengkap *entity.PegawaiLengkap) error {
 	if pegawaiLengkap == nil {
 		return errors.New("data pegawai lengkap tidak tersedia")
 	}
 
-	selfID, parentID, rootID, err := s.pegawaiRepo.FindSatkerHierarchy(
-		ctx,
-		int64(pegawaiLengkap.SatuanKerjaID),
-	)
+	selfID, parentID, rootID, err := s.pegawaiRepo.FindSatkerHierarchy(ctx, int64(pegawaiLengkap.SatuanKerjaID))
 	if err != nil {
 		return fmt.Errorf("gagal fetch hierarki satker: %w", err)
 	}
-	_ = parentID
-	_ = rootID
-
-	// ==========================================
-	// ✅ GUARD: Skip kalau satkerID = 0 (data satker tidak valid)
-	// ==========================================
-	// Kalau satkerID = 0, berarti pegawai tidak punya satker / data rusak.
-	// Tidak perlu cari pejabat — langsung set "-" supaya template tetap render.
 	if selfID <= 0 {
 		data.JabatanAtasan1 = "-"
 		data.NamaAtasan1 = "-"
@@ -412,39 +243,28 @@ func (s *cutiCetakService) fetchPejabat(
 		return nil
 	}
 
-	atasan1, err := s.pegawaiRepo.FindPejabatByEselon(ctx, selfID, 3, data.Pegawai.ID)
-	if err == nil && atasan1 != nil {
+	if atasan1, err := s.pegawaiRepo.FindPejabatByEselon(ctx, selfID, 3, data.Pegawai.ID); err == nil && atasan1 != nil {
 		data.NamaAtasan1 = strings.ToUpper(atasan1.Nama)
 		data.NIPAtasan1 = atasan1.NIP
-
-		atasan1Lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, atasan1.ID)
-		if err == nil && atasan1Lengkap != nil {
-			data.JabatanAtasan1 = strings.ToUpper(atasan1Lengkap.JabatanNama)
+		if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, atasan1.ID); err == nil && lengkap != nil {
+			data.JabatanAtasan1 = strings.ToUpper(lengkap.JabatanNama)
 		}
 	}
-
 	if parentID > 0 {
-		atasan2, err := s.pegawaiRepo.FindPejabatByEselon(ctx, parentID, 2, 0)
-		if err == nil && atasan2 != nil {
+		if atasan2, err := s.pegawaiRepo.FindPejabatByEselon(ctx, parentID, 2, 0); err == nil && atasan2 != nil {
 			data.NamaAtasan2 = strings.ToUpper(atasan2.Nama)
 			data.NIPAtasan2 = atasan2.NIP
-
-			atasan2Lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, atasan2.ID)
-			if err == nil && atasan2Lengkap != nil {
-				data.JabatanAtasan2 = strings.ToUpper(atasan2Lengkap.JabatanNama)
+			if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, atasan2.ID); err == nil && lengkap != nil {
+				data.JabatanAtasan2 = strings.ToUpper(lengkap.JabatanNama)
 			}
 		}
 	}
-
 	if rootID > 0 {
-		kadis, err := s.pegawaiRepo.FindPejabatByEselon(ctx, rootID, 1, 0)
-		if err == nil && kadis != nil {
+		if kadis, err := s.pegawaiRepo.FindPejabatByEselon(ctx, rootID, 1, 0); err == nil && kadis != nil {
 			data.NamaKadis = strings.ToUpper(kadis.Nama)
 			data.NIPKadis = kadis.NIP
-
-			kadisLengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, kadis.ID)
-			if err == nil && kadisLengkap != nil {
-				data.PangkatKadis = kadisLengkap.GolonganPangkat
+			if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, kadis.ID); err == nil && lengkap != nil {
+				data.PangkatKadis = lengkap.GolonganPangkat
 			}
 		}
 	}
@@ -476,13 +296,9 @@ func (s *cutiCetakService) fetchPejabat(
 	if data.NIPKadis == "" {
 		data.NIPKadis = "-"
 	}
-
 	return nil
 }
 
-// ==========================================
-// 7. HELPER: FORMAT NAMA LENGKAP
-// ==========================================
 func (s *cutiCetakService) formatNamaLengkap(p *entity.Pegawai) string {
 	var parts []string
 	if p.GelarDepan != "" {
@@ -495,46 +311,6 @@ func (s *cutiCetakService) formatNamaLengkap(p *entity.Pegawai) string {
 	return strings.Join(parts, " ")
 }
 
-// ==========================================
-// 8. HELPER: FORMAT NOMOR SURAT
-// ==========================================
-func (s *cutiCetakService) formatNomorSurat(nomorUrut string, tahun int, instansi config.InstansiConfig) string {
-	nomorDisplay := nomorUrut
-	if nomorDisplay == "" {
-		nomorDisplay = "..........."
-	}
-
-	return fmt.Sprintf("%s/ %s/%s/%d",
-		instansi.KodeKlasifikasiSurat,
-		nomorDisplay,
-		instansi.KodeInstansiSurat,
-		tahun,
-	)
-}
-
-// ==========================================
-// 9. HELPER: BUILD CHECKBOX MAP
-// ==========================================
-func (s *cutiCetakService) buildCheckboxMap(jenisKode string) map[string]string {
-	result := map[string]string{
-		"TAHUNAN":         "",
-		"BESAR":           "",
-		"SAKIT":           "",
-		"MELAHIRKAN":      "",
-		"ALASAN_PENTING":  "",
-		"LUAR_TANGGUNGAN": "",
-	}
-
-	if _, ok := result[jenisKode]; ok {
-		result[jenisKode] = "v"
-	}
-
-	return result
-}
-
-// ==========================================
-// 10. HELPER: NAMA FILE
-// ==========================================
 func (s *cutiCetakService) namaFilePegawai(p *entity.Pegawai) string {
 	name := strings.TrimSpace(p.NamaPanggilan)
 	if name == "" {
@@ -545,18 +321,7 @@ func (s *cutiCetakService) namaFilePegawai(p *entity.Pegawai) string {
 
 func (s *cutiCetakService) sanitizeFilename(name string) string {
 	replacer := strings.NewReplacer(
-		"/", "-",
-		"\\", "-",
-		":", "-",
-		"*", "",
-		"?", "",
-		"\"", "",
-		"<", "",
-		">", "",
-		"|", "",
-		",", "",
-		".", "",
-		"'", "",
+		"/", "-", "\\", "-", ":", "-", "*", "", "?", "", "\"", "", "<", "", ">", "", "|", "", ",", "", ".", "", "'", "",
 	)
 	cleaned := strings.ToLower(replacer.Replace(strings.TrimSpace(name)))
 	return strings.Join(strings.Fields(cleaned), "_")

@@ -1,0 +1,31 @@
+package dto
+
+import "time"
+
+type UpdateInstansiRequest struct {
+	Pemprov              string `json:"pemprov" validate:"required,max=200"`
+	Dinas                string `json:"dinas" validate:"required,max=200"`
+	Alamat               string `json:"alamat" validate:"required,max=500"`
+	Telepon              string `json:"telepon" validate:"omitempty,max=100"`
+	Website              string `json:"website" validate:"omitempty,max=200"`
+	Email                string `json:"email" validate:"omitempty,email,max=150"`
+	Kota                 string `json:"kota" validate:"required,max=100"`
+	KodeKlasifikasiSurat string `json:"kode_klasifikasi_surat" validate:"required,max=50"`
+	KodeInstansiSurat    string `json:"kode_instansi_surat" validate:"required,max=50"`
+}
+
+type InstansiResponse struct {
+	ID                   int        `json:"id"`
+	Pemprov              string     `json:"pemprov"`
+	Dinas                string     `json:"dinas"`
+	Alamat               string     `json:"alamat"`
+	Telepon              string     `json:"telepon"`
+	Website              string     `json:"website"`
+	Email                string     `json:"email"`
+	Kota                 string     `json:"kota"`
+	KodeKlasifikasiSurat string     `json:"kode_klasifikasi_surat"`
+	KodeInstansiSurat    string     `json:"kode_instansi_surat"`
+	HasLogo              bool       `json:"has_logo"`
+	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`
+	UpdatedAt            time.Time  `json:"updated_at"`
+}

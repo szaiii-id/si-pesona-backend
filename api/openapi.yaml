@@ -96,6 +96,55 @@ paths:
         '200': { description: Password diubah }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /pengaturan/instansi:
+    get:
+      summary: Ambil pengaturan kop surat dan instansi
+      responses:
+        '200':
+          description: Pengaturan instansi
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    put:
+      summary: Simpan pengaturan kop surat (admin/operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateInstansiRequest' }
+      responses:
+        '200': { description: Pengaturan disimpan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /pengaturan/instansi/logo:
+    get:
+      security: []
+      summary: Ambil logo instansi (publik)
+      responses:
+        '200':
+          description: Gambar logo PNG
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      summary: Upload logo instansi (admin/operator)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [logo]
+              properties:
+                logo: { type: string, format: binary }
+      responses:
+        '200': { description: Logo diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      summary: Hapus logo instansi (admin/operator)
+      responses:
+        '200': { description: Logo dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /cuti/{id}/cetak-surat:
     get:
       summary: Unduh surat izin cuti
@@ -174,6 +223,19 @@ components:
     TooManyRequests:
       description: Rate limit terlampaui
   schemas:
+    UpdateInstansiRequest:
+      type: object
+      required: [pemprov, dinas, alamat, kota, kode_klasifikasi_surat, kode_instansi_surat]
+      properties:
+        pemprov: { type: string }
+        dinas: { type: string }
+        alamat: { type: string }
+        telepon: { type: string }
+        website: { type: string }
+        email: { type: string, format: email }
+        kota: { type: string }
+        kode_klasifikasi_surat: { type: string }
+        kode_instansi_surat: { type: string }
     User:
       type: object
       properties:

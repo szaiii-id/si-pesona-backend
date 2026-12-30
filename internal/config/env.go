@@ -21,26 +21,13 @@ type Config struct {
 	RefreshTokenTTL    time.Duration
 	CORSAllowedOrigins []string
 
-	TemplateDir      string
+	UploadDir        string
 	GotenbergURL     string
 	GotenbergTimeout time.Duration
 	MaxRequestBytes  int64
 	RateLimitLogin   int
 	RateLimitRefresh int
 	RateLimitWindow  time.Duration
-	Instansi         InstansiConfig
-}
-
-type InstansiConfig struct {
-	Pemprov              string
-	Dinas                string
-	Alamat               string
-	Telepon              string
-	Website              string
-	Email                string
-	Kota                 string
-	KodeKlasifikasiSurat string
-	KodeInstansiSurat    string
 }
 
 func Load() (*Config, error) {
@@ -58,24 +45,13 @@ func Load() (*Config, error) {
 		AccessTokenTTL:     envDuration("JWT_ACCESS_TTL", 15*time.Minute),
 		RefreshTokenTTL:    envDuration("REFRESH_TOKEN_TTL", 14*24*time.Hour),
 		CORSAllowedOrigins: envList("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"),
-		TemplateDir:        envDefault("TEMPLATE_DIR", "templates"),
+		UploadDir:          envDefault("UPLOAD_DIR", "uploads"),
 		GotenbergURL:       strings.TrimRight(os.Getenv("GOTENBERG_URL"), "/"),
 		GotenbergTimeout:   envDuration("GOTENBERG_TIMEOUT", 30*time.Second),
 		MaxRequestBytes:    envInt64("MAX_REQUEST_BYTES", 10<<20),
 		RateLimitLogin:     envInt("RATE_LIMIT_LOGIN", 10),
 		RateLimitRefresh:   envInt("RATE_LIMIT_REFRESH", 30),
 		RateLimitWindow:    envDuration("RATE_LIMIT_WINDOW", time.Minute),
-		Instansi: InstansiConfig{
-			Pemprov:              os.Getenv("INSTANSI_PEMPROV"),
-			Dinas:                os.Getenv("INSTANSI_DINAS"),
-			Alamat:               os.Getenv("INSTANSI_ALAMAT"),
-			Telepon:              os.Getenv("INSTANSI_TELEPON"),
-			Website:              os.Getenv("INSTANSI_WEBSITE"),
-			Email:                os.Getenv("INSTANSI_EMAIL"),
-			Kota:                 os.Getenv("INSTANSI_KOTA"),
-			KodeKlasifikasiSurat: os.Getenv("INSTANSI_KODE_KLASIFIKASI"),
-			KodeInstansiSurat:    os.Getenv("INSTANSI_KODE_INSTANSI"),
-		},
 	}
 
 	if err := cfg.validate(); err != nil {

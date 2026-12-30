@@ -78,15 +78,19 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 	)
 	pengajuanCutiHandler := NewPengajuanCutiHandler(pengajuanCutiService, validate)
 
-	cetakOpts := []service.CutiCetakOption{service.WithInstansi(cfg.Instansi)}
+	var cetakOpts []service.CutiCetakOption
 	if cfg.GotenbergURL != "" {
 		cetakOpts = append(cetakOpts, service.WithConverter(
 			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
 		))
 	}
+	instansiRepo := repository.NewInstansiRepository(db)
+	instansiService := service.NewInstansiService(instansiRepo, cfg.UploadDir)
+	instansiHandler := NewInstansiHandler(instansiService, validate)
+
 	cutiCetakService := service.NewCutiCetakService(
 		pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo,
-		cfg.TemplateDir, cetakOpts...,
+		instansiService, cetakOpts...,
 	)
 	cutiCetakHandler := NewCutiCetakHandler(cutiCetakService, pengajuanCutiService)
 
@@ -139,6 +143,9 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 			})
 		})
 
+		// Logo instansi publik agar bisa ditampilkan langsung di browser.
+		r.Get("/pengaturan/instansi/logo", instansiHandler.Logo)
+
 		// Endpoint publik tanpa access token.
 		r.With(loginLimiter).Post("/auth/login", authHandler.Login)
 		r.With(refreshLimiter).Post("/auth/refresh", authHandler.Refresh)
@@ -174,6 +181,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 					pegawaiHandler.RegisterRoutes(r)
 					riwayatGolonganHandler.RegisterRoutes(r)
 					riwayatJabatanHandler.RegisterRoutes(r)
+					instansiHandler.RegisterRoutes(r)
 				})
 
 				// Cuti punya aturan kepemilikan sendiri di handler.

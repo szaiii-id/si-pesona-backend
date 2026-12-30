@@ -9,8 +9,9 @@ REST API Go untuk SI-PESONA (modular monolith) dengan PostgreSQL.
 - `internal/platform`: konfigurasi, database, converter Gotenberg.
 - `internal/handler`, `internal/service`, `internal/repository`, `internal/entity`, `internal/dto`: pemisahan HTTP, aturan bisnis, akses data, dan kontrak.
 - `internal/utils/token`: JWT access token dan refresh token opaque.
+- `internal/docgen` + `internal/dokumen`: generator DOCX langsung dari kode (tanpa template Word hardcoded) dan konversi PDF.
 - `migrations`: migrasi PostgreSQL (`golang-migrate`).
-- `templates`: template dokumen Word.
+- `uploads`: penyimpanan logo instansi.
 - `api/openapi.yaml`: kontrak API.
 - Backend tidak lagi menyajikan frontend; tidak ada embed SPA.
 
@@ -30,7 +31,17 @@ REST API Go untuk SI-PESONA (modular monolith) dengan PostgreSQL.
 - `GET /api/v1/cuti/{id}/cetak-surat?format=docx|pdf`
 - `GET /api/v1/cuti/{id}/cetak-formulir?format=docx|pdf`
 
-DOCX dirender dari template. PDF dibuat dari DOCX yang sama melalui Gotenberg internal.
+Dokumen Word dibangun langsung dari kode (`internal/docgen` + `internal/dokumen`) — tidak memakai file template `.docx`. PDF dibuat dari DOCX yang sama melalui Gotenberg internal.
+
+Kop surat dinamis (teks + logo) dikelola melalui:
+
+- `GET /api/v1/pengaturan/instansi`
+- `PUT /api/v1/pengaturan/instansi`
+- `POST /api/v1/pengaturan/instansi/logo`
+- `DELETE /api/v1/pengaturan/instansi/logo`
+- `GET /api/v1/pengaturan/instansi/logo` (publik untuk tampilan gambar)
+
+Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 
 ## Menjalankan Lokal
 
@@ -92,8 +103,7 @@ Lihat `.env.example`. Variabel utama:
 | `CORS_ALLOWED_ORIGINS` | Daftar origin web dipisah koma |
 | `GOTENBERG_URL` | URL internal Gotenberg |
 | `GOTENBERG_TIMEOUT` | Timeout konversi PDF |
-| `TEMPLATE_DIR` | Lokasi template DOCX |
-| `INSTANSI_*` | Data instansi untuk dokumen |
+| `UPLOAD_DIR` | Lokasi penyimpanan logo instansi |
 
 ## Docker & Deploy
 

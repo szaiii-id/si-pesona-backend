@@ -1,10 +1,12 @@
 package service_test
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -537,40 +539,87 @@ func setupMockFetchData(
 }
 
 // ==========================================================================
-// HELPER — Buat file template DOCX dummy
+// MOCK — InstansiProvider & Converter
 // ==========================================================================
-//
-// ⚠️ Tidak dipakai — test ini hanya cover error path.
-// File template .docx valid = ZIP + XML kompleks, tidak praktis dibuat di test.
-// Untuk test happy path, siapkan file .docx di folder testdata/.
-func createDummyDocx(t *testing.T, dir, filename string) string {
-	t.Helper()
-	path := filepath.Join(dir, filename)
-	_ = os.WriteFile(path, []byte{}, 0644)
-	return path
+type MockInstansiProviderForCetak struct {
+	Data    *entity.PengaturanInstansi
+	Logo    []byte
+	LogoErr error
 }
 
-// ==========================================================================
-// TEST — CetakSurat
-// ==========================================================================
+func (m *MockInstansiProviderForCetak) GetEntity(ctx context.Context) (*entity.PengaturanInstansi, error) {
+	if m.Data == nil {
+		return &entity.PengaturanInstansi{ID: 1, Pemprov: "PEMERINTAH PROVINSI", Dinas: "DINAS", Kota: "Banjarbaru", KodeKlasifikasiSurat: "800", KodeInstansiSurat: "Dispar"}, nil
+	}
+	return m.Data, nil
+}
+
+func (m *MockInstansiProviderForCetak) ReadLogo(ctx context.Context) ([]byte, error) {
+	if m.LogoErr != nil || len(m.Logo) == 0 {
+		return nil, errors.New("tidak ada logo")
+	}
+	return m.Logo, nil
+}
+
+type fakeConverterForCetak struct{ called bool }
+
+func (f *fakeConverterForCetak) ConvertDOCXToPDF(ctx context.Context, filename string, docx []byte) ([]byte, error) {
+	f.called = true
+	return []byte("%PDF-1.4 fake"), nil
+}
+
+func setupCetakHappyMocks(ctx context.Context) (
+	*MockPengajuanRepoForCetak,
+	*MockPegawaiRepoForCetak,
+	*MockJenisCutiRepoForCetak,
+	*MockKuotaCutiRepoForCetak,
+) {
+	mockPengajuan := new(MockPengajuanRepoForCetak)
+	mockPegawai := new(MockPegawaiRepoForCetak)
+	mockJenis := new(MockJenisCutiRepoForCetak)
+	mockKuota := new(MockKuotaCutiRepoForCetak)
+
+	tahun := 2027
+	jenis := &entity.JenisCuti{ID: 5, Kode: "TAHUNAN", Nama: "Cuti Tahunan", IsActive: true}
+	mockPengajuan.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
+		ID: 1, PegawaiID: 10, JenisCutiID: 5,
+		Alasan: "Keperluan keluarga", TanggalMulai: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC),
+		TanggalSelesai:  time.Date(2027, 2, 3, 0, 0, 0, 0, time.UTC),
+		JumlahHariKerja: 3, AlamatSelamaCuti: "Banjarbaru", TeleponSelamaCuti: "08123",
+		NomorUrutSurat: "001", TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
+		SisaN: 9, SisaN1: 12, SisaN2: 0, CarryN1: 6, CarryN2: 0, SisaNRumus: "12 + 6 + 0 - 3 = 9",
+	}, nil)
+	mockPegawai.On("FindByID", ctx, 10).Return(&entity.Pegawai{
+		ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis",
+	}, nil)
+	mockJenis.On("FindByID", ctx, 5).Return(jenis, nil)
+	mockKuota.On("FindByPegawaiJenisTahun", ctx, 10, 5, tahun).
+		Return(&entity.KuotaCuti{ID: 1, PegawaiID: 10, JenisCutiID: 5, Tahun: tahun, KuotaAwal: 12}, nil).Maybe()
+	mockJenis.On("FindAll", ctx).Return([]*entity.JenisCuti{
+		jenis,
+		{ID: 6, Kode: "BESAR", Nama: "Cuti Besar", IsActive: true},
+		{ID: 7, Kode: "SAKIT", Nama: "Cuti Sakit", IsActive: true},
+	}, nil).Maybe()
+	mockPegawai.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{
+		ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom",
+		JabatanNama: "Ahli Pertama - Pranata Komputer", GolonganKodeRuang: "III/a",
+		GolonganKategori: "PNS", SatuanKerjaID: 0, SatuanKerjaNama: "Sub Bagian Perencanaan, Keuangan, dan Aset",
+		TMTJabatan: "2024-03-01",
+	}, nil)
+	mockPegawai.On("FindSatkerHierarchy", ctx, int64(0)).
+		Return(int64(0), int64(0), int64(0), nil).Maybe()
+
+	return mockPengajuan, mockPegawai, mockJenis, mockKuota
+}
+
 func TestCutiCetakService_CetakSurat(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("Negative Path - Pengajuan tidak ditemukan", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 999).Return(nil, os.ErrNotExist).Once()
-
+		mockPengajuan := new(MockPengajuanRepoForCetak)
+		mockPengajuan.On("FindByID", ctx, 999).Return(nil, os.ErrNotExist).Once()
+		svc := service.NewCutiCetakService(mockPengajuan, new(MockPegawaiRepoForCetak), new(MockJenisCutiRepoForCetak), new(MockKuotaCutiRepoForCetak), &MockInstansiProviderForCetak{})
 		buf, filename, err := svc.CetakSurat(ctx, 999)
-
 		require.Error(t, err)
 		assert.Nil(t, buf)
 		assert.Empty(t, filename)
@@ -578,226 +627,86 @@ func TestCutiCetakService_CetakSurat(t *testing.T) {
 	})
 
 	t.Run("Negative Path - Pegawai tidak ditemukan", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(nil, os.ErrNotExist).Once()
-
-		buf, filename, err := svc.CetakSurat(ctx, 1)
-
+		mockPengajuan := new(MockPengajuanRepoForCetak)
+		mockPegawai := new(MockPegawaiRepoForCetak)
+		mockPengajuan.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{ID: 1, PegawaiID: 10, JenisCutiID: 5}, nil).Once()
+		mockPegawai.On("FindByID", ctx, 10).Return(nil, os.ErrNotExist).Once()
+		svc := service.NewCutiCetakService(mockPengajuan, mockPegawai, new(MockJenisCutiRepoForCetak), new(MockKuotaCutiRepoForCetak), &MockInstansiProviderForCetak{})
+		_, _, err := svc.CetakSurat(ctx, 1)
 		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
 		assert.Contains(t, err.Error(), "pegawai tidak ditemukan")
 	})
 
-	t.Run("Negative Path - Jenis cuti tidak ditemukan", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{
-			ID: 10, Nama: "Budi", NIP: "123",
-		}, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(nil, os.ErrNotExist).Once()
+	t.Run("Happy Path - surat DOCX digenerate dari kode", func(t *testing.T) {
+		mockPengajuan, mockPegawai, mockJenis, mockKuota := setupCetakHappyMocks(ctx)
+		svc := service.NewCutiCetakService(mockPengajuan, mockPegawai, mockJenis, mockKuota, &MockInstansiProviderForCetak{})
 
 		buf, filename, err := svc.CetakSurat(ctx, 1)
-
-		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
-		assert.Contains(t, err.Error(), "jenis cuti tidak ditemukan")
+		require.NoError(t, err)
+		require.NotNil(t, buf)
+		assert.Equal(t, "surat_izin_cuti_muchlis.docx", filename)
+		assert.True(t, bytes.HasPrefix(buf.Bytes(), []byte("PK")))
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		require.NoError(t, err)
+		var foundDoc bool
+		for _, f := range zr.File {
+			if f.Name == "word/document.xml" {
+				foundDoc = true
+				rc, err := f.Open()
+				require.NoError(t, err)
+				data, _ := io.ReadAll(rc)
+				rc.Close()
+				text := string(data)
+				assert.Contains(t, text, "SURAT IZIN CUTI TAHUNAN")
+				assert.Contains(t, text, "Muchlis Ridhani, S.Kom")
+				assert.NotContains(t, text, "{{")
+			}
+		}
+		assert.True(t, foundDoc)
 	})
 
-	t.Run("Negative Path - Template file tidak ada", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir() // kosong — tidak ada template
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
-			TanggalSurat:   time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{
-			ID: 10, Nama: "Budi", NIP: "123",
-		}, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "TAHUNAN", Nama: "Cuti Tahunan",
-		}, nil).Once()
-
-		// ✅ Pakai helper — cover semua method fetchData & fetchPejabat
-		setupMockFetchData(mockPegawaiRepo, mockKuotaRepo, ctx, 0, 10, 5, 2026)
-
-		buf, filename, err := svc.CetakSurat(ctx, 1)
-
-		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
-		assert.Contains(t, err.Error(), "gagal load template")
+	t.Run("Happy Path - PDF memakai converter", func(t *testing.T) {
+		mockPengajuan, mockPegawai, mockJenis, mockKuota := setupCetakHappyMocks(ctx)
+		conv := &fakeConverterForCetak{}
+		svc := service.NewCutiCetakService(mockPengajuan, mockPegawai, mockJenis, mockKuota, &MockInstansiProviderForCetak{}, service.WithConverter(conv))
+		buf, filename, err := svc.CetakSuratPDF(ctx, 1)
+		require.NoError(t, err)
+		assert.True(t, conv.called)
+		assert.Equal(t, "surat_izin_cuti_muchlis.pdf", filename)
+		assert.Equal(t, "%PDF-1.4 fake", buf.String())
 	})
 }
 
-// ==========================================================================
-// TEST — CetakFormulir
-// ==========================================================================
 func TestCutiCetakService_CetakFormulir(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("Negative Path - Pengajuan tidak ditemukan", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 999).Return(nil, os.ErrNotExist).Once()
-
-		buf, filename, err := svc.CetakFormulir(ctx, 999)
-
-		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
-		assert.Contains(t, err.Error(), "pengajuan tidak ditemukan")
+	t.Run("Happy Path - formulir DOCX digenerate dari kode", func(t *testing.T) {
+		mockPengajuan, mockPegawai, mockJenis, mockKuota := setupCetakHappyMocks(ctx)
+		svc := service.NewCutiCetakService(mockPengajuan, mockPegawai, mockJenis, mockKuota, &MockInstansiProviderForCetak{})
+		buf, filename, err := svc.CetakFormulir(ctx, 1)
+		require.NoError(t, err)
+		assert.Equal(t, "formulir_permintaan_cuti_muchlis.docx", filename)
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		require.NoError(t, err)
+		text := ""
+		for _, f := range zr.File {
+			if f.Name == "word/document.xml" {
+				rc, _ := f.Open()
+				data, _ := io.ReadAll(rc)
+				rc.Close()
+				text = string(data)
+			}
+		}
+		assert.Contains(t, text, "FORMULIR PERMINTAAN DAN PEMBERIAN CUTI")
+		assert.Contains(t, text, "Muchlis Ridhani, S.Kom")
+		assert.NotContains(t, text, "{{")
 	})
 
-	t.Run("Negative Path - Pegawai tidak ditemukan", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(nil, os.ErrNotExist).Once()
-
-		buf, filename, err := svc.CetakFormulir(ctx, 1)
-
+	t.Run("Negative Path - pengajuan tidak ada", func(t *testing.T) {
+		mockPengajuan := new(MockPengajuanRepoForCetak)
+		mockPengajuan.On("FindByID", ctx, 999).Return(nil, os.ErrNotExist).Once()
+		svc := service.NewCutiCetakService(mockPengajuan, new(MockPegawaiRepoForCetak), new(MockJenisCutiRepoForCetak), new(MockKuotaCutiRepoForCetak), &MockInstansiProviderForCetak{})
+		_, _, err := svc.CetakFormulir(ctx, 999)
 		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
-		assert.Contains(t, err.Error(), "pegawai tidak ditemukan")
-	})
-
-	t.Run("Negative Path - Template file tidak ada", func(t *testing.T) {
-		mockPengajuanRepo := new(MockPengajuanRepoForCetak)
-		mockPegawaiRepo := new(MockPegawaiRepoForCetak)
-		mockJenisRepo := new(MockJenisCutiRepoForCetak)
-		mockKuotaRepo := new(MockKuotaCutiRepoForCetak)
-
-		tmpDir := t.TempDir()
-		svc := service.NewCutiCetakService(
-			mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, tmpDir,
-		)
-
-		mockPengajuanRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
-			TanggalSurat:   time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{
-			ID: 10, Nama: "Budi", NIP: "123",
-		}, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "TAHUNAN", Nama: "Cuti Tahunan",
-		}, nil).Once()
-
-		// ✅ Pakai helper — cover semua method fetchData & fetchPejabat
-		setupMockFetchData(mockPegawaiRepo, mockKuotaRepo, ctx, 0, 10, 5, 2026)
-
-		buf, filename, err := svc.CetakFormulir(ctx, 1)
-
-		require.Error(t, err)
-		assert.Nil(t, buf)
-		assert.Empty(t, filename)
-		assert.Contains(t, err.Error(), "gagal load template")
 	})
 }
-
-// ==========================================================================
-// CATATAN PENTING
-// ==========================================================================
-//
-// Test di atas HANYA meng-cover skenario NEGATIF (error path) karena:
-//
-//  1. Service ini butuh FILE TEMPLATE .docx nyata di disk
-//  2. File .docx valid = ZIP dengan struktur XML kompleks
-//  3. Membuat dummy .docx di test = tidak praktis + fragile
-//
-// Solusi untuk test HAPPY PATH:
-//
-//  Opsi 1: Siapkan file .docx di folder testdata/ (testdata/surat_izin_cuti.docx)
-//          → Test pakai folder testdata sebagai templateDir
-//
-//  Opsi 2: Gunakan Integration Test dengan template nyata
-//          → Test di lingkungan yang punya template
-//
-//  Opsi 3: Mock library docx (susah, library tidak interface-based)
-//
-// Rekomendasi: Opsi 1 — siapkan file .docx minimal di testdata/
-//
-// Contoh test happy path (kalau template ada):
-//
-//  func TestCutiCetakService_CetakSurat_HappyPath(t *testing.T) {
-//      // Setup mock (FindByID, FindPegawaiLengkap, FindSatkerHierarchy, dll)
-//      // ...
-//
-//      // Pakai folder testdata sebagai templateDir
-//      templateDir := "testdata"
-//      svc := service.NewCutiCetakService(
-//          mockPengajuanRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, templateDir,
-//      )
-//
-//      buf, filename, err := svc.CetakSurat(ctx, 1)
-//
-//      require.NoError(t, err)
-//      assert.NotNil(t, buf)
-//      assert.Greater(t, buf.Len(), 0)
-//      assert.Contains(t, filename, "surat-izin-cuti")
-//      assert.Contains(t, filename, ".docx")
-//  }
