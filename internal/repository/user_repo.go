@@ -21,6 +21,7 @@ type UserRepository interface {
 	FindByNIP(ctx context.Context, nip string) (*entity.User, error)
 	FindAll(ctx context.Context, search string, limit, offset int) ([]*entity.User, int, error)
 	Update(ctx context.Context, user *entity.User) error
+	UpdatePassword(ctx context.Context, id int, hashedPassword string, mustChange bool) error
 	UpdateLastLogin(ctx context.Context, id int) error
 	SoftDelete(ctx context.Context, id, deletedBy int) error
 
@@ -77,7 +78,8 @@ const userBaseSelect = `
 		u.created_by,
 		u.updated_by,
 		u.deleted_at,
-		u.deleted_by
+		u.deleted_by,
+		u.token_version
 	FROM users u
 	INNER JOIN pegawai p ON p.id = u.pegawai_id
 `
@@ -148,6 +150,7 @@ func (r *userRepository) FindByID(ctx context.Context, id int) (*entity.User, er
 		&u.UpdatedBy,
 		&u.DeletedAt,
 		&u.DeletedBy,
+		&u.TokenVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -180,6 +183,7 @@ func (r *userRepository) FindByPegawaiID(ctx context.Context, pegawaiID int) (*e
 		&u.UpdatedBy,
 		&u.DeletedAt,
 		&u.DeletedBy,
+		&u.TokenVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -213,6 +217,7 @@ func (r *userRepository) FindByNIP(ctx context.Context, nip string) (*entity.Use
 		&u.UpdatedBy,
 		&u.DeletedAt,
 		&u.DeletedBy,
+		&u.TokenVersion,
 	)
 	if err != nil {
 		return nil, err
@@ -286,6 +291,7 @@ func (r *userRepository) FindAll(ctx context.Context, search string, limit, offs
 			&u.UpdatedBy,
 			&u.DeletedAt,
 			&u.DeletedBy,
+			&u.TokenVersion,
 		); err != nil {
 			return nil, 0, fmt.Errorf("gagal scan user: %w", err)
 		}
@@ -336,6 +342,43 @@ func (r *userRepository) Update(ctx context.Context, user *entity.User) error {
 	return nil
 }
 
+// UpdatePassword mengganti password, menaikkan token_version, dan mencabut
+// seluruh refresh token dalam satu transaksi.
+func (r *userRepository) UpdatePassword(
+	ctx context.Context,
+	id int,
+	hashedPassword string,
+	mustChange bool,
+) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("gagal mulai transaksi ganti password: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE users SET
+			password = $1,
+			must_change_password = $2,
+			token_version = token_version + 1,
+			updated_at = NOW()
+		WHERE id = $3 AND deleted_at IS NULL
+	`, hashedPassword, mustChange, id)
+	if err != nil {
+		return fmt.Errorf("gagal update password: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+		return fmt.Errorf("gagal mencabut refresh token: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("gagal commit ganti password: %w", err)
+	}
+	return nil
+}
+
 // UpdateLastLogin update waktu login terakhir.
 func (r *userRepository) UpdateLastLogin(ctx context.Context, id int) error {
 	query := `
@@ -362,7 +405,8 @@ func (r *userRepository) SoftDelete(ctx context.Context, id, deletedBy int) erro
 		UPDATE users SET
 			deleted_at = NOW(),
 			deleted_by = $1,
-			updated_at = NOW()
+			updated_at = NOW(),
+			token_version = token_version + 1
 		WHERE id = $2 AND deleted_at IS NULL
 	`
 
@@ -450,6 +494,7 @@ func (r *userRepository) FindAllWithFilter(
 			&u.UpdatedBy,
 			&u.DeletedAt,
 			&u.DeletedBy,
+			&u.TokenVersion,
 		); err != nil {
 			return nil, 0, fmt.Errorf("gagal scan user: %w", err)
 		}
@@ -469,7 +514,8 @@ func (r *userRepository) UpdateRole(ctx context.Context, id int, role string, up
 		UPDATE users SET
 			role = $1,
 			updated_by = $2,
-			updated_at = NOW()
+			updated_at = NOW(),
+			token_version = token_version + 1
 		WHERE id = $3 AND deleted_at IS NULL
 	`
 
@@ -491,7 +537,8 @@ func (r *userRepository) UpdateStatus(ctx context.Context, id int, isActive bool
 		UPDATE users SET
 			is_active = $1,
 			updated_by = $2,
-			updated_at = NOW()
+			updated_at = NOW(),
+			token_version = token_version + 1
 		WHERE id = $3 AND deleted_at IS NULL
 	`
 
@@ -515,24 +562,35 @@ func (r *userRepository) ResetPassword(
 	mustChange bool,
 	updatedBy int,
 ) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("gagal mulai transaksi reset password: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	query := `
 		UPDATE users SET
 			password = $1,
 			must_change_password = $2,
 			updated_by = $3,
-			updated_at = NOW()
+			updated_at = NOW(),
+			token_version = token_version + 1
 		WHERE id = $4 AND deleted_at IS NULL
 	`
-
-	commandTag, err := r.db.Exec(ctx, query, hashedPassword, mustChange, updatedBy, id)
+	commandTag, err := tx.Exec(ctx, query, hashedPassword, mustChange, updatedBy, id)
 	if err != nil {
 		return fmt.Errorf("gagal reset password: %w", err)
 	}
-
 	if commandTag.RowsAffected() == 0 {
 		return pgx.ErrNoRows
 	}
 
+	if _, err := tx.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, id); err != nil {
+		return fmt.Errorf("gagal mencabut refresh token: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("gagal commit reset password: %w", err)
+	}
 	return nil
 }
 

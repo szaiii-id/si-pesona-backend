@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/service"
@@ -12,104 +13,134 @@ import (
 	"github.com/go-chi/chi/v5"
 )
 
-// ==========================================
-// 1. STRUCT & CONSTRUCTOR
-// ==========================================
+const (
+	mimeDOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+	mimePDF  = "application/pdf"
+)
+
 type CutiCetakHandler struct {
-	service service.CutiCetakService
+	service   service.CutiCetakService
+	pengajuan service.PengajuanCutiService
 }
 
-func NewCutiCetakHandler(service service.CutiCetakService) *CutiCetakHandler {
-	return &CutiCetakHandler{
-		service: service,
+// NewCutiCetakHandler menerima pengajuanService secara opsional untuk
+// memeriksa kepemilikan cuti. Di aplikasi nyata parameter ini selalu diisi.
+func NewCutiCetakHandler(svc service.CutiCetakService, pengajuan ...service.PengajuanCutiService) *CutiCetakHandler {
+	h := &CutiCetakHandler{service: svc}
+	if len(pengajuan) > 0 {
+		h.pengajuan = pengajuan[0]
 	}
+	return h
 }
 
-// ==========================================
-// 2. REGISTRASI ROUTING
-// ==========================================
-// PENTING: TIDAK pakai r.Route("/cuti", ...) karena sudah dipakai
-// oleh PengajuanCutiHandler. Daftarkan langsung ke parent router.
 func (h *CutiCetakHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/cuti/{id}/cetak-surat", h.CetakSurat)
 	r.Get("/cuti/{id}/cetak-formulir", h.CetakFormulir)
 }
 
-// ==========================================
-// 3. HANDLER: CETAK SURAT IZIN CUTI
-// ==========================================
 func (h *CutiCetakHandler) CetakSurat(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(chi.URLParam(r, "id"), "id")
-	if err != nil {
-		response.Error(w, err)
-		return
-	}
-
-	ctx, cancel := withTimeout(r)
-	defer cancel()
-
-	buf, filename, err := h.service.CetakSurat(ctx, id)
-	if err != nil {
-		response.Error(w, err)
-		return
-	}
-
-	// Set header untuk download DOCX
-	w.Header().Set(
-		"Content-Type",
-		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	)
-	w.Header().Set(
-		"Content-Disposition",
-		fmt.Sprintf(`attachment; filename="%s"`, filename),
-	)
-	w.Header().Set("Content-Length", fmt.Sprintf("%d", buf.Len()))
-	w.Header().Set("Cache-Control", "no-store")
-
-	// Tulis buffer ke response
-	if _, err := w.Write(buf.Bytes()); err != nil {
-		log.Printf("[CetakSurat] gagal write response: %v", err)
-	}
+	h.serveDocument(w, r, "surat")
 }
 
-// ==========================================
-// 4. HANDLER: CETAK FORMULIR PERMINTAAN CUTI
-// ==========================================
 func (h *CutiCetakHandler) CetakFormulir(w http.ResponseWriter, r *http.Request) {
+	h.serveDocument(w, r, "formulir")
+}
+
+func (h *CutiCetakHandler) serveDocument(w http.ResponseWriter, r *http.Request, kind string) {
 	id, err := parseID(chi.URLParam(r, "id"), "id")
 	if err != nil {
 		response.Error(w, err)
+		return
+	}
+	if err := h.authorize(r, id); err != nil {
+		response.Error(w, err)
+		return
+	}
+
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "docx"
+	}
+	if format != "docx" && format != "pdf" {
+		response.Error(w, apperror.NewBadRequest("format harus docx atau pdf"))
 		return
 	}
 
 	ctx, cancel := withTimeout(r)
 	defer cancel()
 
-	buf, filename, err := h.service.CetakFormulir(ctx, id)
-	if err != nil {
-		response.Error(w, err)
-		return
+	var (
+		buf interface {
+			Bytes() []byte
+			Len() int
+		}
+		name string
+	)
+	if kind == "surat" {
+		if format == "pdf" {
+			b, filename, callErr := h.service.CetakSuratPDF(ctx, id)
+			if callErr != nil {
+				response.Error(w, callErr)
+				return
+			}
+			buf, name = b, filename
+		} else {
+			b, filename, callErr := h.service.CetakSurat(ctx, id)
+			if callErr != nil {
+				response.Error(w, callErr)
+				return
+			}
+			buf, name = b, filename
+		}
+	} else {
+		if format == "pdf" {
+			b, filename, callErr := h.service.CetakFormulirPDF(ctx, id)
+			if callErr != nil {
+				response.Error(w, callErr)
+				return
+			}
+			buf, name = b, filename
+		} else {
+			b, filename, callErr := h.service.CetakFormulir(ctx, id)
+			if callErr != nil {
+				response.Error(w, callErr)
+				return
+			}
+			buf, name = b, filename
+		}
 	}
 
-	// Set header untuk download DOCX
-	w.Header().Set(
-		"Content-Type",
-		"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-	)
-	w.Header().Set(
-		"Content-Disposition",
-		fmt.Sprintf(`attachment; filename="%s"`, filename),
-	)
+	contentType := mimeDOCX
+	if format == "pdf" {
+		contentType = mimePDF
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, name))
 	w.Header().Set("Content-Length", fmt.Sprintf("%d", buf.Len()))
 	w.Header().Set("Cache-Control", "no-store")
-
-	// Tulis buffer ke response
 	if _, err := w.Write(buf.Bytes()); err != nil {
-		log.Printf("[CetakFormulir] gagal write response: %v", err)
+		log.Printf("[Cetak %s] gagal write response: %v", kind, err)
 	}
 }
 
-// ==========================================
-// 5. SILENCER: apperror (biar import dipakai)
-// ==========================================
-var _ = apperror.ErrNotFound
+func (h *CutiCetakHandler) authorize(r *http.Request, pengajuanID int) error {
+	if h.pengajuan == nil {
+		return nil
+	}
+	role := GetRole(r.Context())
+	if role == "admin" || role == "operator" || role == "pimpinan" {
+		return nil
+	}
+	pengajuan, err := h.pengajuan.GetByID(r.Context(), pengajuanID)
+	if err != nil {
+		return err
+	}
+	pegawaiID := GetPegawaiID(r.Context())
+	if pegawaiID == 0 {
+		return apperror.ErrForbidden
+	}
+	if pengajuan.PegawaiID != pegawaiID {
+		return apperror.ErrForbidden
+	}
+	return nil
+}

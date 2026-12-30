@@ -381,8 +381,12 @@ func (s *kuotaCutiService) TriggerCarryOver(ctx context.Context, tahunBaru int) 
 // 13. HELPER: TENTUKAN KATEGORI PEGAWAI
 // ==========================================
 func (s *kuotaCutiService) determineKategoriPegawai(ctx context.Context, pegawaiID int) string {
-	// Default PNS
-	// TODO: cek dari riwayat_golongan aktif kalau perlu
+	lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawaiID)
+	if err == nil && lengkap != nil {
+		if kategori := strings.ToUpper(strings.TrimSpace(lengkap.GolonganKategori)); kategori != "" {
+			return kategori
+		}
+	}
 	return "PNS"
 }
 

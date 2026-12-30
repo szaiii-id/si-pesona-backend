@@ -3,29 +3,34 @@ package config
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/joho/godotenv"
 )
 
-// ==========================================
-// TIPE CONFIG
-// ==========================================
+// Config menyimpan seluruh konfigurasi runtime yang dibaca dari environment.
 type Config struct {
-	DatabaseURL    string
-	Port           string
-	JWTSecret      string
-	JWTExpiryHours string
-	AppEnv         string
-	TemplateDir    string // ← TAMBAH (untuk cetak DOCX)
+	DatabaseURL string
+	Port        string
+	AppEnv      string
 
-	// Instansi (untuk cetak surat)
-	Instansi InstansiConfig
+	JWTSecret          string
+	AccessTokenTTL     time.Duration
+	RefreshTokenTTL    time.Duration
+	CORSAllowedOrigins []string
+
+	TemplateDir      string
+	GotenbergURL     string
+	GotenbergTimeout time.Duration
+	MaxRequestBytes  int64
+	RateLimitLogin   int
+	RateLimitRefresh int
+	RateLimitWindow  time.Duration
+	Instansi         InstansiConfig
 }
 
-// ==========================================
-// INSTANSI CONFIG
-// ==========================================
 type InstansiConfig struct {
 	Pemprov              string
 	Dinas                string
@@ -38,31 +43,28 @@ type InstansiConfig struct {
 	KodeInstansiSurat    string
 }
 
-// ==========================================
-// GLOBAL SINGLETON
-// ==========================================
-var globalCfg *Config
-
-// ==========================================
-// LOAD: BACA ENV + VALIDASI
-// ==========================================
 func Load() (*Config, error) {
-	// 1. Load .env
-	for _, path := range []string{".env", "../.env", "../../.env"} {
+	for _, path := range []string{".env", "../.env"} {
 		if err := godotenv.Load(path); err == nil {
 			break
 		}
 	}
 
-	// 2. Baca env
 	cfg := &Config{
-		DatabaseURL:    os.Getenv("DATABASE_URL"),
-		Port:           os.Getenv("PORT"),
-		JWTSecret:      os.Getenv("JWT_SECRET"),
-		JWTExpiryHours: os.Getenv("JWT_EXPIRY_HOURS"),
-		AppEnv:         os.Getenv("APP_ENV"),
-		TemplateDir:    os.Getenv("TEMPLATE_DIR"), // ← TAMBAH
-
+		DatabaseURL:        os.Getenv("DATABASE_URL"),
+		Port:               envDefault("PORT", "8080"),
+		AppEnv:             envDefault("APP_ENV", "development"),
+		JWTSecret:          os.Getenv("JWT_SECRET"),
+		AccessTokenTTL:     envDuration("JWT_ACCESS_TTL", 15*time.Minute),
+		RefreshTokenTTL:    envDuration("REFRESH_TOKEN_TTL", 14*24*time.Hour),
+		CORSAllowedOrigins: envList("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"),
+		TemplateDir:        envDefault("TEMPLATE_DIR", "templates"),
+		GotenbergURL:       strings.TrimRight(os.Getenv("GOTENBERG_URL"), "/"),
+		GotenbergTimeout:   envDuration("GOTENBERG_TIMEOUT", 30*time.Second),
+		MaxRequestBytes:    envInt64("MAX_REQUEST_BYTES", 10<<20),
+		RateLimitLogin:     envInt("RATE_LIMIT_LOGIN", 10),
+		RateLimitRefresh:   envInt("RATE_LIMIT_REFRESH", 30),
+		RateLimitWindow:    envDuration("RATE_LIMIT_WINDOW", time.Minute),
 		Instansi: InstansiConfig{
 			Pemprov:              os.Getenv("INSTANSI_PEMPROV"),
 			Dinas:                os.Getenv("INSTANSI_DINAS"),
@@ -76,74 +78,85 @@ func Load() (*Config, error) {
 		},
 	}
 
-	// 3. Default untuk yang opsional
-	if cfg.Port == "" {
-		cfg.Port = "8080"
-	}
-	if cfg.JWTExpiryHours == "" {
-		cfg.JWTExpiryHours = "24"
-	}
-	if cfg.AppEnv == "" {
-		cfg.AppEnv = "development"
-	}
-	if cfg.TemplateDir == "" {
-		cfg.TemplateDir = "templates" // ← default
-	}
-
-	// 4. Validasi
 	if err := cfg.validate(); err != nil {
 		return nil, err
 	}
-
-	// 5. Simpan ke global singleton
-	globalCfg = cfg
-
 	return cfg, nil
 }
 
-// ==========================================
-// VALIDATE
-// ==========================================
 func (c *Config) validate() error {
 	var missing []string
-
 	if c.DatabaseURL == "" {
 		missing = append(missing, "DATABASE_URL")
 	}
 	if c.JWTSecret == "" {
 		missing = append(missing, "JWT_SECRET")
 	}
-
 	if len(missing) > 0 {
-		return fmt.Errorf(
-			"environment variable wajib belum di-set: %s",
-			strings.Join(missing, ", "),
-		)
+		return fmt.Errorf("environment variable wajib belum di-set: %s", strings.Join(missing, ", "))
 	}
-
 	if len(c.JWTSecret) < 32 {
-		return fmt.Errorf(
-			"JWT_SECRET terlalu pendek (%d karakter), minimal 32 karakter",
-			len(c.JWTSecret),
-		)
+		return fmt.Errorf("JWT_SECRET terlalu pendek (%d karakter), minimal 32 karakter", len(c.JWTSecret))
 	}
-
+	if len(c.CORSAllowedOrigins) == 0 {
+		return fmt.Errorf("CORS_ALLOWED_ORIGINS minimal berisi satu origin")
+	}
 	return nil
 }
 
-// ==========================================
-// GET — ambil config global (singleton)
-// ==========================================
-func Get() *Config {
-	if globalCfg == nil {
-		panic("config belum di-load. Panggil config.Load() di main.go")
+func (c *Config) IsProduction() bool { return c.AppEnv == "production" }
+
+func envDefault(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
 	}
-	return globalCfg
+	return fallback
 }
 
-// ==========================================
-// GET INSTANSI — shortcut
-// ==========================================
-func GetInstansi() InstansiConfig {
-	return Get().Instansi
+func envList(key, fallback string) []string {
+	raw := envDefault(key, fallback)
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if v := strings.TrimSpace(p); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+func envDuration(key string, fallback time.Duration) time.Duration {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return fallback
+	}
+	return d
+}
+
+func envInt(key string, fallback int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
+}
+
+func envInt64(key string, fallback int64) int64 {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n <= 0 {
+		return fallback
+	}
+	return n
 }

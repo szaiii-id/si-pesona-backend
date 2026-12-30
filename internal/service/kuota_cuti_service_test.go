@@ -417,6 +417,7 @@ func TestKuotaCutiService_GetByID(t *testing.T) {
 	t.Run("Happy Path - Ditemukan", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -452,6 +453,7 @@ func TestKuotaCutiService_GetByID(t *testing.T) {
 	t.Run("Happy Path - Sisa clamp ke 0 (terpakai > kuota)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -473,6 +475,7 @@ func TestKuotaCutiService_GetByID(t *testing.T) {
 	t.Run("Negative Path - Not Found", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -488,6 +491,7 @@ func TestKuotaCutiService_GetByID(t *testing.T) {
 	t.Run("Negative Path - Error DB generic", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -511,6 +515,7 @@ func TestKuotaCutiService_GetAll(t *testing.T) {
 	t.Run("Happy Path - Ada data", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -537,6 +542,7 @@ func TestKuotaCutiService_GetAll(t *testing.T) {
 	t.Run("Happy Path - Halaman 2, total 25", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -560,6 +566,7 @@ func TestKuotaCutiService_GetAll(t *testing.T) {
 	t.Run("Edge Case - Total 0", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -577,6 +584,7 @@ func TestKuotaCutiService_GetAll(t *testing.T) {
 	t.Run("Edge Case - Page negatif dinormalisasi", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -592,6 +600,7 @@ func TestKuotaCutiService_GetAll(t *testing.T) {
 	t.Run("Negative Path - Error DB", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -615,6 +624,7 @@ func TestKuotaCutiService_Update(t *testing.T) {
 	t.Run("Happy Path - Update berhasil", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -658,6 +668,7 @@ func TestKuotaCutiService_Update(t *testing.T) {
 	t.Run("Negative Path - Not Found", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -674,6 +685,7 @@ func TestKuotaCutiService_Update(t *testing.T) {
 	t.Run("Negative Path - Update error", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -691,6 +703,7 @@ func TestKuotaCutiService_Update(t *testing.T) {
 	t.Run("Negative Path - FK violation (23503)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -707,6 +720,7 @@ func TestKuotaCutiService_Update(t *testing.T) {
 	t.Run("Behavioral - FindByID dipanggil 2x", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -732,6 +746,7 @@ func TestKuotaCutiService_GenerateForPegawai(t *testing.T) {
 	t.Run("Happy Path - Generate kuota tahunan", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -763,6 +778,7 @@ func TestKuotaCutiService_GenerateForPegawai(t *testing.T) {
 	t.Run("Happy Path - Skip jenis cuti non-aktif", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -790,6 +806,7 @@ func TestKuotaCutiService_GenerateForPegawai(t *testing.T) {
 	t.Run("Happy Path - Skip jenis cuti kuota 0 (kecuali SAKIT)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -821,6 +838,7 @@ func TestKuotaCutiService_GenerateForPegawai(t *testing.T) {
 	t.Run("Negative Path - Pegawai tidak ditemukan", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -836,6 +854,7 @@ func TestKuotaCutiService_GenerateForPegawai(t *testing.T) {
 	t.Run("Negative Path - CreateBatch error", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -868,6 +887,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Happy Path - Insert kuota baru (belum ada)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -921,6 +941,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Happy Path - Update kuota yang sudah ada", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -963,6 +984,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Edge Case - Tidak ada pegawai", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -979,6 +1001,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Edge Case - Sisa N-1 di atas 6 (clamp ke 6)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -1013,6 +1036,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Edge Case - Sisa N-2 di atas 6 (clamp ke 6)", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -1048,6 +1072,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Negative Path - Error FindAll pegawai", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)
@@ -1064,6 +1089,7 @@ func TestKuotaCutiService_TriggerCarryOver(t *testing.T) {
 	t.Run("Negative Path - Jenis cuti TAHUNAN tidak ada", func(t *testing.T) {
 		mockRepo := new(MockKuotaCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForKuota)
+		mockPegawaiRepo.On("FindPegawaiLengkap", mock.Anything, mock.Anything).Return((*entity.PegawaiLengkap)(nil), pgx.ErrNoRows).Maybe()
 		mockJenisRepo := new(MockJenisCutiRepoForKuota)
 
 		svc := service.NewKuotaCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo)

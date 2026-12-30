@@ -32,6 +32,27 @@ func (m *MockAuthService) Login(ctx context.Context, req *dto.LoginRequest) (*dt
 	return nil, args.Error(1)
 }
 
+func (m *MockAuthService) Refresh(ctx context.Context, refreshToken string) (*dto.TokenResponse, error) {
+	args := m.Called(ctx, refreshToken)
+	if args.Get(0) != nil {
+		return args.Get(0).(*dto.TokenResponse), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
+func (m *MockAuthService) Logout(ctx context.Context, refreshToken string) error {
+	args := m.Called(ctx, refreshToken)
+	return args.Error(0)
+}
+
+func (m *MockAuthService) Authenticate(ctx context.Context, accessToken string) (*dto.AuthPrincipal, error) {
+	args := m.Called(ctx, accessToken)
+	if args.Get(0) != nil {
+		return args.Get(0).(*dto.AuthPrincipal), args.Error(1)
+	}
+	return nil, args.Error(1)
+}
+
 func (m *MockAuthService) ChangePassword(ctx context.Context, userID int, req *dto.ChangePasswordRequest) error {
 	args := m.Called(ctx, userID, req)
 	return args.Error(0)
@@ -77,7 +98,10 @@ func TestAuthHandler_Login(t *testing.T) {
 
 		reqBody := &dto.LoginRequest{NIP: "199001012015011001", Password: "rahasia123"}
 		mockResp := &dto.LoginResponse{
-			Token: "eyJhbGciOiJIUzI1NiIs...",
+			TokenResponse: dto.TokenResponse{
+				AccessToken: "eyJhbGciOiJIUzI1NiIs...", RefreshToken: "refresh-token",
+				TokenType: "Bearer", ExpiresIn: 900,
+			},
 			User: dto.UserResponse{
 				ID: 1, NIP: "199001012015011001", Role: "admin", IsActive: true,
 			},
@@ -93,30 +117,27 @@ func TestAuthHandler_Login(t *testing.T) {
 
 		require.Equal(t, http.StatusOK, w.Code)
 
-		cookies := w.Result().Cookies()
-		var jwtCookie *http.Cookie
-		for _, c := range cookies {
-			if c.Name == "jwt" {
-				jwtCookie = c
-				break
-			}
-		}
-		require.NotNil(t, jwtCookie, "cookie jwt harus di-set")
-		require.Equal(t, "eyJhbGciOiJIUzI1NiIs...", jwtCookie.Value)
-		require.True(t, jwtCookie.HttpOnly, "cookie harus HttpOnly")
-		require.Equal(t, "/", jwtCookie.Path)
-		require.Equal(t, 86400, jwtCookie.MaxAge)
+		require.Empty(t, w.Result().Cookies(), "login tidak boleh men-set cookie")
+		var respBody map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &respBody))
+		data := respBody["data"].(map[string]any)
+		require.Equal(t, "eyJhbGciOiJIUzI1NiIs...", data["access_token"])
+		require.Equal(t, "refresh-token", data["refresh_token"])
+		require.Equal(t, "Bearer", data["token_type"])
 
 		mockSvc.AssertExpectations(t)
 	})
 
-	t.Run("Happy Path - Response HANYA berisi user (tanpa token)", func(t *testing.T) {
+	t.Run("Happy Path - Response berisi token dan user", func(t *testing.T) {
 		mockSvc := new(MockAuthService)
 		router := setupTestAuthRouter(mockSvc)
 
 		reqBody := &dto.LoginRequest{NIP: "199001012015011001", Password: "rahasia123"}
 		mockResp := &dto.LoginResponse{
-			Token: "eyJhbGciOiJIUzI1NiIs...",
+			TokenResponse: dto.TokenResponse{
+				AccessToken: "eyJhbGciOiJIUzI1NiIs...", RefreshToken: "refresh-token",
+				TokenType: "Bearer", ExpiresIn: 900,
+			},
 			User: dto.UserResponse{
 				ID: 1, NIP: "199001012015011001", Role: "admin", IsActive: true,
 			},
@@ -139,9 +160,10 @@ func TestAuthHandler_Login(t *testing.T) {
 		data, ok := respBody["data"].(map[string]any)
 		require.True(t, ok, "response harus punya field 'data'")
 
-		_, hasToken := data["token"]
-		require.False(t, hasToken, "response body TIDAK boleh ada token (token di cookie)")
-
+		_, hasAccess := data["access_token"]
+		require.True(t, hasAccess, "response body harus ada access_token")
+		_, hasRefresh := data["refresh_token"]
+		require.True(t, hasRefresh, "response body harus ada refresh_token")
 		_, hasUser := data["user"]
 		require.True(t, hasUser, "response body harus ada user")
 
@@ -218,28 +240,20 @@ func TestAuthHandler_Login(t *testing.T) {
 // ==========================================
 
 func TestAuthHandler_Logout(t *testing.T) {
-	t.Run("Happy Path - Logout Hapus Cookie (HTTP 200)", func(t *testing.T) {
+	t.Run("Happy Path - Logout Mencabut Refresh Token (HTTP 200)", func(t *testing.T) {
 		mockSvc := new(MockAuthService)
 		router := setupTestAuthRouter(mockSvc)
+		mockSvc.On("Logout", mock.Anything, "refresh-token").Return(nil).Once()
 
-		req, _ := http.NewRequest(http.MethodPost, "/auth/logout", nil)
+		body := bytes.NewBufferString(`{"refresh_token":"refresh-token"}`)
+		req, _ := http.NewRequest(http.MethodPost, "/auth/logout", body)
 		w := httptest.NewRecorder()
 
 		router.ServeHTTP(w, req)
 
 		require.Equal(t, http.StatusOK, w.Code)
-
-		cookies := w.Result().Cookies()
-		var jwtCookie *http.Cookie
-		for _, c := range cookies {
-			if c.Name == "jwt" {
-				jwtCookie = c
-				break
-			}
-		}
-		require.NotNil(t, jwtCookie, "response logout harus set cookie jwt (untuk hapus)")
-		require.Equal(t, "", jwtCookie.Value, "cookie value harus kosong")
-		require.True(t, jwtCookie.MaxAge < 0, "cookie MaxAge harus negatif (hapus)")
+		require.Empty(t, w.Result().Cookies())
+		mockSvc.AssertExpectations(t)
 	})
 }
 

@@ -104,6 +104,15 @@ func (h *PengajuanCutiHandler) GetAll(w http.ResponseWriter, r *http.Request) {
 		Search:        r.URL.Query().Get("search"),
 	}
 
+	if !isCutiPrivileged(GetRole(r.Context())) {
+		pegawaiID, err := h.service.GetPegawaiIDByUserID(r.Context(), GetUserID(r.Context()))
+		if err != nil || pegawaiID == 0 {
+			response.JSON(w, http.StatusForbidden, "Akun Anda tidak terhubung dengan data pegawai", nil)
+			return
+		}
+		filter.PegawaiID = pegawaiID
+	}
+
 	page := parseIntQueryCuti(r, "page", 1)
 	limit := parseIntQueryCuti(r, "limit", 10)
 
@@ -131,8 +140,19 @@ func (h *PengajuanCutiHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
+	if !isCutiPrivileged(GetRole(r.Context())) {
+		pegawaiID, err := h.service.GetPegawaiIDByUserID(r.Context(), GetUserID(r.Context()))
+		if err != nil || pegawaiID == 0 || res.PegawaiID != pegawaiID {
+			response.Error(w, apperror.ErrForbidden)
+			return
+		}
+	}
 
 	response.JSON(w, http.StatusOK, "Berhasil mengambil data pengajuan cuti", res)
+}
+
+func isCutiPrivileged(role string) bool {
+	return role == "admin" || role == "operator" || role == "pimpinan"
 }
 
 // ==========================================
@@ -164,7 +184,7 @@ func (h *PengajuanCutiHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// ==========================================
 	// Admin     → boleh edit pengajuan siapa saja
 	// Non-admin → hanya boleh edit pengajuan sendiri
-	if userRole != "admin" {
+	if userRole != "admin" && userRole != "operator" {
 		pengajuan, err := h.service.GetByID(r.Context(), id)
 		if err != nil {
 			response.Error(w, err)
@@ -212,7 +232,7 @@ func (h *PengajuanCutiHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	// ==========================================
 	// Admin     → boleh hapus pengajuan siapa saja
 	// Non-admin → hanya boleh hapus pengajuan sendiri
-	if userRole != "admin" {
+	if userRole != "admin" && userRole != "operator" {
 		pengajuan, err := h.service.GetByID(r.Context(), id)
 		if err != nil {
 			response.Error(w, err)

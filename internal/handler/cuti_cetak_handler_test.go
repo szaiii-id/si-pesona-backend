@@ -48,6 +48,26 @@ func (m *MockCutiCetakService) CetakFormulir(
 	return args.Get(0).(*bytes.Buffer), args.String(1), args.Error(2)
 }
 
+func (m *MockCutiCetakService) CetakSuratPDF(
+	ctx context.Context, pengajuanID int,
+) (*bytes.Buffer, string, error) {
+	args := m.Called(ctx, pengajuanID)
+	if args.Get(0) == nil {
+		return nil, "", args.Error(2)
+	}
+	return args.Get(0).(*bytes.Buffer), args.String(1), args.Error(2)
+}
+
+func (m *MockCutiCetakService) CetakFormulirPDF(
+	ctx context.Context, pengajuanID int,
+) (*bytes.Buffer, string, error) {
+	args := m.Called(ctx, pengajuanID)
+	if args.Get(0) == nil {
+		return nil, "", args.Error(2)
+	}
+	return args.Get(0).(*bytes.Buffer), args.String(1), args.Error(2)
+}
+
 // ==========================================
 // 2. HELPERS
 // ==========================================

@@ -2,23 +2,23 @@ package dto
 
 import "time"
 
-// ==========================================
-// REQUEST
-// ==========================================
-
 type LoginRequest struct {
 	NIP      string `json:"nip" validate:"required"`
 	Password string `json:"password" validate:"required"`
+}
+
+type RefreshRequest struct {
+	RefreshToken string `json:"refresh_token" validate:"required"`
+}
+
+type LogoutRequest struct {
+	RefreshToken string `json:"refresh_token" validate:"required"`
 }
 
 type ChangePasswordRequest struct {
 	OldPassword string `json:"old_password" validate:"required,min=8"`
 	NewPassword string `json:"new_password" validate:"required,min=8,max=100"`
 }
-
-// ==========================================
-// RESPONSE
-// ==========================================
 
 type UserResponse struct {
 	ID                 int        `json:"id"`
@@ -32,9 +32,27 @@ type UserResponse struct {
 	CreatedAt          time.Time  `json:"created_at"`
 }
 
+type TokenResponse struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+	TokenType    string `json:"token_type"`
+	ExpiresIn    int    `json:"expires_in"`
+}
+
 type LoginResponse struct {
-	Token string       `json:"token"`
-	User  UserResponse `json:"user"`
+	TokenResponse
+	User UserResponse `json:"user"`
+}
+
+type AuthPrincipal struct {
+	ID                 int
+	PegawaiID          int
+	NIP                string
+	Nama               string
+	Role               string
+	IsActive           bool
+	MustChangePassword bool
+	TokenVersion       int
 }
 
 type UserListResponse struct {

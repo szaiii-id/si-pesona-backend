@@ -569,6 +569,15 @@ func (m *MockUserRepoForPengajuan) Update(
 	return args.Error(0)
 }
 
+func (m *MockUserRepoForPengajuan) UpdatePassword(
+	ctx context.Context,
+	id int,
+	hashedPassword string,
+	mustChange bool,
+) error {
+	return nil
+}
+
 func (m *MockUserRepoForPengajuan) UpdateLastLogin(
 	ctx context.Context,
 	id int,

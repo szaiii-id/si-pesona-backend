@@ -194,6 +194,10 @@ func (m *MockUserRepository) Update(ctx context.Context, user *entity.User) erro
 	return args.Error(0)
 }
 
+func (m *MockUserRepository) UpdatePassword(ctx context.Context, id int, hashedPassword string, mustChange bool) error {
+	return nil
+}
+
 func (m *MockUserRepository) UpdateLastLogin(ctx context.Context, id int) error {
 	args := m.Called(ctx, id)
 	return args.Error(0)

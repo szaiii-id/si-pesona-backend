@@ -1,0 +1,74 @@
+name: Backend CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: sipesona_dev
+          POSTGRES_PASSWORD: sipesona04!
+          POSTGRES_DB: sipesona_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sipesona_dev -d sipesona_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgres://sipesona_dev:sipesona04!@localhost:5432/sipesona_test?sslmode=disable
+      TEST_DATABASE_URL: postgres://sipesona_dev:sipesona04!@localhost:5432/sipesona_test?sslmode=disable
+      JWT_SECRET: ci-test-secret-minimal-32-karakter-panjang-untuk-testing
+      JWT_ACCESS_TTL: 15m
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
+      - name: Build
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o /tmp/api ./cmd/api
+          CGO_ENABLED=0 go build -trimpath -o /tmp/seed ./cmd/seed
+      - name: Build Docker image
+        run: docker build -t si-pesona-backend:ci .
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/si-pesona-backend:edge
+            ghcr.io/${{ github.repository_owner }}/si-pesona-backend:${{ github.sha }}

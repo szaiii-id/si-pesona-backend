@@ -5,13 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
+	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/config"
 	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/platform/converter"
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/utils/cuti"
 
@@ -24,6 +27,8 @@ import (
 type CutiCetakService interface {
 	CetakSurat(ctx context.Context, id int) (*bytes.Buffer, string, error)
 	CetakFormulir(ctx context.Context, id int) (*bytes.Buffer, string, error)
+	CetakSuratPDF(ctx context.Context, id int) (*bytes.Buffer, string, error)
+	CetakFormulirPDF(ctx context.Context, id int) (*bytes.Buffer, string, error)
 }
 
 // ==========================================
@@ -35,6 +40,18 @@ type cutiCetakService struct {
 	jenisCutiRepo repository.JenisCutiRepository
 	kuotaRepo     repository.KuotaCutiRepository
 	templateDir   string
+	converter     converter.Converter
+	instansi      config.InstansiConfig
+}
+
+type CutiCetakOption func(*cutiCetakService)
+
+func WithConverter(c converter.Converter) CutiCetakOption {
+	return func(s *cutiCetakService) { s.converter = c }
+}
+
+func WithInstansi(i config.InstansiConfig) CutiCetakOption {
+	return func(s *cutiCetakService) { s.instansi = i }
 }
 
 // ==========================================
@@ -46,14 +63,19 @@ func NewCutiCetakService(
 	jenisCutiRepo repository.JenisCutiRepository,
 	kuotaRepo repository.KuotaCutiRepository,
 	templateDir string,
+	opts ...CutiCetakOption,
 ) CutiCetakService {
-	return &cutiCetakService{
+	s := &cutiCetakService{
 		pengajuanRepo: pengajuanRepo,
 		pegawaiRepo:   pegawaiRepo,
 		jenisCutiRepo: jenisCutiRepo,
 		kuotaRepo:     kuotaRepo,
 		templateDir:   templateDir,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // ==========================================
@@ -75,7 +97,7 @@ func (s *cutiCetakService) CetakSurat(ctx context.Context, id int) (*bytes.Buffe
 	defer doc.Close()
 
 	// --- 3. Susun replacements ---
-	instansi := config.GetInstansi()
+	instansi := s.instansi
 
 	replacements := map[string]string{
 		"{{jenis_cuti_upper}}": strings.ToUpper(data.JenisCuti.Nama),
@@ -156,7 +178,7 @@ func (s *cutiCetakService) CetakFormulir(ctx context.Context, id int) (*bytes.Bu
 	sisaNRumus := data.Pengajuan.SisaNRumus
 
 	// --- 5. Susun replacements ---
-	instansi := config.GetInstansi()
+	instansi := s.instansi
 
 	replacements := map[string]string{
 		"{{kota}}":                instansi.Kota,
@@ -221,6 +243,37 @@ func (s *cutiCetakService) CetakFormulir(ctx context.Context, id int) (*bytes.Bu
 	filename := fmt.Sprintf("formulir-permintaan-cuti-%s-%s.docx", namaFile, tanggal)
 
 	return &buf, filename, nil
+}
+
+// ==========================================
+// 5b. CETAK PDF — DOCX dirender lalu dikonversi
+// ==========================================
+func (s *cutiCetakService) CetakSuratPDF(ctx context.Context, id int) (*bytes.Buffer, string, error) {
+	buf, filename, err := s.CetakSurat(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return s.convertToPDF(ctx, buf, filename)
+}
+
+func (s *cutiCetakService) CetakFormulirPDF(ctx context.Context, id int) (*bytes.Buffer, string, error) {
+	buf, filename, err := s.CetakFormulir(ctx, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return s.convertToPDF(ctx, buf, filename)
+}
+
+func (s *cutiCetakService) convertToPDF(ctx context.Context, docxBuf *bytes.Buffer, filename string) (*bytes.Buffer, string, error) {
+	if s.converter == nil {
+		return nil, "", apperror.ErrServiceUnavailable
+	}
+	pdf, err := s.converter.ConvertDOCXToPDF(ctx, filename, docxBuf.Bytes())
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %v", apperror.ErrServiceUnavailable, err)
+	}
+	pdfName := strings.TrimSuffix(filename, filepath.Ext(filename)) + ".pdf"
+	return bytes.NewBuffer(pdf), pdfName, nil
 }
 
 // ==========================================
@@ -317,7 +370,7 @@ func (s *cutiCetakService) fetchData(ctx context.Context, id int) (*cetakData, e
 	}
 
 	if err := s.fetchPejabat(ctx, data, pegawaiLengkap); err != nil {
-		fmt.Printf("[CetakSurat] gagal fetch pejabat: %v\n", err)
+		slog.Warn("gagal mengambil data pejabat untuk cetak cuti", "pengajuan_id", id, "error", err)
 	}
 
 	return data, nil
@@ -342,8 +395,8 @@ func (s *cutiCetakService) fetchPejabat(
 	if err != nil {
 		return fmt.Errorf("gagal fetch hierarki satker: %w", err)
 	}
-	fmt.Printf("[DEBUG-fetchPejabat] satkerID=%d, selfID=%d, parentID=%d, rootID=%d, err=%v\n",
-		pegawaiLengkap.SatuanKerjaID, selfID, parentID, rootID, err)
+	_ = parentID
+	_ = rootID
 
 	// ==========================================
 	// ✅ GUARD: Skip kalau satkerID = 0 (data satker tidak valid)

@@ -78,6 +78,23 @@ func Error(w http.ResponseWriter, err error) {
 		message = "Request dibatalkan"
 		shouldLog = false
 
+	// ═══ BUSINESS ERRORS (pesan spesifik) ═══
+	case errors.As(err, new(*apperror.BusinessError)):
+		var be *apperror.BusinessError
+		if errors.As(err, &be) {
+			switch {
+			case errors.Is(err, apperror.ErrDuplicateData):
+				statusCode = http.StatusConflict
+			case errors.Is(err, apperror.ErrForbidden):
+				statusCode = http.StatusForbidden
+			case errors.Is(err, apperror.ErrUnauthorized):
+				statusCode = http.StatusUnauthorized
+			default:
+				statusCode = http.StatusBadRequest
+			}
+			message = be.Message
+		}
+
 	// ═══ APP ERRORS (EXISTING) ═══
 	case errors.Is(err, apperror.ErrNotFound):
 		statusCode = http.StatusNotFound // 404
@@ -103,6 +120,21 @@ func Error(w http.ResponseWriter, err error) {
 		statusCode = http.StatusForbidden // 403
 		message = err.Error()
 		shouldLog = false
+
+	case errors.Is(err, apperror.ErrPasswordChangeRequired):
+		statusCode = http.StatusForbidden
+		message = err.Error()
+		shouldLog = false
+
+	case errors.Is(err, apperror.ErrTooManyRequests):
+		statusCode = http.StatusTooManyRequests
+		message = err.Error()
+		shouldLog = false
+
+	case errors.Is(err, apperror.ErrServiceUnavailable):
+		statusCode = http.StatusServiceUnavailable
+		message = err.Error()
+		shouldLog = true
 
 	// ═══ UNKNOWN ERRORS → 500 + LOG ═══
 	default:

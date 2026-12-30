@@ -3,137 +3,116 @@ package token
 import (
 	"errors"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-// ==========================================
-// 1. KONSTANTA
-// ==========================================
 const (
-	// Default expiry kalau JWT_EXPIRY_HOURS tidak di-set di .env
-	DefaultExpiryHours = 24
-
-	// Environment variable keys
-	envJWTSecret      = "JWT_SECRET"
-	envJWTExpiryHours = "JWT_EXPIRY_HOURS"
+	DefaultAccessTokenTTL = 15 * time.Minute
+	Issuer                = "si-pesona"
 )
 
-// ==========================================
-// 2. ERROR
-// ==========================================
 var (
 	ErrInvalidToken  = errors.New("token tidak valid")
 	ErrExpiredToken  = errors.New("token sudah kadaluarsa")
 	ErrMissingSecret = errors.New("JWT_SECRET tidak di-set di environment")
 )
 
-// ==========================================
-// 3. CLAIMS STRUCT
-// ==========================================
-// Claims adalah payload yang disimpan di dalam JWT.
-// Field standar (exp, iat) disediakan oleh jwt.RegisteredClaims.
 type Claims struct {
-	UserID int    `json:"user_id"`
-	NIP    string `json:"nip"`
-	Role   string `json:"role"`
+	UserID       int    `json:"user_id"`
+	NIP          string `json:"nip"`
+	Role         string `json:"role"`
+	TokenVersion int    `json:"token_version"`
 	jwt.RegisteredClaims
 }
 
-// ==========================================
-// 4. HELPER: AMBIL SECRET
-// ==========================================
 func getSecret() ([]byte, error) {
-	secret := os.Getenv(envJWTSecret)
+	secret := os.Getenv("JWT_SECRET")
 	if secret == "" {
 		return nil, ErrMissingSecret
 	}
 	return []byte(secret), nil
 }
 
-// ==========================================
-// 5. HELPER: AMBIL EXPIRY
-// ==========================================
-func getExpiryDuration() time.Duration {
-	hours := DefaultExpiryHours
-	if v := os.Getenv(envJWTExpiryHours); v != "" {
-		if parsed, err := time.ParseDuration(v + "h"); err == nil {
-			hours = int(parsed.Hours())
-		}
-	}
-	return time.Duration(hours) * time.Hour
+func AccessTTL() time.Duration {
+	return accessTTL()
 }
 
-// ==========================================
-// 6. GENERATE TOKEN
-// ==========================================
-// GenerateToken membuat JWT baru untuk user.
-// Return: token string + error.
-func GenerateToken(userID int, nip, role string) (string, error) {
+func accessTTL() time.Duration {
+	if v := os.Getenv("JWT_ACCESS_TTL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	if v := os.Getenv("JWT_EXPIRY_HOURS"); v != "" {
+		if hours, err := strconv.Atoi(v); err == nil && hours > 0 {
+			return time.Duration(hours) * time.Hour
+		}
+	}
+	return DefaultAccessTokenTTL
+}
+
+// GenerateToken membuat access token JWT. Parameter tokenVersion bersifat opsional
+// agar kompatibel dengan pemanggil lama; default 0.
+func GenerateToken(userID int, nip, role string, tokenVersion ...int) (string, error) {
 	secret, err := getSecret()
 	if err != nil {
 		return "", err
 	}
+	version := 0
+	if len(tokenVersion) > 0 {
+		version = tokenVersion[0]
+	}
 
 	now := time.Now()
-	expiresAt := now.Add(getExpiryDuration())
-
 	claims := &Claims{
-		UserID: userID,
-		NIP:    nip,
-		Role:   role,
+		UserID:       userID,
+		NIP:          nip,
+		Role:         role,
+		TokenVersion: version,
 		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   strconv.Itoa(userID),
+			Issuer:    Issuer,
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(expiresAt),
-			Issuer:    "si-pesona",
+			NotBefore: jwt.NewNumericDate(now.Add(-5 * time.Second)),
+			ExpiresAt: jwt.NewNumericDate(now.Add(accessTTL())),
 		},
 	}
-
-	// Buat token dengan algoritma HS256
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-
-	// Tanda tangani dengan secret
-	signed, err := token.SignedString(secret)
-	if err != nil {
-		return "", err
-	}
-
-	return signed, nil
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
 }
 
-// ==========================================
-// 7. VALIDATE TOKEN
-// ==========================================
-// ValidateToken memverifikasi signature JWT dan mengembalikan claims.
-// Return: *Claims + error.
 func ValidateToken(tokenString string) (*Claims, error) {
+	if tokenString == "" {
+		return nil, ErrInvalidToken
+	}
 	secret, err := getSecret()
 	if err != nil {
 		return nil, err
 	}
 
 	claims := &Claims{}
-
-	token, err := jwt.ParseWithClaims(tokenString, claims, func(t *jwt.Token) (interface{}, error) {
-		// Pastikan algoritma yang dipakai adalah HMAC
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, ErrInvalidToken
-		}
-		return secret, nil
-	})
-
+	parsed, err := jwt.ParseWithClaims(
+		tokenString,
+		claims,
+		func(t *jwt.Token) (any, error) {
+			if t.Method.Alg() != jwt.SigningMethodHS256.Alg() {
+				return nil, ErrInvalidToken
+			}
+			return secret, nil
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(Issuer),
+	)
 	if err != nil {
-		// Cek apakah error karena expired
 		if errors.Is(err, jwt.ErrTokenExpired) {
 			return nil, ErrExpiredToken
 		}
 		return nil, ErrInvalidToken
 	}
-
-	if !token.Valid {
+	if !parsed.Valid {
 		return nil, ErrInvalidToken
 	}
-
 	return claims, nil
 }

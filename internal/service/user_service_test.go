@@ -122,6 +122,10 @@ func (m *UserRepositoryMockFull) Update(ctx context.Context, user *entity.User) 
 	return m.UpdateErr
 }
 
+func (m *UserRepositoryMockFull) UpdatePassword(ctx context.Context, id int, hashedPassword string, mustChange bool) error {
+	return m.UpdateErr
+}
+
 func (m *UserRepositoryMockFull) UpdateLastLogin(ctx context.Context, id int) error {
 	m.UpdateLastLoginCallCount++
 	return m.UpdateLastLoginErr

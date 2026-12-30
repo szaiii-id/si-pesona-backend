@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
+	"time"
 
 	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
@@ -16,35 +18,25 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// ==========================================
-// 1. KONTRAK INTERFACE
-// ==========================================
 type AuthService interface {
 	Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error)
+	Refresh(ctx context.Context, refreshToken string) (*dto.TokenResponse, error)
+	Logout(ctx context.Context, refreshToken string) error
+	Authenticate(ctx context.Context, accessToken string) (*dto.AuthPrincipal, error)
 	ChangePassword(ctx context.Context, userID int, req *dto.ChangePasswordRequest) error
 	GetByID(ctx context.Context, id int) (*dto.UserResponse, error)
 	GetAll(ctx context.Context, search string, page, limit int) (*dto.UserListResponse, error)
 }
 
-// ==========================================
-// 2. IMPLEMENTASI STRUCT
-// ==========================================
 type authService struct {
-	repo repository.UserRepository
+	repo        repository.UserRepository
+	refreshRepo repository.RefreshTokenRepository
 }
 
-// ==========================================
-// 3. CONSTRUCTOR
-// ==========================================
-func NewAuthService(repo repository.UserRepository) AuthService {
-	return &authService{
-		repo: repo,
-	}
+func NewAuthService(repo repository.UserRepository, refreshRepo repository.RefreshTokenRepository) AuthService {
+	return &authService{repo: repo, refreshRepo: refreshRepo}
 }
 
-// ==========================================
-// 4. KONSTANTA
-// ==========================================
 const (
 	DefaultRole  = "pegawai"
 	DefaultPage  = 1
@@ -52,36 +44,36 @@ const (
 	MaxLimit     = 100
 )
 
-// ==========================================
-// 5. HELPER: MAPPING ERROR POSTGRES
-// ==========================================
+func refreshTokenTTL() time.Duration {
+	if v := os.Getenv("REFRESH_TOKEN_TTL"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return 14 * 24 * time.Hour
+}
+
 func mapAuthError(err error) error {
 	if err == nil {
 		return nil
 	}
-
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperror.ErrNotFound
 	}
-
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
-		case "23505": // unique_violation
+		case "23505":
 			return apperror.ErrDuplicateData
-		case "23503": // foreign_key_violation
+		case "23503":
 			return apperror.ErrInvalidInput
-		case "23514": // check_violation ← TAMBAH
+		case "23514":
 			return apperror.ErrInvalidInput
 		}
 	}
-
 	return err
 }
 
-// ==========================================
-// 6. HELPER: NORMALISASI PAGINATION
-// ==========================================
 func normalizePagination(page, limit int) (int, int) {
 	if page < 1 {
 		page = DefaultPage
@@ -95,9 +87,6 @@ func normalizePagination(page, limit int) (int, int) {
 	return page, limit
 }
 
-// ==========================================
-// 7. HELPER MAPPER (Entity -> Response)
-// ==========================================
 func toUserResponse(u *entity.User) dto.UserResponse {
 	return dto.UserResponse{
 		ID:                 u.ID,
@@ -110,103 +99,197 @@ func toUserResponse(u *entity.User) dto.UserResponse {
 	}
 }
 
-// ==========================================
-// 8. KUMPULAN FUNGSI (METHOD)
-// ==========================================
+func (s *authService) issueRefreshToken(ctx context.Context, userID int, familyID string) (string, error) {
+	if s.refreshRepo == nil {
+		return "", apperror.ErrInternalServer
+	}
+	plain, hashed, err := token.GenerateRefreshToken()
+	if err != nil {
+		return "", err
+	}
+	if familyID == "" {
+		familyID, err = token.NewUUID()
+		if err != nil {
+			return "", err
+		}
+	}
+	row := &entity.RefreshToken{
+		UserID:    userID,
+		FamilyID:  familyID,
+		TokenHash: hashed,
+		ExpiresAt: time.Now().Add(refreshTokenTTL()),
+	}
+	if err := s.refreshRepo.Create(ctx, row); err != nil {
+		return "", mapAuthError(err)
+	}
+	return plain, nil
+}
 
-// Login memverifikasi kredensial dan mengembalikan JWT.
-//
-// Alur:
-//  1. Trim NIP
-//  2. Cari user (join ke pegawai) — repository sudah filter pegawai.deleted_at
-//  3. Cek user aktif
-//  4. Verifikasi password
-//  5. Update last_login_at
-//  6. Generate JWT
-//  7. Return token + user
 func (s *authService) Login(ctx context.Context, req *dto.LoginRequest) (*dto.LoginResponse, error) {
 	nip := strings.TrimSpace(req.NIP)
 
-	// Repository sudah filter `pegawai.deleted_at IS NULL`.
-	// Kalau pegawai soft-deleted → ErrNoRows → ErrUnauthorized.
 	user, err := s.repo.FindByNIP(ctx, nip)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			// Pesan generik — jangan bocorkan apakah NIP ada atau tidak
 			return nil, apperror.ErrUnauthorized
 		}
 		return nil, mapAuthError(err)
 	}
-
 	if !user.IsActive {
 		return nil, apperror.ErrForbidden
 	}
-
 	if !hash.CheckPassword(req.Password, user.Password) {
 		return nil, apperror.ErrUnauthorized
 	}
 
-	// Non-blocking — kalau error, login tetap sukses
 	_ = s.repo.UpdateLastLogin(ctx, user.ID)
 
-	tokenString, err := token.GenerateToken(user.ID, user.NIP, user.Role)
+	access, err := token.GenerateToken(user.ID, user.NIP, user.Role, user.TokenVersion)
+	if err != nil {
+		return nil, err
+	}
+	refresh, err := s.issueRefreshToken(ctx, user.ID, "")
 	if err != nil {
 		return nil, err
 	}
 
 	return &dto.LoginResponse{
-		Token: tokenString,
-		User:  toUserResponse(user),
+		TokenResponse: dto.TokenResponse{
+			AccessToken:  access,
+			RefreshToken: refresh,
+			TokenType:    "Bearer",
+			ExpiresIn:    int(token.AccessTTL().Seconds()),
+		},
+		User: toUserResponse(user),
 	}, nil
 }
 
-// ChangePassword mengubah password user yang sedang login.
-func (s *authService) ChangePassword(
-	ctx context.Context,
-	userID int,
-	req *dto.ChangePasswordRequest,
-) error {
+func (s *authService) Refresh(ctx context.Context, refreshToken string) (*dto.TokenResponse, error) {
+	if strings.TrimSpace(refreshToken) == "" || s.refreshRepo == nil {
+		return nil, apperror.ErrUnauthorized
+	}
+	hashValue := token.HashRefreshToken(refreshToken)
+	existing, err := s.refreshRepo.FindByHash(ctx, hashValue)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, apperror.ErrUnauthorized
+		}
+		return nil, mapAuthError(err)
+	}
+	if existing.RevokedAt != nil {
+		// Token lama dipakai ulang: cabut seluruh family.
+		_ = s.refreshRepo.RevokeFamily(ctx, existing.FamilyID)
+		return nil, apperror.ErrUnauthorized
+	}
+	if !existing.ExpiresAt.After(time.Now()) {
+		return nil, apperror.ErrUnauthorized
+	}
+
+	user, err := s.repo.FindByID(ctx, existing.UserID)
+	if err != nil {
+		return nil, apperror.ErrUnauthorized
+	}
+	if !user.IsActive {
+		return nil, apperror.ErrForbidden
+	}
+
+	access, err := token.GenerateToken(user.ID, user.NIP, user.Role, user.TokenVersion)
+	if err != nil {
+		return nil, err
+	}
+	plain, hashed, err := token.GenerateRefreshToken()
+	if err != nil {
+		return nil, err
+	}
+	next := &entity.RefreshToken{
+		UserID:    user.ID,
+		FamilyID:  existing.FamilyID,
+		TokenHash: hashed,
+		ExpiresAt: time.Now().Add(refreshTokenTTL()),
+	}
+	if err := s.refreshRepo.Rotate(ctx, existing.ID, next); err != nil {
+		if errors.Is(err, repository.ErrRefreshTokenReuse) {
+			return nil, apperror.ErrUnauthorized
+		}
+		return nil, mapAuthError(err)
+	}
+
+	return &dto.TokenResponse{
+		AccessToken:  access,
+		RefreshToken: plain,
+		TokenType:    "Bearer",
+		ExpiresIn:    int(token.AccessTTL().Seconds()),
+	}, nil
+}
+
+func (s *authService) Logout(ctx context.Context, refreshToken string) error {
+	if strings.TrimSpace(refreshToken) == "" || s.refreshRepo == nil {
+		return nil
+	}
+	if err := s.refreshRepo.RevokeByHash(ctx, token.HashRefreshToken(refreshToken)); err != nil {
+		return mapAuthError(err)
+	}
+	return nil
+}
+
+func (s *authService) Authenticate(ctx context.Context, accessToken string) (*dto.AuthPrincipal, error) {
+	claims, err := token.ValidateToken(accessToken)
+	if err != nil {
+		return nil, apperror.ErrUnauthorized
+	}
+	user, err := s.repo.FindByID(ctx, claims.UserID)
+	if err != nil {
+		return nil, apperror.ErrUnauthorized
+	}
+	if !user.IsActive {
+		return nil, apperror.ErrForbidden
+	}
+	if user.TokenVersion != claims.TokenVersion {
+		return nil, apperror.ErrUnauthorized
+	}
+	return &dto.AuthPrincipal{
+		ID:                 user.ID,
+		PegawaiID:          user.PegawaiID,
+		NIP:                user.NIP,
+		Nama:               user.Nama,
+		Role:               user.Role,
+		IsActive:           user.IsActive,
+		MustChangePassword: user.MustChangePassword,
+		TokenVersion:       user.TokenVersion,
+	}, nil
+}
+
+func (s *authService) ChangePassword(ctx context.Context, userID int, req *dto.ChangePasswordRequest) error {
 	user, err := s.repo.FindByID(ctx, userID)
 	if err != nil {
 		return mapAuthError(err)
 	}
-
 	if !hash.CheckPassword(req.OldPassword, user.Password) {
 		return apperror.ErrUnauthorized
 	}
-
 	hashedPassword, err := hash.HashPassword(req.NewPassword)
 	if err != nil {
 		return err
 	}
-
-	user.Password = hashedPassword
-	user.MustChangePassword = false
-
-	if err := s.repo.Update(ctx, user); err != nil {
+	if err := s.repo.UpdatePassword(ctx, userID, hashedPassword, false); err != nil {
 		return mapAuthError(err)
 	}
-
+	if s.refreshRepo != nil {
+		_ = s.refreshRepo.RevokeAllByUser(ctx, userID)
+	}
 	return nil
 }
 
-// GetByID mengambil data user berdasarkan ID.
 func (s *authService) GetByID(ctx context.Context, id int) (*dto.UserResponse, error) {
 	user, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, mapAuthError(err)
 	}
-
 	res := toUserResponse(user)
 	return &res, nil
 }
 
-// GetAll mengambil daftar user dengan search + pagination.
-func (s *authService) GetAll(
-	ctx context.Context,
-	search string,
-	page, limit int,
-) (*dto.UserListResponse, error) {
+func (s *authService) GetAll(ctx context.Context, search string, page, limit int) (*dto.UserListResponse, error) {
 	page, limit = normalizePagination(page, limit)
 	offset := (page - 1) * limit
 	search = strings.TrimSpace(search)
@@ -215,24 +298,18 @@ func (s *authService) GetAll(
 	if err != nil {
 		return nil, mapAuthError(err)
 	}
-
 	items := make([]dto.UserResponse, 0, len(list))
 	for _, u := range list {
 		items = append(items, toUserResponse(u))
 	}
-
 	totalPages := 0
 	if total > 0 {
 		totalPages = (total + limit - 1) / limit
 	}
-
 	return &dto.UserListResponse{
 		Data: items,
 		Pagination: dto.Pagination{
-			Page:       page,
-			Limit:      limit,
-			Total:      total,
-			TotalPages: totalPages,
+			Page: page, Limit: limit, Total: total, TotalPages: totalPages,
 		},
 	}, nil
 }

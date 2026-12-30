@@ -1,0 +1,88 @@
+# SI-PESONA Backend
+
+REST API Go untuk SI-PESONA (modular monolith) dengan PostgreSQL.
+
+## Arsitektur
+
+- `cmd/api`: composition root dan HTTP server.
+- `cmd/seed`: seeder data awal.
+- `internal/platform`: konfigurasi, database, converter Gotenberg.
+- `internal/handler`, `internal/service`, `internal/repository`, `internal/entity`, `internal/dto`: pemisahan HTTP, aturan bisnis, akses data, dan kontrak.
+- `internal/utils/token`: JWT access token dan refresh token opaque.
+- `migrations`: migrasi PostgreSQL (`golang-migrate`).
+- `templates`: template dokumen Word.
+- `api/openapi.yaml`: kontrak API.
+- Backend tidak lagi menyajikan frontend; tidak ada embed SPA.
+
+## Autentikasi
+
+- `POST /api/v1/auth/login` mengembalikan `access_token`, `refresh_token`, `token_type`, `expires_in`, dan `user`.
+- Access token JWT berumur pendek (default 15 menit).
+- Refresh token opaque 256-bit disimpan sebagai hash SHA-256 di tabel `refresh_tokens`, berotasi tiap refresh, dan mendeteksi reuse.
+- `POST /api/v1/auth/refresh` merotasi token.
+- `POST /api/v1/auth/logout` mencabut refresh token.
+- Ganti password mencabut seluruh sesi dan menaikkan `users.token_version`.
+- Tidak ada cookie. Client mengirim `Authorization: Bearer <access_token>`.
+- CORS memakai allowlist `CORS_ALLOWED_ORIGINS`, tanpa credentials, dan mengekspos `Content-Disposition`.
+
+## Dokumen Word/PDF
+
+- `GET /api/v1/cuti/{id}/cetak-surat?format=docx|pdf`
+- `GET /api/v1/cuti/{id}/cetak-formulir?format=docx|pdf`
+
+DOCX dirender dari template. PDF dibuat dari DOCX yang sama melalui Gotenberg internal.
+
+## Menjalankan Lokal
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+docker compose --profile tools run --rm seed
+go run ./cmd/api
+```
+
+Atau tanpa Docker untuk aplikasi:
+
+```bash
+docker compose up -d postgres gotenberg
+migrate -path migrations -database "$DATABASE_URL" up
+SEED_MODE=all go run ./cmd/seed
+go run ./cmd/api
+```
+
+## Test
+
+```bash
+go test ./...
+```
+
+Test repository membutuhkan PostgreSQL test:
+
+```bash
+docker compose up -d postgres
+migrate -path migrations -database "$TEST_DATABASE_URL" up
+TEST_DATABASE_URL=postgres://sipesona_dev:sipesona04!@localhost:5432/sipesona_test?sslmode=disable go test ./internal/repository/...
+```
+
+## Environment Penting
+
+Lihat `.env.example`. Variabel utama:
+
+| Variabel | Keterangan |
+|---|---|
+| `DATABASE_URL` | Koneksi PostgreSQL |
+| `JWT_SECRET` | Minimal 32 karakter |
+| `JWT_ACCESS_TTL` | Umur access token, default `15m` |
+| `REFRESH_TOKEN_TTL` | Umur refresh token, default `336h` |
+| `CORS_ALLOWED_ORIGINS` | Daftar origin web dipisah koma |
+| `GOTENBERG_URL` | URL internal Gotenberg |
+| `GOTENBERG_TIMEOUT` | Timeout konversi PDF |
+| `TEMPLATE_DIR` | Lokasi template DOCX |
+| `INSTANSI_*` | Data instansi untuk dokumen |
+
+## Docker & Deploy
+
+- Image backend: `Dockerfile` multi-stage, binary statis, user non-root.
+- `deploy/gotenberg/Dockerfile`: Gotenberg + font Liberation/DejaVu.
+- `docker-compose.yml`: PostgreSQL, migrasi, Gotenberg, API, dan profile `tools` untuk seeder.
+- Tempatkan API di belakang reverse proxy TLS (Caddy/Nginx). Jangan buka Gotenberg ke publik.

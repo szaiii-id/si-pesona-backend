@@ -1,0 +1,222 @@
+openapi: 3.1.0
+info:
+  title: SI-PESONA API
+  version: 1.0.0
+  description: REST API SI-PESONA. Autentikasi memakai Bearer access token dan refresh token berotasi; tidak memakai cookie.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      security: []
+      summary: Login dan dapatkan access + refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nip, password]
+              properties:
+                nip: { type: string }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Login berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/refresh:
+    post:
+      security: []
+      summary: Rotasi refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200':
+          description: Token baru
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/logout:
+    post:
+      security: []
+      summary: Cabut refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        '200': { description: Logout berhasil }
+  /auth/me:
+    get:
+      summary: Profil user aktif
+      responses:
+        '200':
+          description: Data user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/change-password:
+    post:
+      summary: Ganti password dan cabut seluruh sesi
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [old_password, new_password]
+              properties:
+                old_password: { type: string, format: password }
+                new_password: { type: string, format: password, minLength: 8 }
+      responses:
+        '200': { description: Password diubah }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /cuti/{id}/cetak-surat:
+    get:
+      summary: Unduh surat izin cuti
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [docx, pdf]
+            default: docx
+      responses:
+        '200':
+          description: File dokumen
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /cuti/{id}/cetak-formulir:
+    get:
+      summary: Unduh formulir permintaan cuti
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: format
+          in: query
+          schema:
+            type: string
+            enum: [docx, pdf]
+            default: docx
+      responses:
+        '200':
+          description: File dokumen
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+  responses:
+    BadRequest:
+      description: Input tidak valid
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Unauthorized:
+      description: Token tidak valid atau kedaluwarsa
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: Tidak memiliki akses
+    NotFound:
+      description: Data tidak ditemukan
+    TooManyRequests:
+      description: Rate limit terlampaui
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        pegawai_id: { type: integer }
+        nip: { type: string }
+        nama: { type: string }
+        role: { type: string }
+        is_active: { type: boolean }
+        must_change_password: { type: boolean }
+    TokenResponse:
+      type: object
+      properties:
+        access_token: { type: string }
+        refresh_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, description: Detik }
+    LoginResponse:
+      allOf:
+        - $ref: '#/components/schemas/TokenResponse'
+        - type: object
+          properties:
+            user: { $ref: '#/components/schemas/User' }
+    TokenEnvelope:
+      type: object
+      properties:
+        status: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/TokenResponse' }
+    LoginEnvelope:
+      type: object
+      properties:
+        status: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/LoginResponse' }
+    UserEnvelope:
+      type: object
+      properties:
+        status: { type: integer }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/User' }
+    ErrorEnvelope:
+      type: object
+      properties:
+        status: { type: integer }
+        message: { type: string }

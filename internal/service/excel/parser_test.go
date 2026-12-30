@@ -18,7 +18,6 @@ func buildExcelWithSheetName(t *testing.T, sheetName string, rows [][]string) *b
 
 	if sheetName != "" && sheetName != defaultSheet {
 		require.NoError(t, f.SetSheetName(defaultSheet, sheetName))
-		sheetName = sheetName
 	} else {
 		sheetName = defaultSheet
 	}

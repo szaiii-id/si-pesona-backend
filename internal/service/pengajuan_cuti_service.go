@@ -69,9 +69,19 @@ func NewPengajuanCutiService(
 // ==========================================
 // 4. HELPER: MAPPING ERROR
 // ==========================================
+type atomicPengajuanCutiRepository interface {
+	CreateAtomic(ctx context.Context, pengajuan *entity.PengajuanCuti, liburList []*entity.PengajuanCutiLibur, quota *repository.QuotaChange) error
+	UpdateAtomic(ctx context.Context, pengajuan *entity.PengajuanCuti, liburList []*entity.PengajuanCutiLibur, quotaChanges []repository.QuotaChange) error
+	SoftDeleteAtomic(ctx context.Context, id, deletedBy int, quota *repository.QuotaChange) error
+}
+
 func mapPengajuanCutiError(err error) error {
 	if err == nil {
 		return nil
+	}
+
+	if errors.Is(err, repository.ErrKuotaTidakCukup) {
+		return apperror.NewBadRequest("kuota cuti tidak mencukupi")
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -161,6 +171,20 @@ func hitungSnapshotKuota(
 	return
 }
 
+func applyQuotaToSnapshot(k *entity.KuotaCuti, changes []repository.QuotaChange) {
+	if k == nil {
+		return
+	}
+	for _, c := range changes {
+		if c.PegawaiID == k.PegawaiID && c.JenisCutiID == k.JenisCutiID && c.Tahun == k.Tahun {
+			k.Terpakai += c.Delta
+			if k.Terpakai < 0 {
+				k.Terpakai = 0
+			}
+		}
+	}
+}
+
 // ==========================================
 // 7. CREATE — ATOMIC (validasi + insert + kurangi kuota)
 // ==========================================
@@ -212,7 +236,7 @@ func (s *pengajuanCutiService) Create(
 		return nil, mapPengajuanCutiError(err)
 	}
 	if overlapCount > 0 {
-		return nil, fmt.Errorf("tanggal cuti bertabrakan dengan pengajuan lain")
+		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
 	}
 
 	// --- 6. Hitung hari kerja ---
@@ -233,7 +257,7 @@ func (s *pengajuanCutiService) Create(
 	jumlahHari := cuti.HitungHariKerja(tanggalMulai, tanggalSelesai, liburDates)
 
 	if jumlahHari <= 0 {
-		return nil, fmt.Errorf("jumlah hari kerja harus lebih dari 0")
+		return nil, apperror.NewBadRequest("jumlah hari kerja harus lebih dari 0")
 	}
 
 	// --- 7. Ambil kuota tahun berjalan ---
@@ -247,13 +271,29 @@ func (s *pengajuanCutiService) Create(
 	// ✅ AUTO-CREATE KUOTA + AUTO-TRIGGER CARRY OVER
 	// ==========================================
 	if kuota == nil {
-		// Ambil kuota default dari master jenis_cuti_kuota
+		// Ambil kuota default sesuai kategori pegawai (dari golongan aktif).
+		kategori := "PNS"
+		if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawai.ID); err == nil && lengkap != nil {
+			if k := strings.ToUpper(strings.TrimSpace(lengkap.GolonganKategori)); k != "" {
+				kategori = k
+			}
+		}
 		defaultKuota := 12 // fallback
 		if kuotaList, err := s.jenisCutiRepo.FindKuotaByJenisCutiID(ctx, req.JenisCutiID); err == nil {
+			found := false
 			for _, k := range kuotaList {
-				if k.KategoriPegawai == "PNS" {
+				if strings.EqualFold(k.KategoriPegawai, kategori) {
 					defaultKuota = k.KuotaDefault
+					found = true
 					break
+				}
+			}
+			if !found {
+				for _, k := range kuotaList {
+					if strings.EqualFold(k.KategoriPegawai, "PNS") {
+						defaultKuota = k.KuotaDefault
+						break
+					}
 				}
 			}
 		}
@@ -330,7 +370,7 @@ func (s *pengajuanCutiService) Create(
 			totalTersedia = 0
 		}
 		if totalTersedia < jumlahHari {
-			return nil, fmt.Errorf("kuota tidak cukup: sisa %d hari, diminta %d hari", totalTersedia, jumlahHari)
+			return nil, apperror.NewBadRequest(fmt.Sprintf("kuota tidak cukup: sisa %d hari, diminta %d hari", totalTersedia, jumlahHari))
 		}
 	}
 
@@ -353,10 +393,10 @@ func (s *pengajuanCutiService) Create(
 			}
 
 			if masaKerjaTahun < k.ButuhMasaKerjaMin {
-				return nil, fmt.Errorf(
+				return nil, apperror.NewBadRequest(fmt.Sprintf(
 					"masa kerja minimal %d tahun untuk %s, saat ini %d tahun",
 					k.ButuhMasaKerjaMin, jenisCuti.Nama, masaKerjaTahun,
-				)
+				))
 			}
 			break
 		}
@@ -384,15 +424,26 @@ func (s *pengajuanCutiService) Create(
 		CreatedBy:         &createdBy,
 	}
 
-	// --- 13. Insert pengajuan + libur ---
-	if err := s.repo.Create(ctx, pengajuan, liburList); err != nil {
-		return nil, mapPengajuanCutiError(err)
+	var quotaChange *repository.QuotaChange
+	if kuota != nil && jenisCuti.Kode != "SAKIT" {
+		quotaChange = &repository.QuotaChange{
+			PegawaiID: req.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari,
+		}
 	}
 
-	// --- 14. Kurangi kuota (kalau bukan cuti sakit yang tidak pakai kuota) ---
-	if kuota != nil && jenisCuti.Kode != "SAKIT" {
-		if err := s.kuotaRepo.IncrementTerpakai(ctx, req.PegawaiID, req.JenisCutiID, tahun, jumlahHari); err != nil {
-			_ = err
+	// --- 13-14. Insert pengajuan + libur + kuota secara atomik ---
+	if atomicRepo, ok := s.repo.(atomicPengajuanCutiRepository); ok {
+		if err := atomicRepo.CreateAtomic(ctx, pengajuan, liburList, quotaChange); err != nil {
+			return nil, mapPengajuanCutiError(err)
+		}
+	} else {
+		if err := s.repo.Create(ctx, pengajuan, liburList); err != nil {
+			return nil, mapPengajuanCutiError(err)
+		}
+		if quotaChange != nil {
+			if err := s.kuotaRepo.IncrementTerpakai(ctx, req.PegawaiID, req.JenisCutiID, tahun, jumlahHari); err != nil {
+				return nil, mapPengajuanCutiError(err)
+			}
 		}
 	}
 
@@ -620,7 +671,7 @@ func (s *pengajuanCutiService) Update(
 		return nil, mapPengajuanCutiError(err)
 	}
 	if overlapCount > 0 {
-		return nil, fmt.Errorf("tanggal cuti bertabrakan dengan pengajuan lain")
+		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
 	}
 
 	// --- 4. Hitung hari kerja BARU ---
@@ -640,7 +691,7 @@ func (s *pengajuanCutiService) Update(
 
 	jumlahHari := cuti.HitungHariKerja(tanggalMulai, tanggalSelesai, liburDates)
 	if jumlahHari <= 0 {
-		return nil, fmt.Errorf("jumlah hari kerja harus lebih dari 0")
+		return nil, apperror.NewBadRequest("jumlah hari kerja harus lebih dari 0")
 	}
 
 	// --- 5. Update field dasar ---
@@ -655,7 +706,7 @@ func (s *pengajuanCutiService) Update(
 	existing.TanggalSurat = tanggalSurat
 
 	// ==========================================
-	// ✅ FIX UTAMA: SESUAIKAN TERPAKAI DULU, BARU HITUNG SNAPSHOT
+	// ✅ FIX UTAMA: SUSUN PERUBAHAN KUOTA
 	// ==========================================
 	jenisCutiBaru, _ := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
 	jenisCutiLama, _ := s.jenisCutiRepo.FindByID(ctx, jenisCutiIDLama)
@@ -664,48 +715,59 @@ func (s *pengajuanCutiService) Update(
 	baruPakaiKuota := jenisCutiBaru != nil && jenisCutiBaru.Kode != "SAKIT"
 
 	tahun := tanggalMulai.Year()
+	changes := make([]repository.QuotaChange, 0, 2)
 
 	// ── Skenario 1: Lama & baru sama-sama pakai kuota ──
 	if lamaPakaiKuota && baruPakaiKuota {
 		if jenisCutiIDLama == req.JenisCutiID && tahunLama == tahun {
-			// Jenis cuti & tahun sama → sesuaikan SELISIH
 			if jumlahHariLama != jumlahHari {
-				selisih := jumlahHari - jumlahHariLama
-				if selisih > 0 {
-					_ = s.kuotaRepo.IncrementTerpakai(ctx, existing.PegawaiID, req.JenisCutiID, tahun, selisih)
-				} else {
-					_ = s.kuotaRepo.DecrementTerpakai(ctx, existing.PegawaiID, req.JenisCutiID, tahun, -selisih)
-				}
+				changes = append(changes, repository.QuotaChange{
+					PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun,
+					Delta: jumlahHari - jumlahHariLama,
+				})
 			}
 		} else {
-			// Jenis cuti / tahun berubah
-			_ = s.kuotaRepo.DecrementTerpakai(ctx, existing.PegawaiID, jenisCutiIDLama, tahunLama, jumlahHariLama)
-			_ = s.kuotaRepo.IncrementTerpakai(ctx, existing.PegawaiID, req.JenisCutiID, tahun, jumlahHari)
+			changes = append(changes,
+				repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: jenisCutiIDLama, Tahun: tahunLama, Delta: -jumlahHariLama},
+				repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari},
+			)
+		}
+	}
+	// ── Skenario 2: Lama pakai kuota, baru tidak ──
+	if lamaPakaiKuota && !baruPakaiKuota {
+		changes = append(changes, repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: jenisCutiIDLama, Tahun: tahunLama, Delta: -jumlahHariLama})
+	}
+	// ── Skenario 3: Lama tidak, baru pakai ──
+	if !lamaPakaiKuota && baruPakaiKuota {
+		changes = append(changes, repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari})
+	}
+
+	atomicRepo, isAtomic := s.repo.(atomicPengajuanCutiRepository)
+	if !isAtomic {
+		for _, c := range changes {
+			var applyErr error
+			if c.Delta > 0 {
+				applyErr = s.kuotaRepo.IncrementTerpakai(ctx, c.PegawaiID, c.JenisCutiID, c.Tahun, c.Delta)
+			} else {
+				applyErr = s.kuotaRepo.DecrementTerpakai(ctx, c.PegawaiID, c.JenisCutiID, c.Tahun, -c.Delta)
+			}
+			if applyErr != nil {
+				return nil, mapPengajuanCutiError(applyErr)
+			}
 		}
 	}
 
-	// ── Skenario 2: Lama pakai kuota, baru tidak ──
-	if lamaPakaiKuota && !baruPakaiKuota {
-		_ = s.kuotaRepo.DecrementTerpakai(ctx, existing.PegawaiID, jenisCutiIDLama, tahunLama, jumlahHariLama)
-	}
-
-	// ── Skenario 3: Lama tidak, baru pakai ──
-	if !lamaPakaiKuota && baruPakaiKuota {
-		_ = s.kuotaRepo.IncrementTerpakai(ctx, existing.PegawaiID, req.JenisCutiID, tahun, jumlahHari)
-	}
-
-	// ==========================================
-	// ✅ BARU HITUNG SNAPSHOT — ambil kuota TERBARU dari DB
-	// ==========================================
-	// Kuota sudah di-update terpakai-nya di step sebelumnya.
-	// Tinggal ambil fresh dari DB.
+	// --- Hitung snapshot berdasarkan kuota setelah perubahan ---
 	kuota, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun)
 	kuotaN1, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun-1)
 	kuotaN2, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun-2)
+	if isAtomic {
+		applyQuotaToSnapshot(kuota, changes)
+		applyQuotaToSnapshot(kuotaN1, changes)
+		applyQuotaToSnapshot(kuotaN2, changes)
+	}
 
-	// Hitung snapshot tanpa tambah jumlahHari lagi (sudah final)
 	sisaN2, sisaN1, sisaN, carryN2, carryN1, sisaNRumus := hitungSnapshotKuota(kuotaN2, kuotaN1, kuota)
-
 	existing.SisaN2 = sisaN2
 	existing.SisaN1 = sisaN1
 	existing.SisaN = sisaN
@@ -713,8 +775,12 @@ func (s *pengajuanCutiService) Update(
 	existing.CarryN1 = carryN1
 	existing.SisaNRumus = sisaNRumus
 
-	// --- 6. Update pengajuan ---
-	if err := s.repo.Update(ctx, existing, liburList); err != nil {
+	// --- 6. Update pengajuan + kuota secara atomik ---
+	if isAtomic {
+		if err := atomicRepo.UpdateAtomic(ctx, existing, liburList, changes); err != nil {
+			return nil, mapPengajuanCutiError(err)
+		}
+	} else if err := s.repo.Update(ctx, existing, liburList); err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
 
@@ -732,26 +798,34 @@ func (s *pengajuanCutiService) Delete(ctx context.Context, id, deletedBy int) er
 		return mapPengajuanCutiError(err)
 	}
 
-	// --- 2. Soft delete ---
+	tahun := pengajuan.TanggalMulai.Year()
+
+	// --- 2. Implementasi atomik (repository nyata) ---
+	if atomicRepo, ok := s.repo.(atomicPengajuanCutiRepository); ok {
+		jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
+		var quota *repository.QuotaChange
+		if err == nil && jenisCuti != nil && jenisCuti.Kode != "SAKIT" {
+			quota = &repository.QuotaChange{
+				PegawaiID: pengajuan.PegawaiID, JenisCutiID: pengajuan.JenisCutiID,
+				Tahun: tahun, Delta: -pengajuan.JumlahHariKerja,
+			}
+		}
+		if err := atomicRepo.SoftDeleteAtomic(ctx, id, deletedBy, quota); err != nil {
+			return mapPengajuanCutiError(err)
+		}
+		return nil
+	}
+
+	// --- 3. Fallback untuk repository non-atomik (mock/legacy) ---
 	if err := s.repo.SoftDelete(ctx, id, deletedBy); err != nil {
 		return mapPengajuanCutiError(err)
 	}
-
-	// --- 3. Kembalikan kuota ---
-	tahun := pengajuan.TanggalMulai.Year()
 	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
 	if err == nil && jenisCuti != nil && jenisCuti.Kode != "SAKIT" {
-		if err := s.kuotaRepo.DecrementTerpakai(
-			ctx,
-			pengajuan.PegawaiID,
-			pengajuan.JenisCutiID,
-			tahun,
-			pengajuan.JumlahHariKerja,
-		); err != nil {
-			_ = err
+		if err := s.kuotaRepo.DecrementTerpakai(ctx, pengajuan.PegawaiID, pengajuan.JenisCutiID, tahun, pengajuan.JumlahHariKerja); err != nil {
+			return mapPengajuanCutiError(err)
 		}
 	}
-
 	return nil
 }
 

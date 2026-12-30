@@ -2,6 +2,8 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 
 	"si-pesona-backend/internal/apperror"
@@ -16,114 +18,106 @@ import (
 type AuthHandler struct {
 	service  service.AuthService
 	validate *validator.Validate
-	appEnv   string
 }
 
-func NewAuthHandler(service service.AuthService, validate *validator.Validate, appEnv string) *AuthHandler {
-	return &AuthHandler{
-		service:  service,
-		validate: validate,
-		appEnv:   appEnv,
-	}
+// appEnv dipertahankan sebagai parameter opsional untuk kompatibilitas test lama.
+func NewAuthHandler(service service.AuthService, validate *validator.Validate, _ ...string) *AuthHandler {
+	return &AuthHandler{service: service, validate: validate}
 }
 
 func (h *AuthHandler) RegisterRoutes(r chi.Router) {
 	r.Route("/auth", func(r chi.Router) {
 		r.Post("/login", h.Login)
+		r.Post("/refresh", h.Refresh)
 		r.Post("/logout", h.Logout)
 		r.Get("/me", h.Me)
 		r.Post("/change-password", h.ChangePassword)
 	})
 }
 
-// setAuthCookie menulis JWT sebagai httpOnly cookie.
-func (h *AuthHandler) setAuthCookie(w http.ResponseWriter, token string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     "jwt",
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   h.appEnv == "production",
-		SameSite: http.SameSiteLaxMode,
-		MaxAge:   maxAge,
-	})
-}
-
-// Login menangani POST /auth/login
 func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	var req dto.LoginRequest
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, apperror.ErrInvalidInput)
 		return
 	}
-
 	if err := h.validate.Struct(req); err != nil {
 		response.JSON(w, http.StatusBadRequest, "Validasi gagal: pastikan input sesuai aturan", nil)
 		return
 	}
-
 	res, err := h.service.Login(r.Context(), &req)
 	if err != nil {
 		response.Error(w, err)
 		return
 	}
-
-	h.setAuthCookie(w, res.Token, 86400)
-
-	response.JSON(w, http.StatusOK, "Login berhasil", map[string]any{
-		"user": res.User,
-	})
+	response.JSON(w, http.StatusOK, "Login berhasil", res)
 }
 
-// Logout menangani POST /auth/logout
-func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
-	h.setAuthCookie(w, "", -1)
+func (h *AuthHandler) Refresh(w http.ResponseWriter, r *http.Request) {
+	var req dto.RefreshRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		response.Error(w, apperror.ErrInvalidInput)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.JSON(w, http.StatusBadRequest, "Validasi gagal: refresh token wajib diisi", nil)
+		return
+	}
+	res, err := h.service.Refresh(r.Context(), req.RefreshToken)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Token berhasil diperbarui", res)
+}
 
+func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
+	var req dto.LogoutRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		response.Error(w, apperror.ErrInvalidInput)
+		return
+	}
+	if req.RefreshToken != "" {
+		if err := h.service.Logout(r.Context(), req.RefreshToken); err != nil {
+			response.Error(w, err)
+			return
+		}
+	}
 	response.JSON(w, http.StatusOK, "Logout berhasil", nil)
 }
 
-// Me menangani GET /auth/me
 func (h *AuthHandler) Me(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r.Context())
 	if userID == 0 {
 		response.Error(w, apperror.ErrUnauthorized)
 		return
 	}
-
 	res, err := h.service.GetByID(r.Context(), userID)
 	if err != nil {
 		response.Error(w, err)
 		return
 	}
-
 	response.JSON(w, http.StatusOK, "Berhasil mengambil data user", res)
 }
 
-// ChangePassword menangani POST /auth/change-password
 func (h *AuthHandler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 	var req dto.ChangePasswordRequest
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		response.Error(w, apperror.ErrInvalidInput)
 		return
 	}
-
 	if err := h.validate.Struct(req); err != nil {
 		response.JSON(w, http.StatusBadRequest, "Validasi gagal: pastikan input sesuai aturan", nil)
 		return
 	}
-
 	userID := GetUserID(r.Context())
 	if userID == 0 {
 		response.Error(w, apperror.ErrUnauthorized)
 		return
 	}
-
 	if err := h.service.ChangePassword(r.Context(), userID, &req); err != nil {
 		response.Error(w, err)
 		return
 	}
-
 	response.JSON(w, http.StatusOK, "Password berhasil diubah", nil)
 }
