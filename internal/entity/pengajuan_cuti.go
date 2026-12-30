@@ -11,10 +11,14 @@ type PengajuanCuti struct {
 	JenisCutiID int `json:"jenis_cuti_id"`
 
 	// Detail cuti
-	Alasan          string    `json:"alasan"`
-	TanggalMulai    time.Time `json:"tanggal_mulai"`
-	TanggalSelesai  time.Time `json:"tanggal_selesai"`
-	JumlahHariKerja int       `json:"jumlah_hari_kerja"`
+	Alasan            string            `json:"alasan"`
+	TanggalMulai      time.Time         `json:"tanggal_mulai"`
+	TanggalSelesai    time.Time         `json:"tanggal_selesai"`
+	JumlahHariKerja   int               `json:"jumlah_hari_kerja"`
+	DataTambahan      map[string]string `json:"data_tambahan"`
+	FormSchemaVersion int               `json:"form_schema_version"`
+	DurasiNilai       int               `json:"durasi_nilai"`
+	SatuanDurasi      string            `json:"satuan_durasi"`
 
 	// Alamat selama cuti
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti"`

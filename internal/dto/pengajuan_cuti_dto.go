@@ -22,8 +22,12 @@ type CreatePengajuanCutiRequest struct {
 	NomorUrutSurat string `json:"nomor_urut_surat" validate:"omitempty,max=20"`
 	TanggalSurat   string `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
 
-	// Tanggal libur (weekend + libur nasional)
+	// Tanggal libur (weekend + libur nasional) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
+
+	// Data tambahan sesuai jenis cuti + file lampiran (diisi handler untuk multipart).
+	DataTambahan map[string]string `json:"data_tambahan"`
+	Lampiran     []LampiranUpload  `json:"-"`
 }
 
 // UpdatePengajuanCutiRequest — payload PUT /cuti/{id}
@@ -43,8 +47,12 @@ type UpdatePengajuanCutiRequest struct {
 	NomorUrutSurat string `json:"nomor_urut_surat" validate:"omitempty,max=20"`
 	TanggalSurat   string `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
 
-	// Tanggal libur (replace semua)
+	// Tanggal libur (replace semua) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
+
+	// Data tambahan sesuai jenis cuti + file lampiran baru (multipart).
+	DataTambahan map[string]string `json:"data_tambahan"`
+	Lampiran     []LampiranUpload  `json:"-"`
 }
 
 // PengajuanCutiLiburRequest — tanggal libur per pengajuan
@@ -77,10 +85,15 @@ type PengajuanCutiResponse struct {
 	NamaJenisCuti string `json:"nama_jenis_cuti"`
 
 	// Detail cuti
-	Alasan          string `json:"alasan"`
-	TanggalMulai    string `json:"tanggal_mulai"`
-	TanggalSelesai  string `json:"tanggal_selesai"`
-	JumlahHariKerja int    `json:"jumlah_hari_kerja"`
+	Alasan            string            `json:"alasan"`
+	TanggalMulai      string            `json:"tanggal_mulai"`
+	TanggalSelesai    string            `json:"tanggal_selesai"`
+	JumlahHariKerja   int               `json:"jumlah_hari_kerja"`
+	DataTambahan      map[string]string `json:"data_tambahan"`
+	FormSchemaVersion int               `json:"form_schema_version"`
+	DurasiNilai       int               `json:"durasi_nilai"`
+	SatuanDurasi      string            `json:"satuan_durasi"`
+	DurasiLabel       string            `json:"durasi_label"`
 
 	// Alamat selama cuti
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti"`
@@ -111,6 +124,7 @@ type PengajuanCutiResponse struct {
 
 	// Tanggal libur
 	TanggalLibur []PengajuanCutiLiburResponse `json:"tanggal_libur"`
+	Lampiran     []LampiranCutiResponse       `json:"lampiran"`
 
 	// Audit
 	CreatedAt string `json:"created_at"`
@@ -128,4 +142,29 @@ type PengajuanCutiLiburResponse struct {
 type PengajuanCutiListResponse struct {
 	Data       []PengajuanCutiResponse `json:"data"`
 	Pagination Pagination              `json:"pagination"`
+}
+
+// LampiranUpload adalah file lampiran yang sudah dibaca dari multipart di handler.
+type LampiranUpload struct {
+	Kategori string
+	NamaAsli string
+	MimeType string
+	Ukuran   int64
+	Data     []byte
+}
+
+// PreviewDurasiRequest — payload POST /cuti/preview-durasi
+type PreviewDurasiRequest struct {
+	JenisCutiID    int    `json:"jenis_cuti_id" validate:"required,min=1"`
+	TanggalMulai   string `json:"tanggal_mulai" validate:"required,datetime=2006-01-02"`
+	TanggalSelesai string `json:"tanggal_selesai" validate:"required,datetime=2006-01-02"`
+}
+
+type PreviewDurasiResponse struct {
+	JumlahHari  int    `json:"jumlah_hari_kerja"`
+	DurasiNilai int    `json:"durasi_nilai"`
+	Satuan      string `json:"satuan_durasi"`
+	Label       string `json:"label"`
+	Valid       bool   `json:"valid"`
+	Error       string `json:"error,omitempty"`
 }

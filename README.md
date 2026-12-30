@@ -43,6 +43,24 @@ Kop surat dinamis (teks + logo) dikelola melalui:
 
 Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 
+
+## Cuti per Jenis & Lampiran
+
+- Registry aturan berversi per jenis cuti ada di `internal/utils/cuti/registry.go`.
+- Field khusus tiap jenis cuti disimpan di `pengajuan_cuti.data_tambahan` (JSONB).
+- Durasi dihitung server-side berdasarkan `satuan_durasi`:
+  - `hari_kerja` (Cuti Tahunan, Alasan Penting): memotong Sabtu/Minggu dan master `hari_libur`.
+  - `hari_kalender` (Cuti Sakit): selisih hari kalender inklusif.
+  - `bulan` (Cuti Besar, Melahirkan) dan `tahun` (CLTN): selisih kalender inklusif untuk kuota, nilai tampilan dalam bulan/tahun.
+- Endpoint:
+  - `GET /api/v1/jenis-cuti/{id}/form-schema`
+  - `POST /api/v1/cuti/preview-durasi`
+  - `POST /api/v1/cuti` dan `PUT /api/v1/cuti/{id}` mendukung `multipart/form-data` (field `data` JSON + file `lampiran_<kategori>`).
+  - `POST/GET /api/v1/cuti/{id}/lampiran`, `GET/DELETE /api/v1/cuti/{id}/lampiran/{lampiran_id}` (terproteksi).
+- Lampiran PDF/JPG/PNG maksimal 5 MB disimpan di `UPLOAD_DIR/cuti/<pengajuan_id>/`.
+- Master hari libur ada di tabel `hari_libur` (tanggal, nama, jenis).
+- Raised default `MAX_REQUEST_BYTES` menjadi 32 MB untuk mendukung multipart.
+
 ## Menjalankan Lokal
 
 ```bash

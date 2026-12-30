@@ -73,10 +73,18 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 	kuotaCutiHandler := NewKuotaCutiHandler(kuotaCutiService, kuotaCutiExportService, kuotaCutiImportService, validate)
 
 	pengajuanCutiRepo := repository.NewPengajuanCutiRepository(db)
+	hariLiburRepo := repository.NewHariLiburRepository(db)
+	lampiranCutiRepo := repository.NewLampiranCutiRepository(db)
 	pengajuanCutiService := service.NewPengajuanCutiService(
 		pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo, userRepo,
+		service.WithHariLiburRepository(hariLiburRepo),
+		service.WithLampiranSupport(lampiranCutiRepo, cfg.UploadDir),
 	)
 	pengajuanCutiHandler := NewPengajuanCutiHandler(pengajuanCutiService, validate)
+	cutiAturanService := service.NewCutiAturanService(jenisCutiRepo, hariLiburRepo)
+	cutiAturanHandler := NewCutiAturanHandler(cutiAturanService, validate)
+	lampiranCutiService := service.NewLampiranCutiService(lampiranCutiRepo, cfg.UploadDir)
+	lampiranCutiHandler := NewLampiranCutiHandler(lampiranCutiService, pengajuanCutiService)
 
 	var cetakOpts []service.CutiCetakOption
 	if cfg.GotenbergURL != "" {
@@ -185,7 +193,9 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 				})
 
 				// Cuti punya aturan kepemilikan sendiri di handler.
+				cutiAturanHandler.RegisterRoutes(r)
 				pengajuanCutiHandler.RegisterRoutes(r)
+				lampiranCutiHandler.RegisterRoutes(r)
 				cutiCetakHandler.RegisterRoutes(r)
 			})
 		})

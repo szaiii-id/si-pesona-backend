@@ -45,6 +45,22 @@ type pengajuanCutiService struct {
 	jenisCutiRepo repository.JenisCutiRepository
 	kuotaRepo     repository.KuotaCutiRepository
 	userRepo      repository.UserRepository
+	hariLiburRepo repository.HariLiburRepository
+	lampiranRepo  repository.LampiranCutiRepository
+	uploadDir     string
+}
+
+type PengajuanCutiOption func(*pengajuanCutiService)
+
+func WithHariLiburRepository(repo repository.HariLiburRepository) PengajuanCutiOption {
+	return func(s *pengajuanCutiService) { s.hariLiburRepo = repo }
+}
+
+func WithLampiranSupport(repo repository.LampiranCutiRepository, uploadDir string) PengajuanCutiOption {
+	return func(s *pengajuanCutiService) {
+		s.lampiranRepo = repo
+		s.uploadDir = uploadDir
+	}
 }
 
 // ==========================================
@@ -56,14 +72,19 @@ func NewPengajuanCutiService(
 	jenisCutiRepo repository.JenisCutiRepository,
 	kuotaRepo repository.KuotaCutiRepository,
 	userRepo repository.UserRepository,
+	opts ...PengajuanCutiOption,
 ) PengajuanCutiService {
-	return &pengajuanCutiService{
+	s := &pengajuanCutiService{
 		repo:          repo,
 		pegawaiRepo:   pegawaiRepo,
 		jenisCutiRepo: jenisCutiRepo,
 		kuotaRepo:     kuotaRepo,
 		userRepo:      userRepo,
 	}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // ==========================================
@@ -223,6 +244,14 @@ func (s *pengajuanCutiService) Create(
 	if err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
+	rule := cuti.CariRule(jenisCuti.Kode)
+	dataTambahan, err := rule.ValidateData(req.DataTambahan)
+	if err != nil {
+		return nil, apperror.NewBadRequest(err.Error())
+	}
+	if err := s.validasiLampiranCreate(rule, req.Lampiran); err != nil {
+		return nil, err
+	}
 
 	// --- 5. Cek overlap cuti ---
 	overlapCount, err := s.repo.CountOverlap(
@@ -239,26 +268,12 @@ func (s *pengajuanCutiService) Create(
 		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
 	}
 
-	// --- 6. Hitung hari kerja ---
-	liburList := make([]*entity.PengajuanCutiLibur, 0)
-	liburDates := make(map[string]bool)
-	for _, l := range req.TanggalLibur {
-		tgl, err := parseTanggal(l.Tanggal)
-		if err != nil {
-			continue
-		}
-		liburList = append(liburList, &entity.PengajuanCutiLibur{
-			Tanggal:    tgl,
-			Keterangan: strings.TrimSpace(l.Keterangan),
-		})
-		liburDates[tgl.Format("2006-01-02")] = true
+	// --- 6. Hitung libur & durasi sesuai jenis cuti ---
+	liburList, hasilDurasi, err := s.hitungDurasiPengajuan(ctx, rule, tanggalMulai, tanggalSelesai, req.TanggalLibur)
+	if err != nil {
+		return nil, err
 	}
-
-	jumlahHari := cuti.HitungHariKerja(tanggalMulai, tanggalSelesai, liburDates)
-
-	if jumlahHari <= 0 {
-		return nil, apperror.NewBadRequest("jumlah hari kerja harus lebih dari 0")
-	}
+	jumlahHari := hasilDurasi.JumlahHari
 
 	// --- 7. Ambil kuota tahun berjalan ---
 	tahun := tanggalMulai.Year()
@@ -362,9 +377,9 @@ func (s *pengajuanCutiService) Create(
 	// --- 9. Hitung snapshot (sisa murni + carry + rumus) ---
 	sisaN2, sisaN1, sisaN, carryN2, carryN1, sisaNRumus := hitungSnapshotKuota(kuotaN2, kuotaN1, kuotaSetelahPakai)
 
-	// --- 10. Validasi kuota cukup ---
+	// --- 10. Validasi kuota cukup (Cuti Sakit tidak memakai kuota) ---
 	// Total tersedia = kuota + carry_n1 + carry_n2 - terpakai
-	if kuota != nil {
+	if kuota != nil && jenisCuti.Kode != "SAKIT" {
 		totalTersedia := kuota.KuotaAwal + kuota.CarryOverN1 + kuota.CarryOverN2 - kuota.Terpakai
 		if totalTersedia < 0 {
 			totalTersedia = 0
@@ -410,6 +425,10 @@ func (s *pengajuanCutiService) Create(
 		TanggalMulai:      tanggalMulai,
 		TanggalSelesai:    tanggalSelesai,
 		JumlahHariKerja:   jumlahHari,
+		DataTambahan:      dataTambahan,
+		FormSchemaVersion: rule.SchemaVersion,
+		DurasiNilai:       hasilDurasi.DurasiNilai,
+		SatuanDurasi:      string(hasilDurasi.Satuan),
 		AlamatSelamaCuti:  strings.TrimSpace(req.AlamatSelamaCuti),
 		TeleponSelamaCuti: strings.TrimSpace(req.TeleponSelamaCuti),
 		NomorUrutSurat:    strings.TrimSpace(req.NomorUrutSurat),
@@ -445,6 +464,11 @@ func (s *pengajuanCutiService) Create(
 				return nil, mapPengajuanCutiError(err)
 			}
 		}
+	}
+
+	if err := s.simpanLampiranPengajuan(ctx, pengajuan.ID, req.Lampiran, createdBy); err != nil {
+		_ = s.Delete(ctx, pengajuan.ID, createdBy)
+		return nil, err
 	}
 
 	// --- 15. Ambil ulang data ---
@@ -509,6 +533,11 @@ func (s *pengajuanCutiService) enrichResponse(
 	ctx context.Context,
 	p *entity.PengajuanCuti,
 ) *dto.PengajuanCutiResponse {
+	durasiNilai, satuanDurasi, durasiLabel := effectiveDurasiSnapshot(p)
+	dataTambahan := p.DataTambahan
+	if dataTambahan == nil {
+		dataTambahan = map[string]string{}
+	}
 	resp := &dto.PengajuanCutiResponse{
 		ID:                p.ID,
 		PegawaiID:         p.PegawaiID,
@@ -517,6 +546,11 @@ func (s *pengajuanCutiService) enrichResponse(
 		TanggalMulai:      p.TanggalMulai.Format("2006-01-02"),
 		TanggalSelesai:    p.TanggalSelesai.Format("2006-01-02"),
 		JumlahHariKerja:   p.JumlahHariKerja,
+		DataTambahan:      dataTambahan,
+		FormSchemaVersion: p.FormSchemaVersion,
+		DurasiNilai:       durasiNilai,
+		SatuanDurasi:      satuanDurasi,
+		DurasiLabel:       durasiLabel,
 		AlamatSelamaCuti:  p.AlamatSelamaCuti,
 		TeleponSelamaCuti: p.TeleponSelamaCuti,
 		NomorUrutSurat:    p.NomorUrutSurat,
@@ -603,7 +637,7 @@ func (s *pengajuanCutiService) enrichResponse(
 	}
 
 	// ==========================================
-	// Ambil tanggal libur
+	// Ambil tanggal libur & lampiran
 	// ==========================================
 	liburList, err := s.repo.FindLiburByPengajuanID(ctx, p.ID)
 	if err == nil {
@@ -616,6 +650,7 @@ func (s *pengajuanCutiService) enrichResponse(
 			})
 		}
 	}
+	resp.Lampiran = s.lampiranResponses(ctx, p.ID)
 
 	return resp
 }
@@ -674,25 +709,25 @@ func (s *pengajuanCutiService) Update(
 		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
 	}
 
-	// --- 4. Hitung hari kerja BARU ---
-	liburList := make([]*entity.PengajuanCutiLibur, 0)
-	liburDates := make(map[string]bool)
-	for _, l := range req.TanggalLibur {
-		tgl, err := parseTanggal(l.Tanggal)
-		if err != nil {
-			continue
-		}
-		liburList = append(liburList, &entity.PengajuanCutiLibur{
-			Tanggal:    tgl,
-			Keterangan: strings.TrimSpace(l.Keterangan),
-		})
-		liburDates[tgl.Format("2006-01-02")] = true
+	jenisCutiBaru, err := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	rule := cuti.CariRule(jenisCutiBaru.Kode)
+	dataTambahan, err := rule.ValidateData(req.DataTambahan)
+	if err != nil {
+		return nil, apperror.NewBadRequest(err.Error())
+	}
+	if err := s.validasiLampiranUpdate(ctx, id, rule, req.Lampiran); err != nil {
+		return nil, err
 	}
 
-	jumlahHari := cuti.HitungHariKerja(tanggalMulai, tanggalSelesai, liburDates)
-	if jumlahHari <= 0 {
-		return nil, apperror.NewBadRequest("jumlah hari kerja harus lebih dari 0")
+	// --- 4. Hitung libur & durasi BARU sesuai jenis cuti ---
+	liburList, hasilDurasi, err := s.hitungDurasiPengajuan(ctx, rule, tanggalMulai, tanggalSelesai, req.TanggalLibur)
+	if err != nil {
+		return nil, err
 	}
+	jumlahHari := hasilDurasi.JumlahHari
 
 	// --- 5. Update field dasar ---
 	existing.JenisCutiID = req.JenisCutiID
@@ -700,6 +735,10 @@ func (s *pengajuanCutiService) Update(
 	existing.TanggalMulai = tanggalMulai
 	existing.TanggalSelesai = tanggalSelesai
 	existing.JumlahHariKerja = jumlahHari
+	existing.DataTambahan = dataTambahan
+	existing.FormSchemaVersion = rule.SchemaVersion
+	existing.DurasiNilai = hasilDurasi.DurasiNilai
+	existing.SatuanDurasi = string(hasilDurasi.Satuan)
 	existing.AlamatSelamaCuti = strings.TrimSpace(req.AlamatSelamaCuti)
 	existing.TeleponSelamaCuti = strings.TrimSpace(req.TeleponSelamaCuti)
 	existing.NomorUrutSurat = strings.TrimSpace(req.NomorUrutSurat)
@@ -708,7 +747,6 @@ func (s *pengajuanCutiService) Update(
 	// ==========================================
 	// ✅ FIX UTAMA: SUSUN PERUBAHAN KUOTA
 	// ==========================================
-	jenisCutiBaru, _ := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
 	jenisCutiLama, _ := s.jenisCutiRepo.FindByID(ctx, jenisCutiIDLama)
 
 	lamaPakaiKuota := jenisCutiLama != nil && jenisCutiLama.Kode != "SAKIT"
@@ -782,6 +820,10 @@ func (s *pengajuanCutiService) Update(
 		}
 	} else if err := s.repo.Update(ctx, existing, liburList); err != nil {
 		return nil, mapPengajuanCutiError(err)
+	}
+
+	if err := s.simpanLampiranPengajuan(ctx, id, req.Lampiran, 0); err != nil {
+		return nil, err
 	}
 
 	// --- 7. Ambil ulang data ---

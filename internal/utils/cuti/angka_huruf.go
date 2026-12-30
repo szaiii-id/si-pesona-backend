@@ -1,6 +1,9 @@
 package cuti
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // ==========================================
 // AngkaKeHuruf — konversi angka ke huruf Bahasa Indonesia
@@ -8,14 +11,13 @@ import "strings"
 //
 // Contoh:
 //
-//	1  → "SATU"
-//	3  → "TIGA"
-//	12 → "DUA BELAS"
-//	21 → "DUA PULUH SATU"
-//	65 → "ENAM PULUH LIMA"
-//	100 → "SERATUS"
-//
-// Range: 1–100.
+//	1       -> "SATU"
+//	12      -> "DUA BELAS"
+//	21      -> "DUA PULUH SATU"
+//	100     -> "SERATUS"
+//	125     -> "SERATUS DUA PULUH LIMA"
+//	1000    -> "SERIBU"
+//	1095    -> "SERIBU SEMBILAN PULUH LIMA"
 func AngkaKeHuruf(n int) string {
 	if n < 0 {
 		return "NOL"
@@ -23,46 +25,68 @@ func AngkaKeHuruf(n int) string {
 	if n == 0 {
 		return "NOL"
 	}
-	if n > 100 {
-		// Fallback: kalau lebih dari 100, return angka asli
-		return ""
+	if n > 999_999_999 {
+		return strconv.Itoa(n)
 	}
+	return angkaKeHuruf(n)
+}
 
-	// Mapping angka dasar
+func angkaKeHuruf(n int) string {
 	satuan := []string{
 		"", "SATU", "DUA", "TIGA", "EMPAT", "LIMA",
 		"ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
 		"SEBELAS",
 	}
 
-	// 1–11
-	if n <= 11 {
+	switch {
+	case n < 12:
 		return satuan[n]
-	}
-
-	// 12–19
-	if n < 20 {
+	case n < 20:
 		return satuan[n-10] + " BELAS"
-	}
-
-	// 20–99
-	if n < 100 {
+	case n < 100:
 		puluhan := n / 10
 		sisa := n % 10
-
 		hasil := satuan[puluhan] + " PULUH"
 		if sisa > 0 {
 			hasil += " " + satuan[sisa]
 		}
 		return hasil
+	case n < 200:
+		return joinAngka("SERATUS", angkaKeHuruf(n-100))
+	case n < 1000:
+		ratusan := n / 100
+		sisa := n % 100
+		return joinAngka(satuan[ratusan]+" RATUS", angkaKeHuruf(sisa))
+	case n < 2000:
+		return joinAngka("SERIBU", angkaKeHuruf(n-1000))
+	case n < 1_000_000:
+		ribuan := n / 1000
+		sisa := n % 1000
+		prefix := angkaKeHuruf(ribuan) + " RIBU"
+		if ribuan == 1 {
+			prefix = "SERIBU"
+		}
+		return joinAngka(prefix, angkaKeHuruf(sisa))
+	case n < 1_000_000_000:
+		jutaan := n / 1_000_000
+		sisa := n % 1_000_000
+		satuanJuta := ""
+		if jutaan == 1 {
+			satuanJuta = "SEJUTA"
+		} else {
+			satuanJuta = angkaKeHuruf(jutaan) + " JUTA"
+		}
+		return joinAngka(satuanJuta, angkaKeHuruf(sisa))
+	default:
+		return strconv.Itoa(n)
 	}
+}
 
-	// 100
-	if n == 100 {
-		return "SERATUS"
+func joinAngka(prefix, suffix string) string {
+	if suffix == "" {
+		return prefix
 	}
-
-	return ""
+	return strings.TrimSpace(prefix + " " + suffix)
 }
 
 // ==========================================
@@ -79,7 +103,6 @@ func AngkaKeHurufTitleCase(n int) string {
 		return ""
 	}
 
-	// Split by space, capitalize first letter of each word
 	words := strings.Split(upper, " ")
 	for i, w := range words {
 		if len(w) > 0 {
