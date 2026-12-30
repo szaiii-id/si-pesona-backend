@@ -1,7 +1,7 @@
 # Rencana Implementasi: Cuti per Jenis, Form Dinamis, Lampiran, dan Dokumen Khusus
 
 Tanggal: 2026-12-30
-Status: Planned
+Status: Implemented (2026-12-31)
 Branch: `feat/cuti-per-jenis`
 
 ## 1. Tujuan

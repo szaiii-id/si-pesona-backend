@@ -48,7 +48,7 @@ func Load() (*Config, error) {
 		UploadDir:          envDefault("UPLOAD_DIR", "uploads"),
 		GotenbergURL:       strings.TrimRight(os.Getenv("GOTENBERG_URL"), "/"),
 		GotenbergTimeout:   envDuration("GOTENBERG_TIMEOUT", 30*time.Second),
-		MaxRequestBytes:    envInt64("MAX_REQUEST_BYTES", 10<<20),
+		MaxRequestBytes:    envInt64("MAX_REQUEST_BYTES", 32<<20),
 		RateLimitLogin:     envInt("RATE_LIMIT_LOGIN", 10),
 		RateLimitRefresh:   envInt("RATE_LIMIT_REFRESH", 30),
 		RateLimitWindow:    envDuration("RATE_LIMIT_WINDOW", time.Minute),

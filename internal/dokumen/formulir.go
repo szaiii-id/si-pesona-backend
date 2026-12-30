@@ -55,6 +55,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		jenisList = []*entity.JenisCuti{data.JenisCuti}
 	}
 	selectedID := data.JenisCuti.ID
+	selectedKode := jenisKode(data)
 	jenisLabel := func(i int) string {
 		if i < 0 || i >= len(jenisList) {
 			return ""
@@ -133,59 +134,95 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		sectionHeaderRow("IV.   LAMANYA CUTI", 19),
 		docgen.Row{Cells: []docgen.Cell{
 			textCellSpan(1, "Selama", 18, false, "left"),
-			textCellSpan(10, fmt.Sprintf("%d (%s) HARI KERJA", data.Pengajuan.JumlahHariKerja, cuti.AngkaKeHuruf(data.Pengajuan.JumlahHariKerja)), 18, false, "left"),
+			textCellSpan(10, durasiTampil(data), 18, false, "left"),
 			textCellSpan(8, fmt.Sprintf("Mulai tanggal %s s.d %s",
 				cuti.FormatTanggalIndo(data.Pengajuan.TanggalMulai),
 				cuti.FormatTanggalIndo(data.Pengajuan.TanggalSelesai)), 18, false, "left"),
 		}},
 	)
 
-	// V. CATATAN CUTI — replika layout template lama (kiri tabel kuota, kanan daftar jenis cuti)
-	kuotaTahunan := 12
-	if data.Kuota != nil && data.Kuota.KuotaAwal > 0 {
-		kuotaTahunan = data.Kuota.KuotaAwal
+	// V. CATATAN CUTI — kiri tabel kuota (tahunan), kanan daftar jenis + catatan khusus jenis terpilih
+	nilaiSisa := func(v int) string { return strconv.Itoa(v) }
+	nilaiKeterangan := func(v int) string { return strconv.Itoa(v) }
+	if selectedKode != "TAHUNAN" {
+		nilaiSisa = func(int) string { return "-" }
+		nilaiKeterangan = func(int) string { return "-" }
 	}
+	nKeterangan := data.Pengajuan.SisaNRumus
+	if selectedKode != "TAHUNAN" {
+		nKeterangan = "Tidak memotong Cuti Tahunan"
+		if selectedKode == "BESAR" {
+			nKeterangan = "Tidak berhak Cuti Tahunan"
+		}
+	}
+	catatanKanan := func(targetKode string) string {
+		if targetKode != selectedKode {
+			return "-"
+		}
+		switch selectedKode {
+		case "BESAR":
+			return "Masa kerja ≥ 5 th"
+		case "SAKIT":
+			return "Ada SK dokter"
+		case "MELAHIRKAN":
+			return "Anak ke-1/2/3"
+		case "ALASAN_PENTING":
+			return "Maks. 1 bulan"
+		case "LUAR_TANGGUNGAN":
+			return "SK PPK & BKN"
+		default:
+			return "-"
+		}
+	}
+	kodeJenis := func(i int) string {
+		if i < 0 || i >= len(jenisList) {
+			return ""
+		}
+		return strings.ToUpper(strings.TrimSpace(jenisList[i].Kode))
+	}
+	c1 := catatanKanan(kodeJenis(1))
+	c2 := catatanKanan(kodeJenis(2))
+	c3 := catatanKanan(kodeJenis(3))
+	c4 := catatanKanan(kodeJenis(4))
+	c5 := catatanKanan(kodeJenis(5))
 	addSection(
 		sectionHeaderRow("V.   CATATAN CUTI **", 19),
 		docgen.Row{Cells: []docgen.Cell{
 			textCellSpan(11, jenisLabel(0), 18, false, "left"),
 			textCellSpan(7, jenisLabel(1), 18, false, "left"),
-			emptyCellSpan(1),
+			textCellSpan(1, c1, 18, false, "left"),
 		}},
 		docgen.Row{Cells: []docgen.Cell{
-			textCellSpan(2, "Tahun", 18, false, "center"),
-			textCellSpan(4, "Sisa", 18, false, "center"),
-			textCellSpan(5, "Keterangan", 18, false, "center"),
+			textCellSpan(1, "Tahun", 18, false, "center"),
+			textCellSpan(3, "Sisa", 18, false, "center"),
+			textCellSpan(7, "Keterangan", 18, false, "center"),
 			textCellSpan(7, jenisLabel(2), 18, false, "left"),
-			emptyCellSpan(1),
+			textCellSpan(1, c2, 18, false, "left"),
 		}},
 		docgen.Row{Cells: []docgen.Cell{
-			textCellSpan(2, "N – 2", 18, false, "left"),
-			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN2), 18, false, "left"),
-			textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN2), 18, false, "left"),
+			textCellSpan(1, "N – 2", 18, false, "left"),
+			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN2), 18, false, "left"),
+			textCellSpan(7, nilaiKeterangan(data.Pengajuan.CarryN2), 18, false, "left"),
 			textCellSpan(7, jenisLabel(3), 18, false, "left"),
-			emptyCellSpan(1),
+			textCellSpan(1, c3, 18, false, "left"),
 		}},
 		docgen.Row{Cells: []docgen.Cell{
-			textCellSpan(2, "N – 1", 18, false, "left"),
-			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN1), 18, false, "left"),
-			textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN1), 18, false, "left"),
+			textCellSpan(1, "N – 1", 18, false, "left"),
+			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN1), 18, false, "left"),
+			textCellSpan(7, nilaiKeterangan(data.Pengajuan.CarryN1), 18, false, "left"),
 			textCellSpan(7, jenisLabel(4), 18, false, "left"),
-			emptyCellSpan(1),
+			textCellSpan(1, c4, 18, false, "left"),
 		}},
 		docgen.Row{Cells: []docgen.Cell{
-			textCellSpan(2, "N", 18, false, "left"),
-			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN), 18, false, "left"),
-			textCellSpan(5, data.Pengajuan.SisaNRumus, 18, false, "center"),
+			textCellSpan(1, "N", 18, false, "left"),
+			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN), 18, false, "left"),
+			textCellSpan(7, nKeterangan, 18, false, "center"),
 			textCellSpan(7, jenisLabel(5), 18, false, "left"),
-			emptyCellSpan(1),
+			textCellSpan(1, c5, 18, false, "left"),
 		}},
 		docgen.Row{Cells: []docgen.Cell{{
-			ColSpan: 19,
-			Paragraphs: []docgen.Paragraph{left(fmt.Sprintf(
-				"Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun",
-				kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan),
-			), 18, false)},
+			ColSpan:    19,
+			Paragraphs: []docgen.Paragraph{left(catatanCuti(data), 18, false)},
 		}}},
 	)
 
@@ -220,8 +257,8 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
 	atasanParagraphs := append(
-		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 1100, 80),
-		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 1100, 0)...,
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 1040, 80),
+		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 1040, 0)...,
 	)
 	addSection(
 		sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19),
@@ -281,7 +318,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 // formSpacerRow memberi jarak vertikal tanpa garis antar bagian formulir.
 func formSpacerRow() docgen.Row {
 	return docgen.Row{
-		Height:     140,
+		Height:     120,
 		Borderless: true,
 		Cells: []docgen.Cell{{
 			ColSpan:    19,
@@ -339,5 +376,38 @@ func emptyCellSpan(span int) docgen.Cell {
 	return docgen.Cell{
 		ColSpan:    span,
 		Paragraphs: []docgen.Paragraph{{Runs: []docgen.Run{{Size: 18}}}},
+	}
+}
+
+func catatanCuti(data *Data) string {
+	kode := jenisKode(data)
+	switch kode {
+	case "BESAR":
+		return "Catatan : Jenis cuti ini menggunakan satuan BULAN."
+	case "SAKIT":
+		return "Catatan : Satuan HARI KALENDER. Lampiran wajib: Surat Keterangan Dokter."
+	case "MELAHIRKAN":
+		return "Catatan : Satuan BULAN. Lampiran wajib: Surat Keterangan Dokter/Bidan (HPL)."
+	case "ALASAN_PENTING":
+		return "Catatan : Satuan HARI KERJA. Lampiran wajib: Bukti pendukung alasan penting (jika ada)."
+	case "LUAR_TANGGUNGAN":
+		catatan := "Catatan : Satuan TAHUN. Lampiran wajib: Dokumen pendukung & Pertek BKN."
+		var refs []string
+		if v := dataTambahan(data, "nomor_sk_ppk"); v != "" {
+			refs = append(refs, "SK PPK: "+v)
+		}
+		if v := dataTambahan(data, "nomor_pertek_bkn"); v != "" {
+			refs = append(refs, "Pertek BKN: "+v)
+		}
+		if len(refs) > 0 {
+			catatan += " " + strings.Join(refs, "; ") + "."
+		}
+		return catatan
+	default:
+		kuotaTahunan := 12
+		if data.Kuota != nil && data.Kuota.KuotaAwal > 0 {
+			kuotaTahunan = data.Kuota.KuotaAwal
+		}
+		return fmt.Sprintf("Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun", kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan))
 	}
 }

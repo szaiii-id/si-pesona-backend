@@ -74,16 +74,18 @@ func (r *pengajuanCutiRepository) CreateAtomic(ctx context.Context, p *entity.Pe
 		INSERT INTO pengajuan_cuti (
 			pegawai_id, jenis_cuti_id, alasan,
 			tanggal_mulai, tanggal_selesai, jumlah_hari_kerja,
+			data_tambahan, form_schema_version, durasi_nilai, satuan_durasi,
 			alamat_selama_cuti, telepon_selama_cuti,
 			nomor_urut_surat, tanggal_surat,
 			sisa_n2, sisa_n1, sisa_n,
 			carry_n2, carry_n1, sisa_n_rumus,
 			status, created_by
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 		RETURNING id, created_at, updated_at
 	`, p.PegawaiID, p.JenisCutiID, p.Alasan, p.TanggalMulai, p.TanggalSelesai,
-		p.JumlahHariKerja, p.AlamatSelamaCuti, p.TeleponSelamaCuti,
+		p.JumlahHariKerja, marshalDataTambahan(p.DataTambahan), p.FormSchemaVersion, p.DurasiNilai, p.SatuanDurasi,
+		p.AlamatSelamaCuti, p.TeleponSelamaCuti,
 		p.NomorUrutSurat, p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
 		p.CarryN2, p.CarryN1, p.SisaNRumus, p.Status, createdBy,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
@@ -113,13 +115,15 @@ func (r *pengajuanCutiRepository) UpdateAtomic(ctx context.Context, p *entity.Pe
 	tag, err := tx.Exec(ctx, `
 		UPDATE pengajuan_cuti SET
 			jenis_cuti_id=$1, alasan=$2, tanggal_mulai=$3, tanggal_selesai=$4,
-			jumlah_hari_kerja=$5, alamat_selama_cuti=$6, telepon_selama_cuti=$7,
-			nomor_urut_surat=$8, tanggal_surat=$9, sisa_n2=$10, sisa_n1=$11,
-			sisa_n=$12, carry_n2=$13, carry_n1=$14, sisa_n_rumus=$15,
+			jumlah_hari_kerja=$5, data_tambahan=$6::jsonb, form_schema_version=$7,
+			durasi_nilai=$8, satuan_durasi=$9, alamat_selama_cuti=$10, telepon_selama_cuti=$11,
+			nomor_urut_surat=$12, tanggal_surat=$13, sisa_n2=$14, sisa_n1=$15,
+			sisa_n=$16, carry_n2=$17, carry_n1=$18, sisa_n_rumus=$19,
 			updated_at=NOW()
-		WHERE id=$16 AND deleted_at IS NULL
+		WHERE id=$20 AND deleted_at IS NULL
 	`, p.JenisCutiID, p.Alasan, p.TanggalMulai, p.TanggalSelesai,
-		p.JumlahHariKerja, p.AlamatSelamaCuti, p.TeleponSelamaCuti,
+		p.JumlahHariKerja, marshalDataTambahan(p.DataTambahan), p.FormSchemaVersion,
+		p.DurasiNilai, p.SatuanDurasi, p.AlamatSelamaCuti, p.TeleponSelamaCuti,
 		p.NomorUrutSurat, p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
 		p.CarryN2, p.CarryN1, p.SisaNRumus, p.ID)
 	if err != nil {

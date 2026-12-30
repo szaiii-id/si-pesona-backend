@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -48,9 +47,8 @@ func (h *PengajuanCutiHandler) RegisterRoutes(r chi.Router) {
 // ==========================================
 func (h *PengajuanCutiHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var req dto.CreatePengajuanCutiRequest
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, apperror.ErrInvalidInput)
+	if err := decodePengajuanRequest(r, &req, &req.Lampiran); err != nil {
+		response.Error(w, err)
 		return
 	}
 
@@ -166,8 +164,8 @@ func (h *PengajuanCutiHandler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req dto.UpdatePengajuanCutiRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		response.Error(w, apperror.ErrInvalidInput)
+	if err := decodePengajuanRequest(r, &req, &req.Lampiran); err != nil {
+		response.Error(w, err)
 		return
 	}
 

@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"si-pesona-backend/internal/entity"
@@ -69,6 +70,10 @@ const pengajuanCutiBaseSelect = `
 		tanggal_mulai,
 		tanggal_selesai,
 		jumlah_hari_kerja,
+		COALESCE(data_tambahan, '{}'::jsonb)::text AS data_tambahan,
+		form_schema_version,
+		durasi_nilai,
+		COALESCE(satuan_durasi, '')         AS satuan_durasi,
 		COALESCE(alamat_selama_cuti, '')   AS alamat_selama_cuti,
 		COALESCE(telepon_selama_cuti, '')  AS telepon_selama_cuti,
 		COALESCE(nomor_urut_surat, '')     AS nomor_urut_surat,
@@ -107,13 +112,14 @@ func (r *pengajuanCutiRepository) Create(
 		INSERT INTO pengajuan_cuti (
 			pegawai_id, jenis_cuti_id, alasan,
 			tanggal_mulai, tanggal_selesai, jumlah_hari_kerja,
+			data_tambahan, form_schema_version, durasi_nilai, satuan_durasi,
 			alamat_selama_cuti, telepon_selama_cuti,
 			nomor_urut_surat, tanggal_surat,
 			sisa_n2, sisa_n1, sisa_n,
 			carry_n2, carry_n1, sisa_n_rumus,
 			status, created_by
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -129,6 +135,10 @@ func (r *pengajuanCutiRepository) Create(
 		pengajuan.TanggalMulai,
 		pengajuan.TanggalSelesai,
 		pengajuan.JumlahHariKerja,
+		marshalDataTambahan(pengajuan.DataTambahan),
+		pengajuan.FormSchemaVersion,
+		pengajuan.DurasiNilai,
+		pengajuan.SatuanDurasi,
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
 		pengajuan.NomorUrutSurat,
@@ -174,6 +184,7 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 	query := pengajuanCutiBaseSelect + ` WHERE id = $1 AND deleted_at IS NULL`
 
 	var p entity.PengajuanCuti
+	var dataTambahanRaw []byte
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&p.ID,
 		&p.PegawaiID,
@@ -182,6 +193,10 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 		&p.TanggalMulai,
 		&p.TanggalSelesai,
 		&p.JumlahHariKerja,
+		&dataTambahanRaw,
+		&p.FormSchemaVersion,
+		&p.DurasiNilai,
+		&p.SatuanDurasi,
 		&p.AlamatSelamaCuti,
 		&p.TeleponSelamaCuti,
 		&p.NomorUrutSurat,
@@ -202,6 +217,7 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 	if err != nil {
 		return nil, err
 	}
+	p.DataTambahan = unmarshalDataTambahan(dataTambahanRaw)
 
 	return &p, nil
 }
@@ -277,6 +293,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			pc.tanggal_mulai,
 			pc.tanggal_selesai,
 			pc.jumlah_hari_kerja,
+			COALESCE(pc.data_tambahan, '{}'::jsonb)::text AS data_tambahan,
+			pc.form_schema_version,
+			pc.durasi_nilai,
+			COALESCE(pc.satuan_durasi, '')         AS satuan_durasi,
 			COALESCE(pc.alamat_selama_cuti, '')   AS alamat_selama_cuti,
 			COALESCE(pc.telepon_selama_cuti, '')  AS telepon_selama_cuti,
 			COALESCE(pc.nomor_urut_surat, '')     AS nomor_urut_surat,
@@ -310,6 +330,7 @@ func (r *pengajuanCutiRepository) FindAll(
 	var list []*entity.PengajuanCuti
 	for rows.Next() {
 		var p entity.PengajuanCuti
+		var dataTambahanRaw []byte
 		if err := rows.Scan(
 			&p.ID,
 			&p.PegawaiID,
@@ -318,6 +339,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			&p.TanggalMulai,
 			&p.TanggalSelesai,
 			&p.JumlahHariKerja,
+			&dataTambahanRaw,
+			&p.FormSchemaVersion,
+			&p.DurasiNilai,
+			&p.SatuanDurasi,
 			&p.AlamatSelamaCuti,
 			&p.TeleponSelamaCuti,
 			&p.NomorUrutSurat,
@@ -337,6 +362,7 @@ func (r *pengajuanCutiRepository) FindAll(
 		); err != nil {
 			return nil, 0, err
 		}
+		p.DataTambahan = unmarshalDataTambahan(dataTambahanRaw)
 		list = append(list, &p)
 	}
 
@@ -369,18 +395,22 @@ func (r *pengajuanCutiRepository) Update(
 			tanggal_mulai = $3,
 			tanggal_selesai = $4,
 			jumlah_hari_kerja = $5,
-			alamat_selama_cuti = $6,
-			telepon_selama_cuti = $7,
-			nomor_urut_surat = $8,
-			tanggal_surat = $9,
-			sisa_n2 = $10,
-			sisa_n1 = $11,
-			sisa_n = $12,
-			carry_n2 = $13,
-			carry_n1 = $14,
-			sisa_n_rumus = $15,
+			data_tambahan = $6::jsonb,
+			form_schema_version = $7,
+			durasi_nilai = $8,
+			satuan_durasi = $9,
+			alamat_selama_cuti = $10,
+			telepon_selama_cuti = $11,
+			nomor_urut_surat = $12,
+			tanggal_surat = $13,
+			sisa_n2 = $14,
+			sisa_n1 = $15,
+			sisa_n = $16,
+			carry_n2 = $17,
+			carry_n1 = $18,
+			sisa_n_rumus = $19,
 			updated_at = NOW()
-		WHERE id = $16 AND deleted_at IS NULL
+		WHERE id = $20 AND deleted_at IS NULL
 	`
 
 	commandTag, err := tx.Exec(ctx, updateQuery,
@@ -389,6 +419,10 @@ func (r *pengajuanCutiRepository) Update(
 		pengajuan.TanggalMulai,
 		pengajuan.TanggalSelesai,
 		pengajuan.JumlahHariKerja,
+		marshalDataTambahan(pengajuan.DataTambahan),
+		pengajuan.FormSchemaVersion,
+		pengajuan.DurasiNilai,
+		pengajuan.SatuanDurasi,
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
 		pengajuan.NomorUrutSurat,
@@ -542,4 +576,27 @@ func (r *pengajuanCutiRepository) CountOverlap(
 	}
 
 	return count, nil
+}
+
+func marshalDataTambahan(m map[string]string) []byte {
+	if len(m) == 0 {
+		return []byte("{}")
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return []byte("{}")
+	}
+	return b
+}
+
+func unmarshalDataTambahan(raw []byte) map[string]string {
+	out := map[string]string{}
+	if len(raw) == 0 {
+		return out
+	}
+	_ = json.Unmarshal(raw, &out)
+	if out == nil {
+		out = map[string]string{}
+	}
+	return out
 }
