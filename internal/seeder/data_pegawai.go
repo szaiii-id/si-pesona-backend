@@ -45,8 +45,8 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		NIP: "197203121993031005", Nama: "Miftahul Chair, SE",
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/d", TMTGolongan: "2012-04-01",
-		Jabatan:     "Kepala Sub Bagian Perencanaan, Keuangan dan Aset",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		Jabatan:     JabatanKepalaPKA,
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2026-02-06",
 	},
 	{
@@ -54,7 +54,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2024-03-01",
 		Jabatan:     "Ahli Pertama - Pranata Komputer",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2024-03-01",
 	},
 	{
@@ -62,7 +62,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2016-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -70,7 +70,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Ilmu-Ilmu Sosial", Jenis: "JFU",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2019-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -78,7 +78,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "SMA A.3 / IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-06-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2024-01-05",
 	},
 	{
@@ -86,7 +86,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Pendidikan Matematika", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Penata Layanan Operasional (Kelas 7)",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-03-01",
 	},
 	{
@@ -94,7 +94,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -102,7 +102,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Teknik Informatika", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -110,7 +110,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Teknik Sipil", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -118,7 +118,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Pendidikan Bahasa Inggris", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -126,7 +126,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Ilmu Pemerintahan", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -134,7 +134,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Sarjana Ekonomi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -142,7 +142,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Psikologi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -150,7 +150,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Perencanaan, Keuangan dan Aset",
+		SatuanKerja: SatkerPKA,
 		TMTJabatan:  "2025-11-01",
 	},
 
@@ -159,8 +159,8 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		NIP: "199212312015072001", Nama: "Sofya Rizky Destiana, S.STP",
 		PendidikanAkhir: "Pembangunan dan Pemberdayaan", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/c", TMTGolongan: "2023-10-01",
-		Jabatan:     "Kepala Sub Bagian Umum dan Kepegawaian",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		Jabatan:     JabatanKepalaUMPEG,
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2023-10-20",
 	},
 	{
@@ -168,7 +168,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Pariwisata", Jenis: "JFT",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Arsiparis Ahli Pertama",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2026-03-09",
 	},
 	{
@@ -176,7 +176,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "II/d", TMTGolongan: "2024-08-01",
 		Jabatan:     "Pranata Komputer Terampil",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2023-07-01",
 	},
 	{
@@ -184,7 +184,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2025-02-01",
 		Jabatan:     "Pranata Komputer Ahli Muda",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2024-02-01",
 	},
 	{
@@ -192,7 +192,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Pembangunan dan Pemberdayaan", Jenis: "JFU",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2024-02-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -200,7 +200,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "SMA IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -208,7 +208,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Paket C", Jenis: "JFU",
 		Eselon: "", Golongan: "II/a", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -216,7 +216,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "SLTA IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "II/c", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2024-01-01",
 	},
 	{
@@ -224,7 +224,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -232,7 +232,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Pariwisata", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -240,7 +240,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "SMK Teknik Mesin", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -248,7 +248,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "SMK Administrasi Perkantoran", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -256,7 +256,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -264,7 +264,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -272,7 +272,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Teknik Mesin", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -280,7 +280,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Ilmu Hukum", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -288,7 +288,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "Ilmu Hukum", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -296,7 +296,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -304,7 +304,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 	{
@@ -312,7 +312,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 		PendidikanAkhir: "S-1 Perbankan Syariah", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
-		SatuanKerja: "Sub Bagian Umum dan Kepegawaian",
+		SatuanKerja: SatkerUMPEG,
 		TMTJabatan:  "2025-11-01",
 	},
 

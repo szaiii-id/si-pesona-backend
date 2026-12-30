@@ -50,6 +50,21 @@ SEED_MODE=all go run ./cmd/seed
 go run ./cmd/api
 ```
 
+## Struktur Organisasi Seed
+
+Seeder membentuk hierarki satuan kerja berikut:
+
+```text
+Dinas Pariwisata
+└── Sekretariat
+    ├── Sub Bagian Perencanaan, Keuangan, dan Aset (PKA)
+    └── Sub Bagian Umum dan Kepegawaian (UMPEG)
+```
+
+- Parent PKA dan UMPEG adalah `Sekretariat`.
+- Migrasi `000017_normalize_pka_umpeg` menyelaraskan data lama.
+- Seeder bersifat idempoten dan menyinkronkan kembali parent/alias.
+
 ## Test
 
 ```bash

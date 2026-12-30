@@ -6,6 +6,17 @@ package seeder
 // Digunakan oleh seeder untuk membangun hierarki satuan_kerja
 // (parent_id) dan mengisi alias.
 
+const (
+	SatkerDinas        = "Dinas Pariwisata"
+	SatkerSekretariat  = "Sekretariat"
+	SatkerPKA          = "Sub Bagian Perencanaan, Keuangan, dan Aset"
+	SatkerUMPEG        = "Sub Bagian Umum dan Kepegawaian"
+	AliasPKA           = "PKA"
+	AliasUMPEG         = "UMPEG"
+	JabatanKepalaPKA   = "Kepala Sub Bagian Perencanaan, Keuangan, dan Aset"
+	JabatanKepalaUMPEG = "Kepala Sub Bagian Umum dan Kepegawaian"
+)
+
 // petaParentSatuanKerja menentukan parent dari tiap satuan kerja.
 // Key = nama anak, Value = nama parent.
 // Kalau tidak ada di map → parent NULL (root).
@@ -14,8 +25,8 @@ package seeder
 //
 //	Dinas Pariwisata (root)
 //	├── Sekretariat
-//	│   ├── Sub Bagian Perencanaan, Keuangan dan Aset
-//	│   └── Sub Bagian Umum dan Kepegawaian
+//	│   ├── Sub Bagian Perencanaan, Keuangan, dan Aset (PKA)
+//	│   └── Sub Bagian Umum dan Kepegawaian (UMPEG)
 //	├── Bidang Pemasaran Pariwisata
 //	│   ├── Seksi Promosi Wisata
 //	│   ├── Seksi Data dan Informasi Pariwisata
@@ -30,13 +41,13 @@ package seeder
 //	    └── Seksi Pengembangan Ekonomi Kreatif
 var petaParentSatuanKerja = map[string]string{
 	// ── Di bawah Sekretariat ──
-	"Sub Bagian Perencanaan, Keuangan dan Aset": "Sekretariat",
-	"Sub Bagian Umum dan Kepegawaian":           "Sekretariat",
+	SatkerPKA:   SatkerSekretariat,
+	SatkerUMPEG: SatkerSekretariat,
 
 	// ── Bidang di bawah Dinas ──
-	"Bidang Pemasaran Pariwisata":   "Dinas Pariwisata",
-	"Bidang Pengembangan Destinasi": "Dinas Pariwisata",
-	"Bidang Ekonomi Kreatif, Kelembagaan, dan Pengembangan Sumber Daya Manusia Pariwisata": "Dinas Pariwisata",
+	"Bidang Pemasaran Pariwisata":   SatkerDinas,
+	"Bidang Pengembangan Destinasi": SatkerDinas,
+	"Bidang Ekonomi Kreatif, Kelembagaan, dan Pengembangan Sumber Daya Manusia Pariwisata": SatkerDinas,
 
 	// ── Seksi di bawah Bidang Pemasaran Pariwisata ──
 	"Seksi Promosi Wisata":                      "Bidang Pemasaran Pariwisata",
@@ -59,12 +70,12 @@ var petaParentSatuanKerja = map[string]string{
 // Maksimal 50 karakter sesuai skema.
 var petaAliasSatuanKerja = map[string]string{
 	// ── Root ──
-	"Dinas Pariwisata": "DISPAR",
+	SatkerDinas: "DISPAR",
 
 	// ── Sekretariat & Sub Bagian ──
-	"Sekretariat": "SEK",
-	"Sub Bagian Perencanaan, Keuangan dan Aset": "SUBBAG-RENKEU",
-	"Sub Bagian Umum dan Kepegawaian":           "SUBBAG-UMUM",
+	SatkerSekretariat: "SEK",
+	SatkerPKA:         AliasPKA,
+	SatkerUMPEG:       AliasUMPEG,
 
 	// ── Bidang ──
 	"Bidang Pemasaran Pariwisata":   "BID-PAR",

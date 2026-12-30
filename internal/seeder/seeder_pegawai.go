@@ -147,13 +147,16 @@ func SeedPegawaiDinasPariwisata(
 			WHERE nama_satuan_kerja = $1 AND deleted_at IS NULL
 		`, nama).Scan(&existingID)
 		if err == nil {
-			// Sudah ada — update parent & alias kalau kosong/beda (biar konsisten)
+			// Sudah ada — sinkronkan parent & alias agar data lama mengikuti
+			// struktur organisasi terbaru. Alias yang tidak didefinisikan di
+			// peta dibiarkan tetap.
 			if _, err := tx.Exec(ctx, `
 				UPDATE satuan_kerja
-				SET parent_id = COALESCE(parent_id, $1),
-				    alias     = COALESCE(NULLIF(alias, ''), $2)
+				SET parent_id = $1,
+				    alias     = COALESCE(NULLIF($2, ''), alias),
+				    updated_at = NOW()
 				WHERE id = $3
-			`, parentID, nilIfEmpty(alias), existingID); err != nil {
+			`, parentID, alias, existingID); err != nil {
 				return 0, fmt.Errorf("update satuan_kerja %q: %w", nama, err)
 			}
 			satuanKerjaID[nama] = existingID
