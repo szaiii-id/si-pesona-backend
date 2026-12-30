@@ -220,8 +220,8 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
 	atasanParagraphs := append(
-		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 1418, 80),
-		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 1418, 0)...,
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 1100, 80),
+		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 1100, 0)...,
 	)
 	addSection(
 		sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19),
@@ -281,7 +281,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 // formSpacerRow memberi jarak vertikal tanpa garis antar bagian formulir.
 func formSpacerRow() docgen.Row {
 	return docgen.Row{
-		Height:     60,
+		Height:     140,
 		Borderless: true,
 		Cells: []docgen.Cell{{
 			ColSpan:    19,
