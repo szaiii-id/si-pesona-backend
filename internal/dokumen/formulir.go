@@ -11,7 +11,7 @@ import (
 )
 
 // Grid mengikuti proporsi kolom template formulir resmi (19 kolom, total 11057 twips).
-var formColumns = []int{1129, 709, 436, 26, 967, 555, 571, 116, 47, 899, 67, 708, 688, 25, 45, 801, 996, 845, 1427}
+var formColumns = []int{1100, 691, 425, 25, 942, 541, 556, 113, 46, 876, 65, 690, 670, 24, 44, 780, 970, 823, 1391}
 
 func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, error) {
 	doc := docgen.NewA4()
@@ -204,7 +204,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 					{
 						Runs:       []docgen.Run{{Text: "Hormat Saya,", Size: 18}},
 						Align:      "center",
-						SpaceAfter: 720,
+						SpaceAfter: 520,
 					},
 					centered(data.NamaLengkap, 18, true),
 					centered("NIP "+data.Pegawai.NIP, 18, false),
@@ -220,8 +220,8 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
 	atasanParagraphs := append(
-		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 660, 300),
-		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 420, 0)...,
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 520, 80),
+		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 520, 0)...,
 	)
 	addSection(
 		sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19),
@@ -235,8 +235,8 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 			emptyCellSpan(3), emptyCellSpan(5), emptyCellSpan(5), emptyCellSpan(6),
 		}},
 		docgen.Row{Cells: []docgen.Cell{
-			{ColSpan: 12},
-			{ColSpan: 7, VAlign: "top", Paragraphs: atasanParagraphs},
+			{ColSpan: 13},
+			{ColSpan: 6, VAlign: "top", Paragraphs: atasanParagraphs},
 		}},
 	)
 
@@ -244,21 +244,21 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	addSection(
 		sectionHeaderRow("VIII.   KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI", 19),
 		docgen.Row{Cells: []docgen.Cell{
-			textCellSpan(4, "Disetujui ***", 18, false, "left"),
+			textCellSpan(5, "Disetujui ***", 18, false, "left"),
 			textCellSpan(5, "Perubahan ***", 18, false, "left"),
 			textCellSpan(6, "Ditangguhkan ***", 18, false, "left"),
 			textCellSpan(4, "Tidak Disetujui ***", 18, false, "left"),
 		}},
 		docgen.Row{Height: 180, Cells: []docgen.Cell{
-			emptyCellSpan(4), emptyCellSpan(5), emptyCellSpan(6), emptyCellSpan(4),
+			emptyCellSpan(5), emptyCellSpan(5), emptyCellSpan(6), emptyCellSpan(4),
 		}},
 		docgen.Row{Height: 1000, Cells: []docgen.Cell{
-			{ColSpan: 14},
-			{ColSpan: 5, VAlign: "top", Paragraphs: []docgen.Paragraph{
+			{ColSpan: 16},
+			{ColSpan: 4, VAlign: "top", Paragraphs: []docgen.Paragraph{
 				{
 					Runs:       []docgen.Run{{Text: "KEPALA DINAS", Size: 18}},
 					Align:      "center",
-					SpaceAfter: 760,
+					SpaceAfter: 520,
 				},
 				centered(data.NamaKadis, 18, true),
 				centered("NIP. "+data.NIPKadis, 18, false),

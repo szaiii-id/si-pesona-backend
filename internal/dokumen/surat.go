@@ -21,6 +21,7 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 	doc.AddParagraph(titleParagraph("SURAT IZIN " + jenisNama))
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:       []docgen.Run{{Text: "Nomor: " + nomorSurat(instansi, data.Pengajuan.NomorUrutSurat, data.Pengajuan.TanggalSurat.Year()), Size: 22}},
+		Align:      "center",
 		SpaceAfter: 140,
 	})
 
