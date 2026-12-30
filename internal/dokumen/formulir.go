@@ -66,31 +66,39 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		return ""
 	}
 
-	rows := make([]docgen.Row, 0, 40)
+	rows := make([]docgen.Row, 0, 48)
+	addSection := func(section ...docgen.Row) {
+		if len(rows) > 0 {
+			rows = append(rows, formSpacerRow())
+		}
+		rows = append(rows, section...)
+	}
 
 	// I. DATA PEGAWAI
-	rows = append(rows, sectionHeaderRow("I.   DATA PEGAWAI", 19))
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(1, "Nama", 18, false, "left"),
-		textCellSpan(11, data.NamaLengkap, 18, false, "left"),
-		textCellSpan(4, "N I P", 18, false, "left"),
-		textCellSpan(3, data.Pegawai.NIP, 18, false, "left"),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(1, "Jabatan", 18, false, "left"),
-		textCellSpan(11, data.Jabatan, 18, false, "left"),
-		textCellSpan(4, "Pangkat / Gol.", 18, false, "left"),
-		textCellSpan(3, data.Golongan, 18, false, "left"),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(1, "Unit Kerja", 18, false, "left"),
-		textCellSpan(11, namaDinasLengkap(instansi), 18, false, "left"),
-		textCellSpan(4, "Masa Kerja", 18, false, "left"),
-		textCellSpan(3, data.MasaKerja, 18, false, "left"),
-	}})
+	addSection(
+		sectionHeaderRow("I.   DATA PEGAWAI", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(1, "Nama", 18, false, "left"),
+			textCellSpan(11, data.NamaLengkap, 18, false, "left"),
+			textCellSpan(4, "N I P", 18, false, "left"),
+			textCellSpan(3, data.Pegawai.NIP, 18, false, "left"),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(1, "Jabatan", 18, false, "left"),
+			textCellSpan(11, data.Jabatan, 18, false, "left"),
+			textCellSpan(4, "Pangkat / Gol.", 18, false, "left"),
+			textCellSpan(3, data.Golongan, 18, false, "left"),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(1, "Unit Kerja", 18, false, "left"),
+			textCellSpan(11, namaDinasLengkap(instansi), 18, false, "left"),
+			textCellSpan(4, "Masa Kerja", 18, false, "left"),
+			textCellSpan(3, data.MasaKerja, 18, false, "left"),
+		}},
+	)
 
 	// II. JENIS CUTI — format 4 kolom seperti template resmi: label | checkbox | label | checkbox
-	rows = append(rows, sectionHeaderRow("II.   JENIS CUTI YANG DIAMBIL *", 19))
+	sectionII := []docgen.Row{sectionHeaderRow("II.   JENIS CUTI YANG DIAMBIL *", 19)}
 	for i := 0; i < len(jenisList); i += 2 {
 		var c1, c2, chk1, chk2 string
 		if i < len(jenisList) {
@@ -101,147 +109,164 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 			c2 = jenisLabel(i + 1)
 			chk2 = checkbox(jenisList[i+1])
 		}
-		rows = append(rows, docgen.Row{Cells: []docgen.Cell{
+		sectionII = append(sectionII, docgen.Row{Cells: []docgen.Cell{
 			textCellSpan(5, c1, 18, false, "left"),
 			textCellSpan(5, chk1, 18, false, "left"),
 			textCellSpan(7, c2, 18, false, "left"),
 			textCellSpan(2, chk2, 18, false, "left"),
 		}})
 	}
+	addSection(sectionII...)
 
 	// III. ALASAN CUTI
-	rows = append(rows, sectionHeaderRow("III.   ALASAN CUTI", 19))
-	rows = append(rows, docgen.Row{Height: 300, Cells: []docgen.Cell{{
-		ColSpan: 19, Paragraphs: []docgen.Paragraph{left(data.Pengajuan.Alasan, 18, false)},
-	}}})
+	addSection(
+		sectionHeaderRow("III.   ALASAN CUTI", 19),
+		docgen.Row{Height: 300, Cells: []docgen.Cell{{
+			ColSpan: 19, Paragraphs: []docgen.Paragraph{left(data.Pengajuan.Alasan, 18, false)},
+		}}},
+	)
 
 	// IV. LAMANYA CUTI
-	rows = append(rows, sectionHeaderRow("IV.   LAMANYA CUTI", 19))
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(1, "Selama", 18, false, "left"),
-		textCellSpan(10, fmt.Sprintf("%d (%s) HARI KERJA", data.Pengajuan.JumlahHariKerja, cuti.AngkaKeHuruf(data.Pengajuan.JumlahHariKerja)), 18, false, "left"),
-		textCellSpan(8, fmt.Sprintf("Mulai tanggal %s s.d %s",
-			cuti.FormatTanggalIndo(data.Pengajuan.TanggalMulai),
-			cuti.FormatTanggalIndo(data.Pengajuan.TanggalSelesai)), 18, false, "left"),
-	}})
+	addSection(
+		sectionHeaderRow("IV.   LAMANYA CUTI", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(1, "Selama", 18, false, "left"),
+			textCellSpan(10, fmt.Sprintf("%d (%s) HARI KERJA", data.Pengajuan.JumlahHariKerja, cuti.AngkaKeHuruf(data.Pengajuan.JumlahHariKerja)), 18, false, "left"),
+			textCellSpan(8, fmt.Sprintf("Mulai tanggal %s s.d %s",
+				cuti.FormatTanggalIndo(data.Pengajuan.TanggalMulai),
+				cuti.FormatTanggalIndo(data.Pengajuan.TanggalSelesai)), 18, false, "left"),
+		}},
+	)
 
 	// V. CATATAN CUTI — replika layout template lama (kiri tabel kuota, kanan daftar jenis cuti)
-	rows = append(rows, sectionHeaderRow("V.   CATATAN CUTI **", 19))
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(11, jenisLabel(0), 18, false, "left"),
-		textCellSpan(7, jenisLabel(1), 18, false, "left"),
-		emptyCellSpan(1),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(2, "Tahun", 18, false, "center"),
-		textCellSpan(4, "Sisa", 18, false, "center"),
-		textCellSpan(5, "Keterangan", 18, false, "center"),
-		textCellSpan(7, jenisLabel(2), 18, false, "left"),
-		emptyCellSpan(1),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(2, "N – 2", 18, false, "left"),
-		textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN2), 18, false, "left"),
-		textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN2), 18, false, "left"),
-		textCellSpan(7, jenisLabel(3), 18, false, "left"),
-		emptyCellSpan(1),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(2, "N – 1", 18, false, "left"),
-		textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN1), 18, false, "left"),
-		textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN1), 18, false, "left"),
-		textCellSpan(7, jenisLabel(4), 18, false, "left"),
-		emptyCellSpan(1),
-	}})
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(2, "N", 18, false, "left"),
-		textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN), 18, false, "left"),
-		textCellSpan(5, data.Pengajuan.SisaNRumus, 18, false, "center"),
-		textCellSpan(7, jenisLabel(5), 18, false, "left"),
-		emptyCellSpan(1),
-	}})
 	kuotaTahunan := 12
 	if data.Kuota != nil && data.Kuota.KuotaAwal > 0 {
 		kuotaTahunan = data.Kuota.KuotaAwal
 	}
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{{
-		ColSpan: 19,
-		Paragraphs: []docgen.Paragraph{left(fmt.Sprintf(
-			"Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun",
-			kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan),
-		), 18, false)},
-	}}})
+	addSection(
+		sectionHeaderRow("V.   CATATAN CUTI **", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(11, jenisLabel(0), 18, false, "left"),
+			textCellSpan(7, jenisLabel(1), 18, false, "left"),
+			emptyCellSpan(1),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(2, "Tahun", 18, false, "center"),
+			textCellSpan(4, "Sisa", 18, false, "center"),
+			textCellSpan(5, "Keterangan", 18, false, "center"),
+			textCellSpan(7, jenisLabel(2), 18, false, "left"),
+			emptyCellSpan(1),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(2, "N – 2", 18, false, "left"),
+			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN2), 18, false, "left"),
+			textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN2), 18, false, "left"),
+			textCellSpan(7, jenisLabel(3), 18, false, "left"),
+			emptyCellSpan(1),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(2, "N – 1", 18, false, "left"),
+			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN1), 18, false, "left"),
+			textCellSpan(5, strconv.Itoa(data.Pengajuan.CarryN1), 18, false, "left"),
+			textCellSpan(7, jenisLabel(4), 18, false, "left"),
+			emptyCellSpan(1),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(2, "N", 18, false, "left"),
+			textCellSpan(4, strconv.Itoa(data.Pengajuan.SisaN), 18, false, "left"),
+			textCellSpan(5, data.Pengajuan.SisaNRumus, 18, false, "center"),
+			textCellSpan(7, jenisLabel(5), 18, false, "left"),
+			emptyCellSpan(1),
+		}},
+		docgen.Row{Cells: []docgen.Cell{{
+			ColSpan: 19,
+			Paragraphs: []docgen.Paragraph{left(fmt.Sprintf(
+				"Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun",
+				kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan),
+			), 18, false)},
+		}}},
+	)
 
-	// VI. ALAMAT SELAMA CUTI + tanda tangan pegawai
-	rows = append(rows, sectionHeaderRow("VI.   ALAMAT SELAMA MENJALANKAN CUTI", 19))
-	rows = append(rows, docgen.Row{Height: 700, Cells: []docgen.Cell{
-		{ColSpan: 7, Paragraphs: []docgen.Paragraph{
-			left("Alamat Lengkap", 18, false),
-			left(data.Pengajuan.AlamatSelamaCuti, 18, false),
+	// VI. ALAMAT SELAMA CUTI + tanda tangan pegawai.
+	// Label dan isian berada pada baris tabel terpisah; kolom tanda tangan digabung vertikal.
+	addSection(
+		sectionHeaderRow("VI.   ALAMAT SELAMA MENJALANKAN CUTI", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(7, "Alamat Lengkap", 18, false, "center"),
+			textCellSpan(7, "Telepon", 18, false, "center"),
+			{
+				ColSpan: 5,
+				VAlign:  "top",
+				VMerge:  "restart",
+				Paragraphs: []docgen.Paragraph{
+					{
+						Runs:       []docgen.Run{{Text: "Hormat Saya,", Size: 18}},
+						Align:      "center",
+						SpaceAfter: 600,
+					},
+					centered(data.NamaLengkap, 18, true),
+					centered("NIP "+data.Pegawai.NIP, 18, false),
+				},
+			},
 		}},
-		{ColSpan: 7, Paragraphs: []docgen.Paragraph{
-			left("Telepon", 18, false),
-			left(data.Pengajuan.TeleponSelamaCuti, 18, false),
+		docgen.Row{Height: 900, Cells: []docgen.Cell{
+			{ColSpan: 7, Paragraphs: []docgen.Paragraph{left(data.Pengajuan.AlamatSelamaCuti, 18, false)}},
+			{ColSpan: 7, Paragraphs: []docgen.Paragraph{left(data.Pengajuan.TeleponSelamaCuti, 18, false)}},
+			{ColSpan: 5, VMerge: "continue"},
 		}},
-		{ColSpan: 5, VAlign: "top", Paragraphs: []docgen.Paragraph{
-			centered("Hormat Saya,", 18, false),
-			{SpaceAfter: 240},
-			centered(data.NamaLengkap, 18, true),
-			centered("NIP "+data.Pegawai.NIP, 18, false),
-		}},
-	}})
+	)
 
 	// VII. PERTIMBANGAN ATASAN LANGSUNG
-	rows = append(rows, sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19))
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(3, "Disetujui ***", 18, false, "left"),
-		textCellSpan(5, "Perubahan ***", 18, false, "left"),
-		textCellSpan(5, "Ditangguhkan ***", 18, false, "left"),
-		textCellSpan(6, "Tidak Disetujui ***", 18, false, "left"),
-	}})
-	rows = append(rows, docgen.Row{Height: 180, Cells: []docgen.Cell{
-		emptyCellSpan(3), emptyCellSpan(5), emptyCellSpan(5), emptyCellSpan(6),
-	}})
-	atasanParagraphs := []docgen.Paragraph{
-		centered(data.JabatanAtasan1, 18, false),
-		{SpaceAfter: 120},
-		centered(data.NamaAtasan1, 18, true),
-		centered("NIP. "+data.NIPAtasan1, 18, false),
-		{SpaceAfter: 120},
-		centered(data.JabatanAtasan2, 18, false),
-		{SpaceAfter: 120},
-		centered(data.NamaAtasan2, 18, true),
-		centered("NIP. "+data.NIPAtasan2, 18, false),
-	}
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		{ColSpan: 13},
-		{ColSpan: 6, VAlign: "top", Paragraphs: atasanParagraphs},
-	}})
-	rows = append(rows, docgen.Row{Height: 300, Cells: []docgen.Cell{
-		{ColSpan: 13},
-		{ColSpan: 6},
-	}})
+	atasanParagraphs := append(
+		signatureLines(data.JabatanAtasan1, data.NamaAtasan1, data.NIPAtasan1, 420, 300),
+		signatureLines(data.JabatanAtasan2, data.NamaAtasan2, data.NIPAtasan2, 420, 0)...,
+	)
+	addSection(
+		sectionHeaderRow("VII.   PERTIMBANGAN ATASAN LANGSUNG", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(3, "Disetujui ***", 18, false, "left"),
+			textCellSpan(5, "Perubahan ***", 18, false, "left"),
+			textCellSpan(5, "Ditangguhkan ***", 18, false, "left"),
+			textCellSpan(6, "Tidak Disetujui ***", 18, false, "left"),
+		}},
+		docgen.Row{Height: 180, Cells: []docgen.Cell{
+			emptyCellSpan(3), emptyCellSpan(5), emptyCellSpan(5), emptyCellSpan(6),
+		}},
+		docgen.Row{Cells: []docgen.Cell{
+			{ColSpan: 12},
+			{ColSpan: 7, VAlign: "top", Paragraphs: atasanParagraphs},
+		}},
+		docgen.Row{Height: 300, Cells: []docgen.Cell{
+			{ColSpan: 12},
+			{ColSpan: 7},
+		}},
+	)
 
 	// VIII. KEPUTUSAN PEJABAT
-	rows = append(rows, sectionHeaderRow("VIII.   KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI", 19))
-	rows = append(rows, docgen.Row{Cells: []docgen.Cell{
-		textCellSpan(4, "Disetujui ***", 18, false, "left"),
-		textCellSpan(5, "Perubahan ***", 18, false, "left"),
-		textCellSpan(6, "Ditangguhkan ***", 18, false, "left"),
-		textCellSpan(4, "Tidak Disetujui ***", 18, false, "left"),
-	}})
-	rows = append(rows, docgen.Row{Height: 180, Cells: []docgen.Cell{
-		emptyCellSpan(4), emptyCellSpan(5), emptyCellSpan(6), emptyCellSpan(4),
-	}})
-	rows = append(rows, docgen.Row{Height: 1000, Cells: []docgen.Cell{
-		{ColSpan: 15},
-		{ColSpan: 4, VAlign: "top", Paragraphs: []docgen.Paragraph{
-			centered("KEPALA DINAS", 18, false),
-			{SpaceAfter: 240},
-			centered(data.NamaKadis, 18, true),
-			centered("NIP. "+data.NIPKadis, 18, false),
+	addSection(
+		sectionHeaderRow("VIII.   KEPUTUSAN PEJABAT YANG BERWENANG MEMBERIKAN CUTI", 19),
+		docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(4, "Disetujui ***", 18, false, "left"),
+			textCellSpan(5, "Perubahan ***", 18, false, "left"),
+			textCellSpan(6, "Ditangguhkan ***", 18, false, "left"),
+			textCellSpan(4, "Tidak Disetujui ***", 18, false, "left"),
 		}},
-	}})
+		docgen.Row{Height: 180, Cells: []docgen.Cell{
+			emptyCellSpan(4), emptyCellSpan(5), emptyCellSpan(6), emptyCellSpan(4),
+		}},
+		docgen.Row{Height: 1000, Cells: []docgen.Cell{
+			{ColSpan: 14},
+			{ColSpan: 5, VAlign: "top", Paragraphs: []docgen.Paragraph{
+				{
+					Runs:       []docgen.Run{{Text: "KEPALA DINAS", Size: 18}},
+					Align:      "center",
+					SpaceAfter: 480,
+				},
+				centered(data.NamaKadis, 18, true),
+				centered("NIP. "+data.NIPKadis, 18, false),
+			}},
+		}},
+	)
 
 	doc.AddTable(docgen.Table{
 		Width:       tableWidth,
@@ -252,6 +277,44 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 	})
 
 	return doc.Bytes()
+}
+
+// formSpacerRow memberi jarak vertikal tanpa garis antar bagian formulir.
+func formSpacerRow() docgen.Row {
+	return docgen.Row{
+		Height:     100,
+		Borderless: true,
+		Cells: []docgen.Cell{{
+			ColSpan:    19,
+			Paragraphs: []docgen.Paragraph{{ExactLine: 20, Runs: []docgen.Run{{Size: 2}}}},
+		}},
+	}
+}
+
+// signatureLines menyusun blok tanda tangan dengan jarak ruang tanda tangan di atas nama.
+func signatureLines(jabatan, nama, nip string, gapAfterTitle, gapAfterNIP int) []docgen.Paragraph {
+	if strings.TrimSpace(jabatan) == "" {
+		jabatan = "-"
+	}
+	if strings.TrimSpace(nama) == "" {
+		nama = "-"
+	}
+	if strings.TrimSpace(nip) == "" {
+		nip = "-"
+	}
+	return []docgen.Paragraph{
+		{
+			Runs:       []docgen.Run{{Text: jabatan, Size: 18}},
+			Align:      "center",
+			SpaceAfter: gapAfterTitle,
+		},
+		centered(nama, 18, true),
+		{
+			Runs:       []docgen.Run{{Text: "NIP. " + nip, Size: 18}},
+			Align:      "center",
+			SpaceAfter: gapAfterNIP,
+		},
+	}
 }
 
 func sectionHeaderRow(text string, span int) docgen.Row {

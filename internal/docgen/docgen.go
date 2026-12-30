@@ -28,6 +28,7 @@ type Paragraph struct {
 	SpaceBefore  int
 	SpaceAfter   int
 	Line         int // 240 = single
+	ExactLine    int // twips, lineRule="exact"
 	IndentLeft   int
 	FirstLine    int
 	Hanging      int
@@ -64,8 +65,9 @@ type Table struct {
 }
 
 type Row struct {
-	Cells  []Cell
-	Height int
+	Cells      []Cell
+	Height     int
+	Borderless bool
 }
 
 type Cell struct {
@@ -73,6 +75,7 @@ type Cell struct {
 	ColSpan    int
 	VAlign     string
 	Shading    string
+	VMerge     string // "restart" atau "continue"
 }
 
 func NewA4() *Document {
@@ -220,7 +223,7 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 	if p.Shading != "" {
 		fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(p.Shading))
 	}
-	if p.SpaceBefore > 0 || p.SpaceAfter > 0 || p.Line > 0 {
+	if p.SpaceBefore > 0 || p.SpaceAfter > 0 || p.Line > 0 || p.ExactLine > 0 {
 		b.WriteString("<w:spacing")
 		if p.SpaceBefore > 0 {
 			fmt.Fprintf(&b, ` w:before="%d"`, p.SpaceBefore)
@@ -228,7 +231,9 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 		if p.SpaceAfter > 0 {
 			fmt.Fprintf(&b, ` w:after="%d"`, p.SpaceAfter)
 		}
-		if p.Line > 0 {
+		if p.ExactLine > 0 {
+			fmt.Fprintf(&b, ` w:line="%d" w:lineRule="exact"`, p.ExactLine)
+		} else if p.Line > 0 {
 			fmt.Fprintf(&b, ` w:line="%d" w:lineRule="auto"`, p.Line)
 		}
 		b.WriteString("/>")
@@ -372,6 +377,14 @@ func (s *renderState) table(t Table) string {
 			fmt.Fprintf(&b, `<w:tcW w:w="%d" w:type="dxa"/>`, width)
 			if span > 1 {
 				fmt.Fprintf(&b, `<w:gridSpan w:val="%d"/>`, span)
+			}
+			if cell.VMerge == "restart" {
+				b.WriteString(`<w:vMerge w:val="restart"/>`)
+			} else if cell.VMerge == "continue" {
+				b.WriteString(`<w:vMerge/>`)
+			}
+			if row.Borderless {
+				b.WriteString(`<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>`)
 			}
 			if cell.Shading != "" {
 				fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(cell.Shading))
