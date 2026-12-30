@@ -40,6 +40,9 @@ const (
 //	    ├── Seksi Kelembagaan Pariwisata dan Ekraf
 //	    └── Seksi Pengembangan Ekonomi Kreatif
 var petaParentSatuanKerja = map[string]string{
+	// ── Sekretariat di bawah Dinas ──
+	SatkerSekretariat: SatkerDinas,
+
 	// ── Di bawah Sekretariat ──
 	SatkerPKA:   SatkerSekretariat,
 	SatkerUMPEG: SatkerSekretariat,

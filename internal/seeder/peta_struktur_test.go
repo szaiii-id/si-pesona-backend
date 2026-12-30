@@ -3,6 +3,9 @@ package seeder
 import "testing"
 
 func TestStrukturPKAandUMPEG(t *testing.T) {
+	if got := petaParentSatuanKerja[SatkerSekretariat]; got != SatkerDinas {
+		t.Fatalf("parent Sekretariat harus %q, got %q", SatkerDinas, got)
+	}
 	if got := petaParentSatuanKerja[SatkerPKA]; got != SatkerSekretariat {
 		t.Fatalf("parent PKA harus %q, got %q", SatkerSekretariat, got)
 	}
