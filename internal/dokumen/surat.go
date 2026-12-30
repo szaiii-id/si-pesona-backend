@@ -73,18 +73,27 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 		{"3.", "Setelah selesai menjalankan Cuti wajib melaporkan diri kepada atasan langsungnya dan bekerja kembali sebagaimana mestinya."},
 		{"4.", fmt.Sprintf("Alamat selama cuti adalah di %s", data.Pengajuan.AlamatSelamaCuti)},
 	}
+	pointRows := make([]docgen.Row, 0, len(poin))
 	for _, p := range poin {
-		doc.AddParagraph(docgen.Paragraph{
-			Runs:       []docgen.Run{{Text: p.num + " " + p.text, Size: 22}},
-			Align:      "both",
-			IndentLeft: 360,
-			Hanging:    360,
-			SpaceAfter: 40,
-		})
+		pointRows = append(pointRows, docgen.Row{Cells: []docgen.Cell{
+			{Paragraphs: []docgen.Paragraph{left(p.num, 22, false)}},
+			{Paragraphs: []docgen.Paragraph{{
+				Runs:       []docgen.Run{{Text: p.text, Size: 22}},
+				Align:      "both",
+				SpaceAfter: 20,
+			}}},
+		}})
 	}
+	numWidth := 360
+	doc.AddTable(docgen.Table{
+		Width:       total,
+		Columns:     []int{numWidth, total - numWidth},
+		Rows:        pointRows,
+		Border:      "none",
+		CellPadding: 20,
+	})
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:       []docgen.Run{{Text: "Nomor Telepon selama cuti adalah " + data.Pengajuan.TeleponSelamaCuti, Size: 22}},
-		IndentLeft: 360,
 		Align:      "both",
 		SpaceAfter: 80,
 	})

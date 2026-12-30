@@ -26,6 +26,7 @@ type InstansiResponse struct {
 	KodeKlasifikasiSurat string     `json:"kode_klasifikasi_surat"`
 	KodeInstansiSurat    string     `json:"kode_instansi_surat"`
 	HasLogo              bool       `json:"has_logo"`
+	IsDefaultLogo        bool       `json:"is_default_logo"`
 	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`
 	UpdatedAt            time.Time  `json:"updated_at"`
 }

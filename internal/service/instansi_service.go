@@ -17,6 +17,7 @@ import (
 	_ "image/jpeg"
 
 	"si-pesona-backend/internal/apperror"
+	"si-pesona-backend/internal/assets"
 	"si-pesona-backend/internal/dto"
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/repository"
@@ -27,6 +28,7 @@ import (
 const (
 	maxLogoBytes     = 2 << 20 // 2 MB
 	maxLogoDimension = 3000
+	DefaultLogoName  = "default-kalsel.png"
 )
 
 type InstansiProvider interface {
@@ -70,7 +72,8 @@ func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.Instansi
 		Kota:                 i.Kota,
 		KodeKlasifikasiSurat: i.KodeKlasifikasiSurat,
 		KodeInstansiSurat:    i.KodeInstansiSurat,
-		HasLogo:              i.LogoPath != "",
+		HasLogo:              true,
+		IsDefaultLogo:        i.LogoPath == "" || i.LogoPath == DefaultLogoName,
 		LogoUpdatedAt:        i.LogoUpdatedAt,
 		UpdatedAt:            i.UpdatedAt,
 	}
@@ -196,7 +199,7 @@ func (s *instansiService) UploadLogo(ctx context.Context, r io.Reader, updatedBy
 		_ = os.Remove(finalPath)
 		return nil, mapInstansiError(err)
 	}
-	if current.LogoPath != "" && current.LogoPath != filename {
+	if current.LogoPath != "" && current.LogoPath != DefaultLogoName && current.LogoPath != filename {
 		_ = os.Remove(filepath.Join(dir, filepath.Base(current.LogoPath)))
 	}
 	return s.Get(ctx)
@@ -210,7 +213,7 @@ func (s *instansiService) DeleteLogo(ctx context.Context, updatedBy int) (*dto.I
 	if err := s.repo.DeleteLogo(ctx, updatedBy); err != nil {
 		return nil, mapInstansiError(err)
 	}
-	if current.LogoPath != "" {
+	if current.LogoPath != "" && current.LogoPath != DefaultLogoName {
 		_ = os.Remove(filepath.Join(s.logoDir(), filepath.Base(current.LogoPath)))
 	}
 	return s.Get(ctx)
@@ -221,8 +224,8 @@ func (s *instansiService) ReadLogo(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if i.LogoPath == "" {
-		return nil, apperror.ErrNotFound
+	if i.LogoPath == "" || i.LogoPath == DefaultLogoName {
+		return assets.LogoKalsel, nil
 	}
 	data, err := os.ReadFile(filepath.Join(s.logoDir(), filepath.Base(i.LogoPath)))
 	if err != nil {

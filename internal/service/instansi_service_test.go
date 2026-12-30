@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/service"
@@ -92,9 +91,22 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 
 		res, err = svc.DeleteLogo(ctx, 1)
 		require.NoError(t, err)
-		assert.False(t, res.HasLogo)
-		_, err = svc.ReadLogo(ctx)
-		assert.ErrorIs(t, err, apperror.ErrNotFound)
+		assert.True(t, res.HasLogo)
+		assert.True(t, res.IsDefaultLogo)
+		defaultLogo, err := svc.ReadLogo(ctx)
+		require.NoError(t, err)
+		assert.NotEmpty(t, defaultLogo)
+	})
+
+	t.Run("Logo default tersedia walau belum upload", func(t *testing.T) {
+		svcDefault := service.NewInstansiService(&fakeInstansiRepo{data: &entity.PengaturanInstansi{ID: 1}}, dir)
+		res, err := svcDefault.Get(ctx)
+		require.NoError(t, err)
+		assert.True(t, res.HasLogo)
+		assert.True(t, res.IsDefaultLogo)
+		logo, err := svcDefault.ReadLogo(ctx)
+		require.NoError(t, err)
+		assert.NotEmpty(t, logo)
 	})
 
 	t.Run("Tolak file bukan gambar", func(t *testing.T) {

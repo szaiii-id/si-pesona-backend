@@ -84,7 +84,7 @@ func (h *InstansiHandler) DeleteLogo(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
-	response.JSON(w, http.StatusOK, "Logo instansi berhasil dihapus", res)
+	response.JSON(w, http.StatusOK, "Logo kustom dihapus, kop memakai logo default", res)
 }
 
 // Logo bersifat publik agar dapat ditampilkan langsung oleh browser.
