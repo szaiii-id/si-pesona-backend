@@ -6,19 +6,22 @@ import "time"
 // Snapshot penandatangan, peserta, dan paraf hierarki disimpan agar cetak
 // ulang dokumen lama tidak berubah saat data master diperbarui.
 type SuratTugas struct {
-	ID             int64     `json:"id"`
-	TahunSurat     int       `json:"tahun_surat"`
-	NomorUrut      *int      `json:"nomor_urut"`
-	NomorSurat     *string   `json:"nomor_surat"`
-	TanggalSurat   time.Time `json:"tanggal_surat"`
-	Perihal        string    `json:"perihal"`
-	Dasar          []string  `json:"dasar"`
-	Untuk          string    `json:"untuk"`
-	TujuanDaerah   string    `json:"tujuan_daerah"`
-	TempatTujuan   string    `json:"tempat_tujuan"`
-	TanggalMulai   time.Time `json:"tanggal_mulai"`
-	TanggalSelesai time.Time `json:"tanggal_selesai"`
-	PengajuNama    *string   `json:"pengaju_nama"`
+	ID                 int64     `json:"id"`
+	TahunSurat         int       `json:"tahun_surat"`
+	KodeKlasifikasiSPT string    `json:"kode_klasifikasi_spt"`
+	NomorUrut          *int      `json:"nomor_urut"`
+	NomorSurat         *string   `json:"nomor_surat"`
+	TanggalSurat       time.Time `json:"tanggal_surat"`
+	Perihal            string    `json:"perihal"`
+	Dasar              []string  `json:"dasar"`
+	Untuk              string    `json:"untuk"`
+	TujuanDaerah       string    `json:"tujuan_daerah"`
+	TempatTujuan       string    `json:"tempat_tujuan"`
+	TanggalMulai       time.Time `json:"tanggal_mulai"`
+	TanggalSelesai     time.Time `json:"tanggal_selesai"`
+	PengajuPegawaiID   *int      `json:"pengaju_pegawai_id"`
+	PengajuNama        *string   `json:"pengaju_nama"`
+	PengajuNIP         string    `json:"pengaju_nip"`
 
 	DitetapkanDi         string   `json:"ditetapkan_di"`
 	PenandatanganLabel   string   `json:"penandatangan_label"`
