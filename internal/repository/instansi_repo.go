@@ -30,6 +30,9 @@ const instansiSelect = `
 	       kode_klasifikasi_surat, kode_instansi_surat,
 	       pejabat_atas_jabatan, pejabat_atas_nama, pejabat_atas_nip,
 	       formulir_kepada, formulir_cq, formulir_kota_tujuan,
+	       kode_klasifikasi_spt, spt_nomor_awal, spt_ditetapkan_di,
+	       spt_penandatangan_label, spt_penandatangan_nama,
+	       spt_penandatangan_pangkat, spt_penandatangan_nip,
 	       logo_path, logo_mime, logo_updated_at, updated_by, updated_at
 	FROM pengaturan_instansi
 	WHERE id = 1
@@ -42,6 +45,8 @@ func scanInstansi(row pgx.Row) (*entity.PengaturanInstansi, error) {
 		&i.KodeKlasifikasiSurat, &i.KodeInstansiSurat,
 		&i.PejabatAtasJabatan, &i.PejabatAtasNama, &i.PejabatAtasNIP,
 		&i.FormulirKepada, &i.FormulirCq, &i.FormulirKotaTujuan,
+		&i.KodeKlasifikasiSPT, &i.SPTNomorAwal, &i.SPTDitetapkanDi,
+		&i.SPTPenandatanganLabel, &i.SPTPenandatanganNama, &i.SPTPenandatanganPangkat, &i.SPTPenandatanganNIP,
 		&i.LogoPath, &i.LogoMime, &i.LogoUpdatedAt, &i.UpdatedBy, &i.UpdatedAt,
 	)
 	if err != nil {
@@ -59,6 +64,10 @@ func (r *instansiRepository) Get(ctx context.Context) (*entity.PengaturanInstans
 }
 
 func (r *instansiRepository) Update(ctx context.Context, i *entity.PengaturanInstansi, updatedBy int) error {
+	var sptNomorAwal any
+	if i.SPTNomorAwal != nil {
+		sptNomorAwal = *i.SPTNomorAwal
+	}
 	tag, err := r.db.Exec(ctx, `
 		UPDATE pengaturan_instansi SET
 			pemprov = $1,
@@ -76,13 +85,23 @@ func (r *instansiRepository) Update(ctx context.Context, i *entity.PengaturanIns
 			formulir_kepada = $13,
 			formulir_cq = $14,
 			formulir_kota_tujuan = $15,
-			updated_by = $16,
+			kode_klasifikasi_spt = $16,
+			spt_nomor_awal = $17,
+			spt_ditetapkan_di = $18,
+			spt_penandatangan_label = $19,
+			spt_penandatangan_nama = $20,
+			spt_penandatangan_pangkat = $21,
+			spt_penandatangan_nip = $22,
+			updated_by = $23,
 			updated_at = NOW()
 		WHERE id = 1
 	`, i.Pemprov, i.Dinas, i.Alamat, i.Telepon, i.Website, i.Email, i.Kota,
 		i.KodeKlasifikasiSurat, i.KodeInstansiSurat,
 		i.PejabatAtasJabatan, i.PejabatAtasNama, i.PejabatAtasNIP,
-		i.FormulirKepada, i.FormulirCq, i.FormulirKotaTujuan, updatedBy)
+		i.FormulirKepada, i.FormulirCq, i.FormulirKotaTujuan,
+		i.KodeKlasifikasiSPT, sptNomorAwal, i.SPTDitetapkanDi,
+		i.SPTPenandatanganLabel, i.SPTPenandatanganNama, i.SPTPenandatanganPangkat, i.SPTPenandatanganNIP,
+		updatedBy)
 	if err != nil {
 		return fmt.Errorf("gagal update pengaturan instansi: %w", err)
 	}

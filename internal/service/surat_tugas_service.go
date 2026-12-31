@@ -1,0 +1,818 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"si-pesona-backend/internal/apperror"
+	"si-pesona-backend/internal/dokumen"
+	"si-pesona-backend/internal/dto"
+	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/platform/converter"
+	"si-pesona-backend/internal/repository"
+	excelutil "si-pesona-backend/internal/service/excel"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/xuri/excelize/v2"
+)
+
+type SuratTugasActor struct {
+	UserID    int
+	PegawaiID int
+	Role      string
+}
+
+func (a SuratTugasActor) CanManage() bool {
+	return a.Role == "admin" || a.Role == "operator"
+}
+
+type SuratTugasService interface {
+	List(ctx context.Context, filter repository.SuratTugasFilter, page, limit int, actor SuratTugasActor) (*dto.SuratTugasListResponse, error)
+	GetByID(ctx context.Context, id int64, actor SuratTugasActor) (*dto.SuratTugasResponse, error)
+	Create(ctx context.Context, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error)
+	Update(ctx context.Context, id int64, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error)
+	Delete(ctx context.Context, id int64, actor SuratTugasActor) error
+	NextNomor(ctx context.Context, tanggal time.Time) (*dto.NextNomorSuratTugasResponse, error)
+	Defaults(ctx context.Context, pegawaiID int) (*dto.SuratTugasDefaultsResponse, error)
+	Cetak(ctx context.Context, id int64, format string, actor SuratTugasActor) (*bytes.Buffer, string, error)
+	Export(ctx context.Context, filter repository.SuratTugasFilter, actor SuratTugasActor) (*excelize.File, string, error)
+}
+
+type suratTugasService struct {
+	repo        repository.SuratTugasRepository
+	pegawaiRepo repository.PegawaiRepository
+	instansi    InstansiProvider
+	converter   converter.Converter
+}
+
+type SuratTugasOption func(*suratTugasService)
+
+func WithSuratTugasConverter(c converter.Converter) SuratTugasOption {
+	return func(s *suratTugasService) { s.converter = c }
+}
+
+func NewSuratTugasService(
+	repo repository.SuratTugasRepository,
+	pegawaiRepo repository.PegawaiRepository,
+	instansi InstansiProvider,
+	opts ...SuratTugasOption,
+) SuratTugasService {
+	s := &suratTugasService{repo: repo, pegawaiRepo: pegawaiRepo, instansi: instansi}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+func mapSuratTugasError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return apperror.ErrNotFound
+	}
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "23505":
+			return apperror.NewConflict("nomor surat atau nomor urut sudah digunakan pada tahun tersebut")
+		case "23514":
+			return apperror.NewBadRequest("tanggal selesai tidak boleh lebih awal dari tanggal mulai")
+		case "23503":
+			return apperror.NewBadRequest("data referensi tidak valid")
+		}
+	}
+	return err
+}
+
+func suratTugasDate(t time.Time) string {
+	return t.Format("2006-01-02")
+}
+
+func suratTugasDateTime(t time.Time) string {
+	return t.Format("2006-01-02 15:04:05")
+}
+
+func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
+	peserta := make([]dto.SuratTugasPesertaResponse, 0, len(st.Peserta))
+	for _, p := range st.Peserta {
+		peserta = append(peserta, dto.SuratTugasPesertaResponse{
+			ID:              p.ID,
+			PegawaiID:       p.PegawaiID,
+			Nama:            p.Nama,
+			NIP:             p.NIP,
+			Jabatan:         p.Jabatan,
+			PangkatGolongan: p.PangkatGolongan,
+			Urutan:          p.Urutan,
+		})
+	}
+	nomor := ""
+	if st.NomorSurat != nil {
+		nomor = *st.NomorSurat
+	}
+	pengaju := ""
+	if st.PengajuNama != nil {
+		pengaju = *st.PengajuNama
+	}
+	pangkat := ""
+	if st.PenandatanganPangkat != nil {
+		pangkat = *st.PenandatanganPangkat
+	}
+	dasar := append([]string{}, st.Dasar...)
+	paraf := append([]string{}, st.ParafHierarki...)
+	return &dto.SuratTugasResponse{
+		ID:                   st.ID,
+		TahunSurat:           st.TahunSurat,
+		NomorUrut:            st.NomorUrut,
+		NomorSurat:           nomor,
+		TanggalSurat:         suratTugasDate(st.TanggalSurat),
+		Perihal:              st.Perihal,
+		Dasar:                dasar,
+		Untuk:                st.Untuk,
+		TujuanDaerah:         st.TujuanDaerah,
+		TempatTujuan:         st.TempatTujuan,
+		TanggalMulai:         suratTugasDate(st.TanggalMulai),
+		TanggalSelesai:       suratTugasDate(st.TanggalSelesai),
+		PengajuNama:          pengaju,
+		DitetapkanDi:         st.DitetapkanDi,
+		PenandatanganLabel:   st.PenandatanganLabel,
+		PenandatanganNama:    st.PenandatanganNama,
+		PenandatanganPangkat: pangkat,
+		PenandatanganNIP:     st.PenandatanganNIP,
+		ParafHierarki:        paraf,
+		Peserta:              peserta,
+		CreatedBy:            st.CreatedBy,
+		UpdatedBy:            st.UpdatedBy,
+		CreatedAt:            suratTugasDateTime(st.CreatedAt),
+		UpdatedAt:            suratTugasDateTime(st.UpdatedAt),
+	}
+}
+
+func (s *suratTugasService) getInstansi(ctx context.Context) (*entity.PengaturanInstansi, error) {
+	if s.instansi == nil {
+		return &entity.PengaturanInstansi{}, nil
+	}
+	inst, err := s.instansi.GetEntity(ctx)
+	if err != nil {
+		if errors.Is(err, apperror.ErrNotFound) || errors.Is(err, pgx.ErrNoRows) {
+			return &entity.PengaturanInstansi{}, nil
+		}
+		return nil, err
+	}
+	if inst == nil {
+		return &entity.PengaturanInstansi{}, nil
+	}
+	return inst, nil
+}
+
+func sptNomorAwal(inst *entity.PengaturanInstansi) int {
+	if inst != nil && inst.SPTNomorAwal != nil && *inst.SPTNomorAwal > 0 {
+		return *inst.SPTNomorAwal
+	}
+	return 1
+}
+
+func formatNomorSPT(inst *entity.PengaturanInstansi, urut, tahun int) string {
+	klas := ""
+	instansiKode := ""
+	if inst != nil {
+		klas = inst.KodeKlasifikasiSPT
+		instansiKode = inst.KodeInstansiSurat
+	}
+	return formatNomorSuratDariKode(klas, instansiKode, strconv.Itoa(urut), tahun)
+}
+
+func parseTanggalWajib(value, label string) (time.Time, error) {
+	t, err := time.Parse("2006-01-02", strings.TrimSpace(value))
+	if err != nil {
+		return time.Time{}, apperror.NewBadRequest(label + " harus berformat YYYY-MM-DD")
+	}
+	return t, nil
+}
+
+func (s *suratTugasService) List(
+	ctx context.Context,
+	filter repository.SuratTugasFilter,
+	page, limit int,
+	actor SuratTugasActor,
+) (*dto.SuratTugasListResponse, error) {
+	if page < 1 {
+		page = 1
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if !actor.CanManage() {
+		if actor.PegawaiID <= 0 {
+			return nil, apperror.ErrForbidden
+		}
+		pid := actor.PegawaiID
+		filter.PegawaiID = &pid
+	}
+	filter.Limit = limit
+	filter.Offset = (page - 1) * limit
+	list, total, err := s.repo.FindAll(ctx, filter)
+	if err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	data := make([]dto.SuratTugasResponse, 0, len(list))
+	for _, st := range list {
+		data = append(data, *toSuratTugasResponse(st))
+	}
+	totalPages := 0
+	if total > 0 {
+		totalPages = (total + limit - 1) / limit
+	}
+	return &dto.SuratTugasListResponse{
+		Data: data,
+		Pagination: dto.Pagination{
+			Page:       page,
+			Limit:      limit,
+			Total:      total,
+			TotalPages: totalPages,
+		},
+	}, nil
+}
+
+func (s *suratTugasService) GetByID(ctx context.Context, id int64, actor SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	st, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	if err := ensureSuratTugasAccess(st, actor); err != nil {
+		return nil, err
+	}
+	return toSuratTugasResponse(st), nil
+}
+
+func ensureSuratTugasAccess(st *entity.SuratTugas, actor SuratTugasActor) error {
+	if actor.CanManage() {
+		return nil
+	}
+	if actor.PegawaiID <= 0 {
+		return apperror.ErrForbidden
+	}
+	for _, p := range st.Peserta {
+		if p.PegawaiID != nil && *p.PegawaiID == actor.PegawaiID {
+			return nil
+		}
+	}
+	return apperror.ErrForbidden
+}
+
+func validateSuratTugasRequest(req *dto.SuratTugasRequest) (
+	tanggalSurat, tanggalMulai, tanggalSelesai time.Time,
+	dasar []string,
+	err error,
+) {
+	tanggalSurat, err = parseTanggalWajib(req.TanggalSurat, "tanggal_surat")
+	if err != nil {
+		return
+	}
+	tanggalMulai, err = parseTanggalWajib(req.TanggalMulai, "tanggal_mulai")
+	if err != nil {
+		return
+	}
+	tanggalSelesai, err = parseTanggalWajib(req.TanggalSelesai, "tanggal_selesai")
+	if err != nil {
+		return
+	}
+	if tanggalSelesai.Before(tanggalMulai) {
+		err = apperror.NewBadRequest("tanggal_selesai tidak boleh lebih awal dari tanggal_mulai")
+		return
+	}
+	if strings.TrimSpace(req.Perihal) == "" {
+		err = apperror.NewBadRequest("perihal wajib diisi")
+		return
+	}
+	if strings.TrimSpace(req.Untuk) == "" {
+		err = apperror.NewBadRequest("uraian untuk wajib diisi")
+		return
+	}
+	if strings.TrimSpace(req.TujuanDaerah) == "" {
+		err = apperror.NewBadRequest("tujuan daerah wajib diisi")
+		return
+	}
+	if strings.TrimSpace(req.TempatTujuan) == "" {
+		err = apperror.NewBadRequest("tempat tujuan wajib diisi")
+		return
+	}
+	if len(req.Peserta) == 0 {
+		err = apperror.NewBadRequest("minimal satu peserta wajib dipilih")
+		return
+	}
+	if len(req.Peserta) > 100 {
+		err = apperror.NewBadRequest("maksimal 100 peserta per surat tugas")
+		return
+	}
+	dasar = make([]string, 0, len(req.Dasar))
+	for _, item := range req.Dasar {
+		v := strings.TrimSpace(item)
+		if v == "" {
+			continue
+		}
+		if len([]rune(v)) > 2000 {
+			err = apperror.NewBadRequest("setiap poin dasar maksimal 2000 karakter")
+			return
+		}
+		dasar = append(dasar, v)
+	}
+	if len(dasar) > 50 {
+		err = apperror.NewBadRequest("maksimal 50 poin dasar")
+		return
+	}
+	return
+}
+
+func formatNamaPegawaiLengkap(p *entity.PegawaiLengkap) string {
+	parts := make([]string, 0, 3)
+	if v := strings.TrimSpace(p.GelarDepan); v != "" {
+		parts = append(parts, v)
+	}
+	parts = append(parts, strings.TrimSpace(p.Nama))
+	if v := strings.TrimSpace(p.GelarBelakang); v != "" {
+		parts = append(parts, v)
+	}
+	return strings.Join(parts, " ")
+}
+
+func gabungPangkatGolongan(p *entity.PegawaiLengkap) *string {
+	pangkat := strings.TrimSpace(p.GolonganPangkat)
+	kode := strings.TrimSpace(p.GolonganKodeRuang)
+	value := ""
+	switch {
+	case pangkat != "" && kode != "":
+		value = pangkat + " / " + kode
+	case pangkat != "":
+		value = pangkat
+	case kode != "":
+		value = kode
+	}
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+type pesertaTersimpan struct {
+	peserta entity.SuratTugasPeserta
+	lengkap *entity.PegawaiLengkap
+}
+
+func (s *suratTugasService) resolvePeserta(ctx context.Context, reqs []dto.SuratTugasPesertaRequest) ([]pesertaTersimpan, error) {
+	seen := map[int]bool{}
+	out := make([]pesertaTersimpan, 0, len(reqs))
+	for i, req := range reqs {
+		if req.PegawaiID <= 0 {
+			return nil, apperror.NewBadRequest("pegawai_id peserta tidak valid")
+		}
+		if seen[req.PegawaiID] {
+			return nil, apperror.NewBadRequest("pegawai yang sama tidak boleh dipilih lebih dari sekali")
+		}
+		seen[req.PegawaiID] = true
+		lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, req.PegawaiID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, apperror.NewBadRequest(fmt.Sprintf("pegawai peserta ke-%d tidak ditemukan", i+1))
+			}
+			return nil, err
+		}
+		pid := req.PegawaiID
+		out = append(out, pesertaTersimpan{
+			peserta: entity.SuratTugasPeserta{
+				PegawaiID:       &pid,
+				Nama:            formatNamaPegawaiLengkap(lengkap),
+				NIP:             strings.TrimSpace(lengkap.NIP),
+				Jabatan:         strings.TrimSpace(lengkap.JabatanNama),
+				PangkatGolongan: gabungPangkatGolongan(lengkap),
+				Urutan:          i + 1,
+			},
+			lengkap: lengkap,
+		})
+	}
+	return out, nil
+}
+
+func (s *suratTugasService) cariJabatanPejabat(ctx context.Context, satkerID int64, tingkat int, excludeID int) string {
+	if satkerID <= 0 || tingkat <= 0 {
+		return ""
+	}
+	p, err := s.pegawaiRepo.FindPejabatByEselon(ctx, satkerID, tingkat, excludeID)
+	if err != nil || p == nil {
+		return ""
+	}
+	lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, p.ID)
+	if err != nil || lengkap == nil {
+		return ""
+	}
+	return strings.TrimSpace(lengkap.JabatanNama)
+}
+
+// resolveParafHierarkiDefault mengikuti pola resolver dokumen cuti:
+// pejabat lebih tinggi diletakkan lebih dulu, lalu atasan langsung.
+func (s *suratTugasService) resolveParafHierarkiDefault(ctx context.Context, p *entity.PegawaiLengkap) []string {
+	if p == nil || p.SatuanKerjaID <= 0 || p.EselonTingkat == 1 {
+		return []string{}
+	}
+	selfID, parentID, rootID, err := s.pegawaiRepo.FindSatkerHierarchy(ctx, int64(p.SatuanKerjaID))
+	if err != nil || selfID <= 0 {
+		return []string{}
+	}
+	var atasan1, atasan2 string
+	switch p.EselonTingkat {
+	case 2:
+		atasan1 = s.cariJabatanPejabat(ctx, rootID, 1, p.ID)
+	case 3:
+		atasan1 = s.cariJabatanPejabat(ctx, parentID, 2, p.ID)
+		if atasan1 == "" {
+			atasan1 = s.cariJabatanPejabat(ctx, selfID, 2, p.ID)
+		}
+	default:
+		atasan1 = s.cariJabatanPejabat(ctx, selfID, 3, p.ID)
+		if atasan1 == "" {
+			atasan1 = s.cariJabatanPejabat(ctx, selfID, 2, p.ID)
+		}
+		atasan2 = s.cariJabatanPejabat(ctx, parentID, 2, p.ID)
+	}
+	out := make([]string, 0, 2)
+	seen := map[string]bool{}
+	add := func(v string) {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			return
+		}
+		key := strings.ToLower(v)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, v)
+	}
+	add(atasan2)
+	add(atasan1)
+	return out
+}
+
+func sanitizeStringList(values []string, maxItem int) ([]string, error) {
+	out := make([]string, 0, len(values))
+	for _, value := range values {
+		v := strings.TrimSpace(value)
+		if v == "" {
+			continue
+		}
+		if maxItem > 0 && len([]rune(v)) > maxItem {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("setiap baris maksimal %d karakter", maxItem))
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func parseNomorUrutDariNomorSurat(nomor string) *int {
+	parts := strings.Split(nomor, "/")
+	if len(parts) < 2 {
+		return nil
+	}
+	v, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil || v <= 0 {
+		return nil
+	}
+	return &v
+}
+
+type nomorResolution struct {
+	auto       bool
+	nomorUrut  *int
+	nomorSurat *string
+}
+
+func resolveNomorRequest(req *dto.SuratTugasRequest, inst *entity.PengaturanInstansi, tahun int) nomorResolution {
+	if req.AutoNomor {
+		return nomorResolution{auto: true}
+	}
+	if req.NomorUrut != nil {
+		urut := *req.NomorUrut
+		var nomor string
+		if req.NomorSurat != nil && strings.TrimSpace(*req.NomorSurat) != "" {
+			nomor = strings.TrimSpace(*req.NomorSurat)
+		} else {
+			nomor = formatNomorSPT(inst, urut, tahun)
+		}
+		return nomorResolution{nomorUrut: &urut, nomorSurat: &nomor}
+	}
+	if req.NomorSurat != nil {
+		nomor := strings.TrimSpace(*req.NomorSurat)
+		if nomor == "" {
+			return nomorResolution{}
+		}
+		return nomorResolution{
+			nomorUrut:  parseNomorUrutDariNomorSurat(nomor),
+			nomorSurat: &nomor,
+		}
+	}
+	// Tidak ada field nomor yang dikirim: generate otomatis.
+	return nomorResolution{auto: true}
+}
+
+func (s *suratTugasService) buildEntity(
+	ctx context.Context,
+	req *dto.SuratTugasRequest,
+	inst *entity.PengaturanInstansi,
+	actor SuratTugasActor,
+) (*entity.SuratTugas, repository.SuratTugasCreateOptions, error) {
+	if !actor.CanManage() {
+		return nil, repository.SuratTugasCreateOptions{}, apperror.ErrForbidden
+	}
+	tanggalSurat, tanggalMulai, tanggalSelesai, dasar, err := validateSuratTugasRequest(req)
+	if err != nil {
+		return nil, repository.SuratTugasCreateOptions{}, err
+	}
+	pesertaRaw, err := s.resolvePeserta(ctx, req.Peserta)
+	if err != nil {
+		return nil, repository.SuratTugasCreateOptions{}, err
+	}
+	peserta := make([]entity.SuratTugasPeserta, 0, len(pesertaRaw))
+	for _, p := range pesertaRaw {
+		peserta = append(peserta, p.peserta)
+	}
+
+	paraf := []string{}
+	if req.ParafHierarki != nil {
+		paraf, err = sanitizeStringList(*req.ParafHierarki, 300)
+		if err != nil {
+			return nil, repository.SuratTugasCreateOptions{}, err
+		}
+	} else {
+		paraf = s.resolveParafHierarkiDefault(ctx, pesertaRaw[0].lengkap)
+	}
+
+	valueOrDefault := func(v *string, def string) string {
+		if v == nil {
+			return strings.TrimSpace(def)
+		}
+		return strings.TrimSpace(*v)
+	}
+	ditetapkanDi := valueOrDefault(req.DitetapkanDi, inst.SPTDitetapkanDi)
+	label := valueOrDefault(req.PenandatanganLabel, inst.SPTPenandatanganLabel)
+	nama := valueOrDefault(req.PenandatanganNama, inst.SPTPenandatanganNama)
+	pangkat := valueOrDefault(req.PenandatanganPangkat, inst.SPTPenandatanganPangkat)
+	nip := valueOrDefault(req.PenandatanganNIP, inst.SPTPenandatanganNIP)
+	var pangkatPtr *string
+	if pangkat != "" {
+		pangkatPtr = &pangkat
+	}
+	pengaju := strings.TrimSpace(req.PengajuNama)
+	var pengajuPtr *string
+	if pengaju != "" {
+		pengajuPtr = &pengaju
+	}
+
+	tahun := tanggalSurat.Year()
+	nomor := resolveNomorRequest(req, inst, tahun)
+	st := &entity.SuratTugas{
+		TahunSurat:           tahun,
+		NomorUrut:            nomor.nomorUrut,
+		NomorSurat:           nomor.nomorSurat,
+		TanggalSurat:         tanggalSurat,
+		Perihal:              strings.TrimSpace(req.Perihal),
+		Dasar:                dasar,
+		Untuk:                strings.TrimSpace(req.Untuk),
+		TujuanDaerah:         strings.TrimSpace(req.TujuanDaerah),
+		TempatTujuan:         strings.TrimSpace(req.TempatTujuan),
+		TanggalMulai:         tanggalMulai,
+		TanggalSelesai:       tanggalSelesai,
+		PengajuNama:          pengajuPtr,
+		DitetapkanDi:         ditetapkanDi,
+		PenandatanganLabel:   label,
+		PenandatanganNama:    nama,
+		PenandatanganPangkat: pangkatPtr,
+		PenandatanganNIP:     nip,
+		ParafHierarki:        paraf,
+		Peserta:              peserta,
+	}
+	opts := repository.SuratTugasCreateOptions{
+		AutoNomor: nomor.auto,
+		NomorAwal: sptNomorAwal(inst),
+		FormatNomor: func(urut, thn int) string {
+			return formatNomorSPT(inst, urut, thn)
+		},
+	}
+	return st, opts, nil
+}
+
+func (s *suratTugasService) Create(ctx context.Context, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	if !actor.CanManage() {
+		return nil, apperror.ErrForbidden
+	}
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, opts, err := s.buildEntity(ctx, req, inst, actor)
+	if err != nil {
+		return nil, err
+	}
+	uid := actor.UserID
+	st.CreatedBy = &uid
+	if err := s.repo.Create(ctx, st, opts); err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	return s.GetByID(ctx, st.ID, actor)
+}
+
+func (s *suratTugasService) Update(ctx context.Context, id int64, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	if !actor.CanManage() {
+		return nil, apperror.ErrForbidden
+	}
+	if _, err := s.repo.FindByID(ctx, id); err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, opts, err := s.buildEntity(ctx, req, inst, actor)
+	if err != nil {
+		return nil, err
+	}
+	uid := actor.UserID
+	st.ID = id
+	st.UpdatedBy = &uid
+	opts.ExcludeID = id
+	if err := s.repo.Update(ctx, st, opts); err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	return s.GetByID(ctx, id, actor)
+}
+
+func (s *suratTugasService) Delete(ctx context.Context, id int64, actor SuratTugasActor) error {
+	if !actor.CanManage() {
+		return apperror.ErrForbidden
+	}
+	if err := s.repo.SoftDelete(ctx, id, actor.UserID); err != nil {
+		return mapSuratTugasError(err)
+	}
+	return nil
+}
+
+func (s *suratTugasService) NextNomor(ctx context.Context, tanggal time.Time) (*dto.NextNomorSuratTugasResponse, error) {
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tahun := tanggal.Year()
+	urut, err := s.repo.NextNomorUrut(ctx, tahun, sptNomorAwal(inst))
+	if err != nil {
+		return nil, mapSuratTugasError(err)
+	}
+	return &dto.NextNomorSuratTugasResponse{
+		Tahun:      tahun,
+		NomorUrut:  urut,
+		NomorSurat: formatNomorSPT(inst, urut, tahun),
+	}, nil
+}
+
+func (s *suratTugasService) Defaults(ctx context.Context, pegawaiID int) (*dto.SuratTugasDefaultsResponse, error) {
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, err
+	}
+	paraf := []string{}
+	if pegawaiID > 0 {
+		lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawaiID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, apperror.NewBadRequest("pegawai tidak ditemukan")
+			}
+			return nil, err
+		}
+		paraf = s.resolveParafHierarkiDefault(ctx, lengkap)
+	}
+	return &dto.SuratTugasDefaultsResponse{
+		DitetapkanDi:         inst.SPTDitetapkanDi,
+		PenandatanganLabel:   inst.SPTPenandatanganLabel,
+		PenandatanganNama:    inst.SPTPenandatanganNama,
+		PenandatanganPangkat: inst.SPTPenandatanganPangkat,
+		PenandatanganNIP:     inst.SPTPenandatanganNIP,
+		ParafHierarki:        paraf,
+	}, nil
+}
+
+func sanitizeSuratTugasFilename(name string) string {
+	replacer := strings.NewReplacer(
+		"/", "-", "\\", "-", ":", "-", "*", "", "?", "", "\"", "", "<", "", ">", "", "|", "", ",", "", "'", "",
+	)
+	cleaned := strings.ToLower(strings.TrimSpace(replacer.Replace(name)))
+	fields := strings.Fields(cleaned)
+	if len(fields) == 0 {
+		return "dokumen"
+	}
+	return strings.Join(fields, "_")
+}
+
+func (s *suratTugasService) Cetak(ctx context.Context, id int64, format string, actor SuratTugasActor) (*bytes.Buffer, string, error) {
+	st, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, "", mapSuratTugasError(err)
+	}
+	if err := ensureSuratTugasAccess(st, actor); err != nil {
+		return nil, "", err
+	}
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	var logo []byte
+	if s.instansi != nil {
+		if data, err := s.instansi.ReadLogo(ctx); err == nil {
+			logo = data
+		} else if !errors.Is(err, apperror.ErrNotFound) {
+			slog.Warn("gagal membaca logo instansi untuk cetak surat tugas", "id", id, "error", err)
+		}
+	}
+	docxBytes, err := dokumen.RenderSuratTugas(st, inst, logo)
+	if err != nil {
+		return nil, "", fmt.Errorf("gagal generate surat tugas: %w", err)
+	}
+	baseName := "surat_perintah_tugas"
+	if st.NomorUrut != nil && *st.NomorUrut > 0 {
+		baseName += fmt.Sprintf("_%d", *st.NomorUrut)
+	} else if st.NomorSurat != nil && strings.TrimSpace(*st.NomorSurat) != "" {
+		baseName += "_" + sanitizeSuratTugasFilename(*st.NomorSurat)
+	} else {
+		baseName += fmt.Sprintf("_%d", st.ID)
+	}
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format == "" {
+		format = "docx"
+	}
+	switch format {
+	case "docx":
+		return bytes.NewBuffer(docxBytes), baseName + ".docx", nil
+	case "pdf":
+		if s.converter == nil {
+			return nil, "", apperror.ErrServiceUnavailable
+		}
+		pdf, err := s.converter.ConvertDOCXToPDF(ctx, baseName+".docx", docxBytes)
+		if err != nil {
+			return nil, "", fmt.Errorf("%w: %v", apperror.ErrServiceUnavailable, err)
+		}
+		return bytes.NewBuffer(pdf), baseName + ".pdf", nil
+	default:
+		return nil, "", apperror.NewBadRequest("format harus docx atau pdf")
+	}
+}
+
+func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratTugasFilter, actor SuratTugasActor) (*excelize.File, string, error) {
+	if !actor.CanManage() {
+		if actor.PegawaiID <= 0 {
+			return nil, "", apperror.ErrForbidden
+		}
+		pid := actor.PegawaiID
+		filter.PegawaiID = &pid
+	}
+	list, err := s.repo.FindAllForExport(ctx, filter)
+	if err != nil {
+		return nil, "", mapSuratTugasError(err)
+	}
+	rows := make([]dto.SuratTugasExportRow, 0, len(list))
+	for _, st := range list {
+		names := make([]string, 0, len(st.Peserta))
+		for _, p := range st.Peserta {
+			names = append(names, p.Nama)
+		}
+		pengaju := ""
+		if st.PengajuNama != nil {
+			pengaju = *st.PengajuNama
+		}
+		rows = append(rows, dto.SuratTugasExportRow{
+			ID:           st.ID,
+			NomorUrut:    st.NomorUrut,
+			TanggalSurat: st.TanggalSurat,
+			Perihal:      st.Perihal,
+			TujuanDaerah: st.TujuanDaerah,
+			TanggalMulai: st.TanggalMulai,
+			Peserta:      names,
+			PengajuNama:  pengaju,
+		})
+	}
+	f, err := excelutil.BuildSuratTugasExportFile(rows)
+	if err != nil {
+		return nil, "", err
+	}
+	suffix := "semua"
+	if filter.Tahun != nil {
+		suffix = strconv.Itoa(*filter.Tahun)
+	}
+	return f, "register_spt_" + suffix + ".xlsx", nil
+}

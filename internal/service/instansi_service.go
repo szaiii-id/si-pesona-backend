@@ -62,26 +62,33 @@ func (s *instansiService) logoDir() string {
 
 func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.InstansiResponse {
 	return &dto.InstansiResponse{
-		ID:                   i.ID,
-		Pemprov:              i.Pemprov,
-		Dinas:                i.Dinas,
-		Alamat:               i.Alamat,
-		Telepon:              i.Telepon,
-		Website:              i.Website,
-		Email:                i.Email,
-		Kota:                 i.Kota,
-		KodeKlasifikasiSurat: i.KodeKlasifikasiSurat,
-		KodeInstansiSurat:    i.KodeInstansiSurat,
-		PejabatAtasJabatan:   i.PejabatAtasJabatan,
-		PejabatAtasNama:      i.PejabatAtasNama,
-		PejabatAtasNIP:       i.PejabatAtasNIP,
-		FormulirKepada:       i.FormulirKepada,
-		FormulirCq:           i.FormulirCq,
-		FormulirKotaTujuan:   i.FormulirKotaTujuan,
-		HasLogo:              i.LogoPath != "",
-		IsDefaultLogo:        i.LogoPath == DefaultLogoName,
-		LogoUpdatedAt:        i.LogoUpdatedAt,
-		UpdatedAt:            i.UpdatedAt,
+		ID:                      i.ID,
+		Pemprov:                 i.Pemprov,
+		Dinas:                   i.Dinas,
+		Alamat:                  i.Alamat,
+		Telepon:                 i.Telepon,
+		Website:                 i.Website,
+		Email:                   i.Email,
+		Kota:                    i.Kota,
+		KodeKlasifikasiSurat:    i.KodeKlasifikasiSurat,
+		KodeInstansiSurat:       i.KodeInstansiSurat,
+		PejabatAtasJabatan:      i.PejabatAtasJabatan,
+		PejabatAtasNama:         i.PejabatAtasNama,
+		PejabatAtasNIP:          i.PejabatAtasNIP,
+		FormulirKepada:          i.FormulirKepada,
+		FormulirCq:              i.FormulirCq,
+		FormulirKotaTujuan:      i.FormulirKotaTujuan,
+		KodeKlasifikasiSPT:      i.KodeKlasifikasiSPT,
+		SPTNomorAwal:            i.SPTNomorAwal,
+		SPTDitetapkanDi:         i.SPTDitetapkanDi,
+		SPTPenandatanganLabel:   i.SPTPenandatanganLabel,
+		SPTPenandatanganNama:    i.SPTPenandatanganNama,
+		SPTPenandatanganPangkat: i.SPTPenandatanganPangkat,
+		SPTPenandatanganNIP:     i.SPTPenandatanganNIP,
+		HasLogo:                 i.LogoPath != "",
+		IsDefaultLogo:           i.LogoPath == DefaultLogoName,
+		LogoUpdatedAt:           i.LogoUpdatedAt,
+		UpdatedAt:               i.UpdatedAt,
 	}
 }
 
@@ -131,6 +138,16 @@ func (s *instansiService) Update(ctx context.Context, req *dto.UpdateInstansiReq
 	i.FormulirKepada = strings.TrimSpace(req.FormulirKepada)
 	i.FormulirCq = strings.TrimSpace(req.FormulirCq)
 	i.FormulirKotaTujuan = strings.TrimSpace(req.FormulirKotaTujuan)
+	if req.SPTNomorAwal != nil && *req.SPTNomorAwal < 1 {
+		return nil, apperror.NewBadRequest("nomor urut awal SPT minimal 1")
+	}
+	i.KodeKlasifikasiSPT = strings.TrimSpace(req.KodeKlasifikasiSPT)
+	i.SPTNomorAwal = req.SPTNomorAwal
+	i.SPTDitetapkanDi = strings.TrimSpace(req.SPTDitetapkanDi)
+	i.SPTPenandatanganLabel = strings.TrimSpace(req.SPTPenandatanganLabel)
+	i.SPTPenandatanganNama = strings.TrimSpace(req.SPTPenandatanganNama)
+	i.SPTPenandatanganPangkat = strings.TrimSpace(req.SPTPenandatanganPangkat)
+	i.SPTPenandatanganNIP = strings.TrimSpace(req.SPTPenandatanganNIP)
 
 	if err := s.repo.Update(ctx, i, updatedBy); err != nil {
 		return nil, mapInstansiError(err)

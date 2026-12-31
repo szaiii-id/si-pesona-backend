@@ -69,14 +69,17 @@ type Row struct {
 	Cells      []Cell
 	Height     int
 	Borderless bool
+	CantSplit  bool
 }
 
 type Cell struct {
 	Paragraphs []Paragraph
+	Tables     []Table
 	ColSpan    int
 	VAlign     string
 	Shading    string
 	VMerge     string // "restart" atau "continue"
+	Borderless bool
 }
 
 func NewA4() *Document {
@@ -289,9 +292,17 @@ func (s *renderState) run(r Run) string {
 	}
 	b.WriteString("</w:rPr>")
 	if r.Text != "" {
-		b.WriteString(`<w:t xml:space="preserve">`)
-		b.WriteString(xmlEscape(r.Text))
-		b.WriteString(`</w:t>`)
+		lines := strings.Split(r.Text, "\n")
+		for i, line := range lines {
+			if i > 0 {
+				b.WriteString("<w:br/>")
+			}
+			if line != "" {
+				b.WriteString(`<w:t xml:space="preserve">`)
+				b.WriteString(xmlEscape(line))
+				b.WriteString(`</w:t>`)
+			}
+		}
 	}
 	b.WriteString("</w:r>")
 	return b.String()
@@ -364,8 +375,15 @@ func (s *renderState) table(t Table) string {
 	b.WriteString(`</w:tblGrid>`)
 	for _, row := range t.Rows {
 		b.WriteString("<w:tr>")
-		if row.Height > 0 {
-			fmt.Fprintf(&b, `<w:trPr><w:trHeight w:val="%d" w:hRule="atLeast"/></w:trPr>`, row.Height)
+		if row.Height > 0 || row.CantSplit {
+			b.WriteString("<w:trPr>")
+			if row.CantSplit {
+				b.WriteString("<w:cantSplit/>")
+			}
+			if row.Height > 0 {
+				fmt.Fprintf(&b, `<w:trHeight w:val="%d" w:hRule="atLeast"/>`, row.Height)
+			}
+			b.WriteString("</w:trPr>")
 		}
 		col := 0
 		for _, cell := range row.Cells {
@@ -388,7 +406,7 @@ func (s *renderState) table(t Table) string {
 			} else if cell.VMerge == "continue" {
 				b.WriteString(`<w:vMerge/>`)
 			}
-			if row.Borderless {
+			if row.Borderless || cell.Borderless {
 				b.WriteString(`<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>`)
 			}
 			if cell.Shading != "" {
@@ -398,11 +416,17 @@ func (s *renderState) table(t Table) string {
 				fmt.Fprintf(&b, `<w:vAlign w:val="%s"/>`, xmlEscape(cell.VAlign))
 			}
 			b.WriteString("</w:tcPr>")
-			if len(cell.Paragraphs) == 0 {
+			if len(cell.Paragraphs) == 0 && len(cell.Tables) == 0 {
 				b.WriteString("<w:p/>")
 			} else {
 				for _, p := range cell.Paragraphs {
 					b.WriteString(s.paragraph(p))
+				}
+				for _, nt := range cell.Tables {
+					b.WriteString(s.table(nt))
+				}
+				if len(cell.Tables) > 0 {
+					b.WriteString("<w:p/>")
 				}
 			}
 			b.WriteString("</w:tc>")

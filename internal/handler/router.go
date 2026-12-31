@@ -131,6 +131,18 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	informasiService := service.NewInformasiService(informasiRepo, cfg.UploadDir)
 	informasiHandler := NewInformasiHandler(informasiService, validate)
 
+	suratTugasRepo := repository.NewSuratTugasRepository(db)
+	var sptOpts []service.SuratTugasOption
+	if cfg.GotenbergURL != "" {
+		sptOpts = append(sptOpts, service.WithSuratTugasConverter(
+			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
+		))
+	}
+	suratTugasService := service.NewSuratTugasService(
+		suratTugasRepo, pegawaiRepo, instansiService, sptOpts...,
+	)
+	suratTugasHandler := NewSuratTugasHandler(suratTugasService, validate)
+
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(RequestLogger)
@@ -195,6 +207,10 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 					r.Use(RequireRole("admin", "operator"))
 					informasiHandler.RegisterMutationRoutes(r)
 				})
+
+				// Surat Perintah Tugas: baca/cetak/export sesuai kepemilikan,
+				// mutasi dan next-nomor diperiksa di handler/service.
+				suratTugasHandler.RegisterRoutes(r)
 
 				// User management: admin & operator.
 				r.Group(func(r chi.Router) {
