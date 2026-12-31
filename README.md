@@ -79,6 +79,21 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Import Excel/ICS/feed dibatasi maksimal 5 MB. Tanggal duplikat dalam satu file ditangani deterministik (baris terakhir menang) dan dilaporkan pada ringkasan import.
 - Preview durasi jenis `hari_kerja` mengembalikan `libur_belum_tersedia` dan `tahun_tanpa_libur`; UI menampilkan peringatan dan admin/operator mendapat tombol sync serta tautan ke halaman Hari Libur.
 
+## Papan Pengumuman & Perpustakaan
+
+- Modul informasi terpadu dengan kategori `pengumuman` dan `perpustakaan`:
+  - `GET /api/v1/informasi` — search judul/deskripsi/catatan, filter kategori, pagination;
+  - `GET /api/v1/informasi/{id}`;
+  - `POST/PUT/DELETE /api/v1/informasi` — khusus `admin`/`operator`;
+  - `POST /api/v1/informasi/{id}/lampiran` — multi-upload lampiran;
+  - `GET /api/v1/informasi/{id}/lampiran/{lampiran_id}` — unduh atau pratinjau (`?preview=1`);
+  - `DELETE /api/v1/informasi/{id}/lampiran/{lampiran_id}`.
+- Semua user terautentikasi dapat membaca dan mengunduh; mutasi hanya `admin`/`operator`.
+- Lampiran lokal di `UPLOAD_DIR/informasi/<id>/`: PDF, DOCX, XLSX, PPTX, JPG, PNG; maks 10 MB/file, 10 file/unggahan, 20 file/dokumen.
+- Validasi magic bytes termasuk struktur ZIP dokumen Office.
+- Soft delete dokumen (`deleted_at`/`deleted_by`), hapus lampiran membersihkan file di disk.
+- Migrasi: `000028_informasi`.
+
 ## Penandatangan Dokumen Cuti
 
 - Penandatangan ditentukan dinamis oleh `ResolvePenandatangan` berdasarkan eselon dan hierarki satuan kerja pengaju:
