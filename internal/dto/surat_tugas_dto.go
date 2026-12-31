@@ -12,7 +12,8 @@ type SuratTugasRequest struct {
 	KodeKlasifikasiSPT *string  `json:"kode_klasifikasi_spt" validate:"omitempty,max=100"`
 	Perihal            string   `json:"perihal" validate:"required,max=255"`
 	Dasar              []string `json:"dasar" validate:"omitempty,dive,max=2000"`
-	Untuk              string   `json:"untuk" validate:"required,max=5000"`
+	Untuk              string   `json:"untuk" validate:"omitempty,max=5000"`
+	UntukItems         []string `json:"untuk_items" validate:"omitempty,dive,max=5000"`
 	TujuanDaerah       string   `json:"tujuan_daerah" validate:"required,max=150"`
 	TempatTujuan       string   `json:"tempat_tujuan" validate:"required,max=500"`
 	TanggalMulai       string   `json:"tanggal_mulai" validate:"required,datetime=2006-01-02"`
@@ -50,6 +51,7 @@ type SuratTugasResponse struct {
 	Perihal            string   `json:"perihal"`
 	Dasar              []string `json:"dasar"`
 	Untuk              string   `json:"untuk"`
+	UntukItems         []string `json:"untuk_items"`
 	TujuanDaerah       string   `json:"tujuan_daerah"`
 	TempatTujuan       string   `json:"tempat_tujuan"`
 	TanggalMulai       string   `json:"tanggal_mulai"`

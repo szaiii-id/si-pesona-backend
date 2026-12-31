@@ -191,6 +191,34 @@ func TestFormatRentangDanSusunUntuk(t *testing.T) {
 	}
 }
 
+func TestRenderSuratTugas_UntukMultiPoinBernomor(t *testing.T) {
+	st := contohSuratTugas()
+	st.Untuk = "Koordinasi program; Konsultasi pelaksanaan"
+	st.UntukItems = []string{"Koordinasi program", "Konsultasi pelaksanaan"}
+	docx, err := RenderSuratTugas(st, &entity.PengaturanInstansi{Dinas: "DINAS CONTOH"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml := extractDocumentXML(t, docx)
+	for _, want := range []string{
+		"Koordinasi program.",
+		"Konsultasi pelaksanaan pada Tanggal 8 s.d. 10 Oktober 2026",
+		">1.<",
+		">2.<",
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("dokumen tidak memuat %q", want)
+		}
+	}
+	if strings.Count(xml, "8 s.d. 10 Oktober 2026") != 1 {
+		t.Fatal("rentang tanggal pada multi-poin tidak boleh tercetak ganda")
+	}
+	daftar := SusunDaftarUntuk(st)
+	if len(daftar) != 2 {
+		t.Fatalf("jumlah poin salah: %#v", daftar)
+	}
+}
+
 func TestRenderSuratTugas_TanpaNomorMenampilkanRuangKosongRapi(t *testing.T) {
 	st := contohSuratTugas()
 	st.NomorUrut = nil

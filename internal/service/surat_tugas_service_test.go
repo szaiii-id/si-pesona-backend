@@ -24,6 +24,7 @@ func cloneSuratTugas(st *entity.SuratTugas) *entity.SuratTugas {
 	cp := *st
 	cp.Peserta = append([]entity.SuratTugasPeserta{}, st.Peserta...)
 	cp.Dasar = append([]string{}, st.Dasar...)
+	cp.UntukItems = append([]string{}, st.UntukItems...)
 	cp.ParafHierarki = append([]string{}, st.ParafHierarki...)
 	return &cp
 }
@@ -391,6 +392,46 @@ func TestSuratTugasService_AutoNumberAndKlasifikasiInput(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2030, nextDenganTahun.Tahun)
 	require.Contains(t, nextDenganTahun.NomorSurat, "/DISPENDIK/2030")
+}
+
+func TestSuratTugasService_UntukMultiPoin(t *testing.T) {
+	repo := newFakeSuratTugasRepo()
+	pegawai, _ := sptPegawaiContoh()
+	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: sptInstansiContoh()})
+	ctx := context.Background()
+	actor := SuratTugasActor{UserID: 1, Role: "operator"}
+
+	req := sptRequestContoh()
+	req.Untuk = ""
+	req.UntukItems = []string{"  Koordinasi program  ", "", "Konsultasi pelaksanaan"}
+	created, err := svc.Create(ctx, req, actor)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Koordinasi program", "Konsultasi pelaksanaan"}, created.UntukItems)
+	require.Equal(t, "Koordinasi program; Konsultasi pelaksanaan", created.Untuk)
+
+	// Edit mengganti poin.
+	reqEdit := sptRequestContoh()
+	reqEdit.Untuk = ""
+	reqEdit.UntukItems = []string{"Monitoring", "Evaluasi", "Pelaporan"}
+	edited, err := svc.Update(ctx, created.ID, reqEdit, actor)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Monitoring", "Evaluasi", "Pelaporan"}, edited.UntukItems)
+
+	// Payload lama (untuk string) tetap didukung.
+	legacy := sptRequestContoh()
+	legacy.Untuk = "Uraian lama"
+	legacy.UntukItems = nil
+	resLegacy, err := svc.Create(ctx, legacy, actor)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Uraian lama"}, resLegacy.UntukItems)
+
+	// Keduanya kosong ditolak.
+	empty := sptRequestContoh()
+	empty.Untuk = "   "
+	empty.UntukItems = []string{"", "  "}
+	_, err = svc.Create(ctx, empty, actor)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
+	require.Contains(t, err.Error(), "uraian untuk wajib diisi")
 }
 
 func TestSuratTugasService_PengajuPegawaiSnapshot(t *testing.T) {

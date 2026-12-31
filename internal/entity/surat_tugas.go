@@ -14,7 +14,8 @@ type SuratTugas struct {
 	TanggalSurat       time.Time `json:"tanggal_surat"`
 	Perihal            string    `json:"perihal"`
 	Dasar              []string  `json:"dasar"`
-	Untuk              string    `json:"untuk"`
+	Untuk              string    `json:"untuk"`       // ringkasan/legacy; dipertahankan untuk kompatibilitas
+	UntukItems         []string  `json:"untuk_items"` // poin-poin uraian untuk
 	TujuanDaerah       string    `json:"tujuan_daerah"`
 	TempatTujuan       string    `json:"tempat_tujuan"`
 	TanggalMulai       time.Time `json:"tanggal_mulai"`

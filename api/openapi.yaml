@@ -842,7 +842,8 @@ components:
         pegawai_id: { type: integer, minimum: 1 }
     SuratTugasRequest:
       type: object
-      required: [tanggal_surat, perihal, untuk, tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai, peserta]
+      required: [tanggal_surat, perihal, tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai, peserta]
+      description: 'Salah satu dari untuk_items (disarankan, multi-poin) atau untuk (legacy, satu uraian) wajib diisi.'
       properties:
         tanggal_surat: { type: string, format: date }
         tahun_surat: { type: integer, minimum: 1900, maximum: 2200, description: 'Tahun penomoran SPT (input; default tahun berjalan di form / tahun tanggal_surat bila dikosongkan API)' }
@@ -851,7 +852,12 @@ components:
         dasar:
           type: array
           items: { type: string, maxLength: 2000 }
-        untuk: { type: string, maxLength: 5000 }
+        untuk: { type: string, maxLength: 5000, description: 'Legacy satu uraian; dipertahankan untuk kompatibilitas. Jika untuk_items diisi, field ini diabaikan untuk penyimpanan poin.' }
+        untuk_items:
+          type: array
+          maxItems: 50
+          description: 'Poin-poin uraian Untuk; dicetak bernomor 1, 2, 3, dst.'
+          items: { type: string, maxLength: 5000 }
         tujuan_daerah: { type: string, maxLength: 150 }
         tempat_tujuan: { type: string, maxLength: 500 }
         tanggal_mulai: { type: string, format: date }
@@ -894,7 +900,8 @@ components:
         tanggal_surat: { type: string, format: date }
         perihal: { type: string }
         dasar: { type: array, items: { type: string } }
-        untuk: { type: string }
+        untuk: { type: string, description: 'Ringkasan/legacy; gabungan poin untuk_items dengan pemisah "; ".' }
+        untuk_items: { type: array, items: { type: string }, description: 'Poin-poin uraian Untuk.' }
         tujuan_daerah: { type: string }
         tempat_tujuan: { type: string }
         tanggal_mulai: { type: string, format: date }

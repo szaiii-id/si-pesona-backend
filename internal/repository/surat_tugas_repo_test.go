@@ -30,7 +30,8 @@ func baseSuratTugasRepo(tahun int, tanggal time.Time, nomorUrut *int, nomorSurat
 		TanggalSurat:         tanggal,
 		Perihal:              "Rapat Koordinasi",
 		Dasar:                []string{"Dasar satu", "Dasar dua"},
-		Untuk:                "Menghadiri rapat koordinasi",
+		Untuk:                "Menghadiri rapat koordinasi; Melaporkan hasil",
+		UntukItems:           []string{"Menghadiri rapat koordinasi", "Melaporkan hasil"},
 		TujuanDaerah:         "Banjarbaru",
 		TempatTujuan:         "Aula Dinas Pendidikan",
 		TanggalMulai:         tanggal,
@@ -118,6 +119,7 @@ func TestSuratTugasRepository_CRUDSearchPaginationSoftDelete(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Rapat Koordinasi Awal Tahun", got.Perihal)
 	require.Equal(t, []string{"Dasar satu", "Dasar dua"}, got.Dasar)
+	require.Equal(t, []string{"Menghadiri rapat koordinasi", "Melaporkan hasil"}, got.UntukItems)
 	require.Equal(t, []string{"Kepala Bidang", "Kepala Seksi"}, got.ParafHierarki)
 	require.Equal(t, "Budi Pengaju", *got.PengajuNama)
 

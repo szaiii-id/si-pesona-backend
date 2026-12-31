@@ -126,6 +126,14 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 		pangkat = *st.PenandatanganPangkat
 	}
 	dasar := append([]string{}, st.Dasar...)
+	untukItems := append([]string{}, st.UntukItems...)
+	if len(untukItems) == 0 && strings.TrimSpace(st.Untuk) != "" {
+		untukItems = []string{strings.TrimSpace(st.Untuk)}
+	}
+	untuk := st.Untuk
+	if strings.TrimSpace(untuk) == "" && len(untukItems) > 0 {
+		untuk = strings.Join(untukItems, "; ")
+	}
 	paraf := append([]string{}, st.ParafHierarki...)
 	return &dto.SuratTugasResponse{
 		ID:                   st.ID,
@@ -136,7 +144,8 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 		TanggalSurat:         suratTugasDate(st.TanggalSurat),
 		Perihal:              st.Perihal,
 		Dasar:                dasar,
-		Untuk:                st.Untuk,
+		Untuk:                untuk,
+		UntukItems:           untukItems,
 		TujuanDaerah:         st.TujuanDaerah,
 		TempatTujuan:         st.TempatTujuan,
 		TanggalMulai:         suratTugasDate(st.TanggalMulai),
@@ -302,10 +311,6 @@ func validateSuratTugasRequest(req *dto.SuratTugasRequest) (
 	}
 	if strings.TrimSpace(req.Perihal) == "" {
 		err = apperror.NewBadRequest("perihal wajib diisi")
-		return
-	}
-	if strings.TrimSpace(req.Untuk) == "" {
-		err = apperror.NewBadRequest("uraian untuk wajib diisi")
 		return
 	}
 	if strings.TrimSpace(req.TujuanDaerah) == "" {
@@ -542,6 +547,35 @@ func sanitizeStringList(values []string, maxItem int) ([]string, error) {
 	return out, nil
 }
 
+// normalizeUntukRequest menerima format baru (untuk_items) dan tetap
+// mendukung payload lama (untuk berupa satu string).
+func normalizeUntukRequest(legacy string, items []string) ([]string, string, error) {
+	const maxPoinUntuk = 50
+	out := make([]string, 0, len(items)+1)
+	for _, item := range items {
+		v := strings.TrimSpace(item)
+		if v == "" {
+			continue
+		}
+		if len([]rune(v)) > 5000 {
+			return nil, "", apperror.NewBadRequest("setiap poin untuk maksimal 5000 karakter")
+		}
+		out = append(out, v)
+	}
+	if len(out) == 0 {
+		if v := strings.TrimSpace(legacy); v != "" {
+			out = append(out, v)
+		}
+	}
+	if len(out) == 0 {
+		return nil, "", apperror.NewBadRequest("uraian untuk wajib diisi")
+	}
+	if len(out) > maxPoinUntuk {
+		return nil, "", apperror.NewBadRequest("maksimal 50 poin untuk")
+	}
+	return out, strings.Join(out, "; "), nil
+}
+
 func normalizeNomorSPT(nomor string) string {
 	parts := strings.Split(strings.TrimSpace(nomor), "/")
 	if len(parts) >= 4 {
@@ -608,6 +642,10 @@ func (s *suratTugasService) buildEntity(
 		return nil, repository.SuratTugasCreateOptions{}, apperror.ErrForbidden
 	}
 	tanggalSurat, tanggalMulai, tanggalSelesai, dasar, err := validateSuratTugasRequest(req)
+	if err != nil {
+		return nil, repository.SuratTugasCreateOptions{}, err
+	}
+	untukItems, untukSummary, err := normalizeUntukRequest(req.Untuk, req.UntukItems)
 	if err != nil {
 		return nil, repository.SuratTugasCreateOptions{}, err
 	}
@@ -737,7 +775,8 @@ func (s *suratTugasService) buildEntity(
 		TanggalSurat:         tanggalSurat,
 		Perihal:              strings.TrimSpace(req.Perihal),
 		Dasar:                dasar,
-		Untuk:                strings.TrimSpace(req.Untuk),
+		Untuk:                untukSummary,
+		UntukItems:           untukItems,
 		TujuanDaerah:         strings.TrimSpace(req.TujuanDaerah),
 		TempatTujuan:         strings.TrimSpace(req.TempatTujuan),
 		TanggalMulai:         tanggalMulai,
