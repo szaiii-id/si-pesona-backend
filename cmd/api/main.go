@@ -10,8 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	_ "time/tzdata"
+
 	"si-pesona-backend/internal/config"
 	"si-pesona-backend/internal/handler"
+	"si-pesona-backend/internal/repository"
+	"si-pesona-backend/internal/service"
 )
 
 func main() {
@@ -27,7 +31,13 @@ func main() {
 	dbPool := config.ConnectDB(cfg.DatabaseURL)
 	defer dbPool.Close()
 
-	router := handler.SetupRouter(dbPool, cfg)
+	hariLiburRepo := repository.NewHariLiburRepository(dbPool)
+	hariLiburService := service.NewHariLiburService(hariLiburRepo, cfg.HolidaySyncURL, cfg.HolidaySyncTimeout)
+	router := handler.SetupRouter(dbPool, cfg, hariLiburService)
+
+	bgCtx, cancelBg := context.WithCancel(context.Background())
+	defer cancelBg()
+	service.StartHolidayScheduler(bgCtx, hariLiburService, cfg.HolidaySyncURL != "", cfg.HolidaySyncInterval)
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,
@@ -49,6 +59,7 @@ func main() {
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
 	<-stop
 
+	cancelBg()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {

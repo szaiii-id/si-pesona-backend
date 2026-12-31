@@ -28,6 +28,10 @@ type Config struct {
 	RateLimitLogin   int
 	RateLimitRefresh int
 	RateLimitWindow  time.Duration
+
+	HolidaySyncURL      string
+	HolidaySyncInterval time.Duration
+	HolidaySyncTimeout  time.Duration
 }
 
 func Load() (*Config, error) {
@@ -52,6 +56,10 @@ func Load() (*Config, error) {
 		RateLimitLogin:     envInt("RATE_LIMIT_LOGIN", 10),
 		RateLimitRefresh:   envInt("RATE_LIMIT_REFRESH", 30),
 		RateLimitWindow:    envDuration("RATE_LIMIT_WINDOW", time.Minute),
+
+		HolidaySyncURL:      strings.TrimSpace(os.Getenv("HOLIDAY_SYNC_URL")),
+		HolidaySyncInterval: envDuration("HOLIDAY_SYNC_INTERVAL", 720*time.Hour),
+		HolidaySyncTimeout:  envDuration("HOLIDAY_SYNC_TIMEOUT", 15*time.Second),
 	}
 
 	if err := cfg.validate(); err != nil {

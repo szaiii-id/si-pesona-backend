@@ -17,7 +17,7 @@ import (
 	"si-pesona-backend/internal/service"
 )
 
-func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
+func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...service.HariLiburService) *chi.Mux {
 	r := chi.NewRouter()
 
 	validate := validator.New()
@@ -78,6 +78,11 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 
 	pengajuanCutiRepo := repository.NewPengajuanCutiRepository(db)
 	hariLiburRepo := repository.NewHariLiburRepository(db)
+	hariLiburService := service.NewHariLiburService(hariLiburRepo, cfg.HolidaySyncURL, cfg.HolidaySyncTimeout)
+	if len(holidayServices) > 0 && holidayServices[0] != nil {
+		hariLiburService = holidayServices[0]
+	}
+	hariLiburHandler := NewHariLiburHandler(hariLiburService, validate)
 	lampiranCutiRepo := repository.NewLampiranCutiRepository(db)
 	pengajuanCutiService := service.NewPengajuanCutiService(
 		pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo, userRepo,
@@ -169,6 +174,13 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 
 			r.Group(func(r chi.Router) {
 				r.Use(RequirePasswordChanged)
+
+				// Hari libur: baca untuk semua user terautentikasi.
+				hariLiburHandler.RegisterReadRoutes(r)
+				r.Group(func(r chi.Router) {
+					r.Use(RequireRole("admin", "operator"))
+					hariLiburHandler.RegisterMutationRoutes(r)
+				})
 
 				// User management: admin & operator.
 				r.Group(func(r chi.Router) {

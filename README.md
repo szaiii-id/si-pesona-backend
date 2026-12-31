@@ -58,8 +58,26 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
   - `POST /api/v1/cuti` dan `PUT /api/v1/cuti/{id}` mendukung `multipart/form-data` (field `data` JSON + file `lampiran_<kategori>`).
   - `POST/GET /api/v1/cuti/{id}/lampiran`, `GET/DELETE /api/v1/cuti/{id}/lampiran/{lampiran_id}` (terproteksi).
 - Lampiran PDF/JPG/PNG maksimal 5 MB disimpan di `UPLOAD_DIR/cuti/<pengajuan_id>/`.
-- Master hari libur ada di tabel `hari_libur` (tanggal, nama, jenis).
+- Master hari libur ada di tabel `hari_libur` (tanggal, nama, jenis, sumber, is_aktif).
 - Raised default `MAX_REQUEST_BYTES` menjadi 32 MB untuk mendukung multipart.
+
+## Pengelolaan Hari Libur
+
+- Master hari libur dikelola lewat UI **Master Data → Hari Libur** dan API:
+  - `GET /api/v1/hari-libur`, `GET /api/v1/hari-libur/status` (semua user terautentikasi)
+  - `POST /api/v1/hari-libur`, `PUT/DELETE /api/v1/hari-libur/{id}`, `PATCH /api/v1/hari-libur/{id}/aktif`
+  - `POST /api/v1/hari-libur/sync`, `GET /api/v1/hari-libur/template`
+  - `POST /api/v1/hari-libur/import` (Excel `.xlsx`) dan `POST /api/v1/hari-libur/import-ics` (`.ics`)
+  - Mutasi, sync, template, dan import hanya untuk `admin`/`operator`.
+- Sinkronisasi otomatis dari feed `.ics` atau JSON array `{tanggal, nama, jenis?}`:
+  - `HOLIDAY_SYNC_URL` opsional dan hanya dibaca dari environment server. Mendukung placeholder `{year}` untuk isolasi per tahun; tanpa placeholder feed diambil sekali dan hanya tahun target yang diproses.
+  - `HOLIDAY_SYNC_INTERVAL` default `720h`, `HOLIDAY_SYNC_TIMEOUT` default `15s`.
+  - Bila URL kosong, sync berstatus `disabled` dan server tetap berjalan normal.
+  - Sinkronisasi berjalan saat startup (bila tahun berjalan/depan belum punya libur aktif) dan berkala; single-flight, transaksional per tahun berhasil, dan fail-safe saat error/timeout/HTTP non-2xx/parse gagal/feed kosong.
+  - Baris bersumber `manual` tidak pernah diubah sync. Edit/toggle manual menandai baris menjadi `manual`. Baris `sync` yang hilang dari feed dinonaktifkan hanya untuk tahun yang berhasil diproses.
+  - Semua perhitungan durasi dan snapshot `pengajuan_cuti_libur` hanya memakai baris `is_aktif = true`; snapshot lama tidak berubah saat master diubah.
+- Import Excel/ICS/feed dibatasi maksimal 5 MB. Tanggal duplikat dalam satu file ditangani deterministik (baris terakhir menang) dan dilaporkan pada ringkasan import.
+- Preview durasi jenis `hari_kerja` mengembalikan `libur_belum_tersedia` dan `tahun_tanpa_libur`; UI menampilkan peringatan dan admin/operator mendapat tombol sync serta tautan ke halaman Hari Libur.
 
 ## Penandatangan Dokumen Cuti
 
@@ -144,6 +162,10 @@ Lihat `.env.example`. Variabel utama:
 | `GOTENBERG_URL` | URL internal Gotenberg |
 | `GOTENBERG_TIMEOUT` | Timeout konversi PDF |
 | `UPLOAD_DIR` | Lokasi penyimpanan logo instansi |
+| `TZ` | Zona waktu server, disarankan `Asia/Makassar` (default lokal server) |
+| `HOLIDAY_SYNC_URL` | URL feed `.ics`/JSON hari libur; kosong = sync nonaktif |
+| `HOLIDAY_SYNC_INTERVAL` | Interval auto-sync, default `720h` |
+| `HOLIDAY_SYNC_TIMEOUT` | Timeout request feed, default `15s` |
 
 ## Docker & Deploy
 

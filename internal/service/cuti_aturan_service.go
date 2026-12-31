@@ -83,7 +83,7 @@ func (s *cutiAturanService) PreviewDurasi(ctx context.Context, req *dto.PreviewD
 		return nil, apperror.NewBadRequest("tanggal selesai tidak valid")
 	}
 	if selesai.Before(mulai) {
-		return &dto.PreviewDurasiResponse{Valid: false, Error: "tanggal selesai tidak boleh sebelum tanggal mulai"}, nil
+		return &dto.PreviewDurasiResponse{Valid: false, Error: "tanggal selesai tidak boleh sebelum tanggal mulai", TahunTanpaLibur: []int{}}, nil
 	}
 	jenis, err := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
 	if err != nil {
@@ -102,13 +102,31 @@ func (s *cutiAturanService) PreviewDurasi(ctx context.Context, req *dto.PreviewD
 	}
 	hasil, err := cuti.HitungDurasi(rule.SatuanDurasi, time.Date(mulai.Year(), mulai.Month(), mulai.Day(), 0, 0, 0, 0, time.UTC), time.Date(selesai.Year(), selesai.Month(), selesai.Day(), 0, 0, 0, 0, time.UTC), liburDates)
 	if err != nil {
-		return &dto.PreviewDurasiResponse{Valid: false, Error: err.Error(), Satuan: string(rule.SatuanDurasi)}, nil
+		return &dto.PreviewDurasiResponse{Valid: false, Error: err.Error(), Satuan: string(rule.SatuanDurasi), TahunTanpaLibur: []int{}}, nil
+	}
+	tahunTanpaLibur := make([]int, 0)
+	if rule.SatuanDurasi == cuti.SatuanHariKerja && s.hariLiburRepo != nil {
+		years := make([]int, 0)
+		for y := mulai.Year(); y <= selesai.Year(); y++ {
+			years = append(years, y)
+		}
+		counts, cErr := s.hariLiburRepo.CountAktifByYears(ctx, years)
+		if cErr != nil {
+			return nil, cErr
+		}
+		for _, y := range years {
+			if counts[y] == 0 {
+				tahunTanpaLibur = append(tahunTanpaLibur, y)
+			}
+		}
 	}
 	return &dto.PreviewDurasiResponse{
-		JumlahHari:  hasil.JumlahHari,
-		DurasiNilai: hasil.DurasiNilai,
-		Satuan:      string(hasil.Satuan),
-		Label:       hasil.Label,
-		Valid:       true,
+		JumlahHari:         hasil.JumlahHari,
+		DurasiNilai:        hasil.DurasiNilai,
+		Satuan:             string(hasil.Satuan),
+		Label:              hasil.Label,
+		Valid:              true,
+		LiburBelumTersedia: len(tahunTanpaLibur) > 0,
+		TahunTanpaLibur:    tahunTanpaLibur,
 	}, nil
 }
