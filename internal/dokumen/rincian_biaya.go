@@ -32,10 +32,11 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		Align:       "center",
 		SpaceBefore: 60,
 	})
-	if lokasi := strings.TrimSpace(sp.LokasiTujuanLengkap); lokasi != "" {
+	if subjudul := rincianSubjudul(sp); subjudul != "" {
 		doc.AddParagraph(docgen.Paragraph{
-			Runs:  []docgen.Run{{Text: strings.ToUpper(lokasi), Bold: true, Size: 20, Font: sppdFont}},
+			Runs:  []docgen.Run{{Text: subjudul, Bold: true, Size: 20, Font: sppdFont}},
 			Align: "center",
+			Line:  240,
 		})
 	}
 	doc.AddParagraph(docgen.Paragraph{SpaceAfter: 80})
@@ -73,18 +74,27 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		}})
 	}
 	for i, it := range r.Items {
-		rincianLines := []string{strings.TrimSpace(it.UraianBiaya)}
+		uraian := strings.TrimSpace(it.UraianBiaya)
+		rincian := uraian
 		if it.Qty > 0 || it.TarifSatuan > 0 {
 			qtyText := strings.TrimSpace(strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", it.Qty), "0"), "."))
-			rincianLines = append(rincianLines, fmt.Sprintf("%s %s x %s", qtyText, strings.TrimSpace(it.Satuan), cuti.FormatRupiah(it.TarifSatuan)))
+			satuan := strings.TrimSpace(it.Satuan)
+			if satuan != "" {
+				satuan = " " + satuan
+			}
+			rincian = fmt.Sprintf("%s%s x %s", qtyText, satuan, cuti.FormatRupiah(it.TarifSatuan))
+		}
+		keterangan := []string{uraian}
+		if note := strings.TrimSpace(it.Keterangan); note != "" {
+			keterangan = append(keterangan, note)
 		}
 		rows = append(rows, docgen.Row{
 			CantSplit: true,
 			Cells: []docgen.Cell{
 				sppdCell(sppdParagraph(fmt.Sprintf("%d.", i+1), false)),
-				sppdLinesCell(rincianLines...),
+				sppdCell(sppdParagraph(rincian, false)),
 				sppdCell(sppdParagraph(cuti.FormatRupiah(it.Jumlah), false)),
-				sppdCell(sppdParagraph(strings.TrimSpace(it.Keterangan), false)),
+				sppdLinesCell(keterangan...),
 			},
 		})
 	}
@@ -104,30 +114,66 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		Line:  220,
 	})
 
-	signTop := []docgen.Row{{
-		Cells: []docgen.Cell{
-			docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: []docgen.Paragraph{
-				sppdParagraph("Bendahara pengeluaran", false),
-				{ExactLine: 520},
-				sppdParagraph(strings.TrimSpace(r.BendaharaNama), true),
-				sppdParagraph("NIP. "+FormatNIPIndo(strings.TrimSpace(r.BendaharaNIP)), false),
-			}},
-			docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: []docgen.Paragraph{
-				sppdParagraph("yang menerima", false),
-				{ExactLine: 520},
-				sppdParagraph(strings.TrimSpace(r.PenerimaNama), true),
-				sppdParagraph(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false),
-			}},
-		},
-	}}
+	tglTT := r.TanggalLampiran
+	if r.TanggalTandaTerima != nil && !r.TanggalTandaTerima.IsZero() {
+		tglTT = *r.TanggalTandaTerima
+	}
+	tempatTanggal := strings.TrimSpace(r.KotaTandaTerima)
+	if tanggal := cuti.FormatTanggalIndo(tglTT); tanggal != "" {
+		if tempatTanggal != "" {
+			tempatTanggal += ", " + tanggal
+		} else {
+			tempatTanggal = tanggal
+		}
+	}
+
+	bendaharaLines := []docgen.Paragraph{
+		sppdParagraph("Telah dibayar sejumlah", false),
+		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
+		sppdParagraph("Bendahara pengeluaran,", false),
+		{ExactLine: 560},
+		sppdParagraph(strings.TrimSpace(r.BendaharaNama), true),
+	}
+	if nip := strings.TrimSpace(r.BendaharaNIP); nip != "" {
+		bendaharaLines = append(bendaharaLines, sppdParagraph("NIP. "+FormatNIPIndo(nip), false))
+	}
+
+	tanggalLines := []docgen.Paragraph{}
+	if tempatTanggal != "" {
+		tanggalLines = append(tanggalLines, docgen.Paragraph{
+			Align: "right",
+			Runs:  []docgen.Run{{Text: tempatTanggal, Size: sppdFontSize, Font: sppdFont}},
+			Line:  220,
+		})
+	}
+	penerimaLines := append(tanggalLines,
+		sppdParagraph("Telah menerima jumlah uang sebesar", false),
+		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
+		sppdParagraph("yang menerima,", false),
+		docgen.Paragraph{ExactLine: 560},
+		sppdParagraph(strings.TrimSpace(r.PenerimaNama), true),
+		sppdParagraph(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false),
+	)
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{4536, 4536}, Rows: signTop,
+		Width: perjalananDocWidth, Columns: []int{4536, 4536},
+		Rows: []docgen.Row{{
+			Cells: []docgen.Cell{
+				{Borderless: true, VAlign: "top", Paragraphs: bendaharaLines},
+				{Borderless: true, VAlign: "top", Paragraphs: penerimaLines},
+			},
+		}},
 		Border: "none", CellPadding: 40, CellPaddingV: 10,
 	})
 
+	perhitunganLines := []docgen.Paragraph{
+		sppdParagraph("Di tetapkan sejumlah : "+cuti.FormatRupiah(r.TotalBiaya), false),
+		sppdParagraph("Uang telah dibayar semula : "+cuti.FormatRupiah(r.UangDibayarSemula), false),
+		sppdParagraph("Sisa kurang/lebih : "+cuti.FormatRupiah(r.SisaKurangLebih), false),
+		sppdParagraph("Perhitungan SPD rampung", false),
+	}
 	paLines := []docgen.Paragraph{
-		sppdParagraph("Pengguna anggaran", false),
-		{ExactLine: 520},
+		sppdParagraph("Pengguna anggaran,", false),
+		{ExactLine: 560},
 		sppdParagraph(strings.TrimSpace(r.PANama), true),
 	}
 	if p := teksOpsional(r.PAPangkatGolongan); p != "" {
@@ -140,13 +186,40 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		Width: perjalananDocWidth, Columns: []int{4536, 4536},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
-				docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: []docgen.Paragraph{
-					sppdParagraph("Perhitungan SPD rampung", false),
-				}},
-				docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: paLines},
+				{Borderless: true, VAlign: "top", Paragraphs: perhitunganLines},
+				{Borderless: true, VAlign: "top", Paragraphs: paLines},
 			},
 		}},
 		Border: "none", CellPadding: 40, CellPaddingV: 10,
 	})
 	return doc.Bytes()
+}
+
+func rincianSubjudul(sp *entity.Sppd) string {
+	maksud := strings.TrimSpace(sp.Maksud)
+	tujuan := strings.TrimSpace(sp.TempatTujuan)
+	lokasi := strings.TrimSpace(sp.LokasiTujuanLengkap)
+
+	var parts []string
+	if maksud != "" {
+		parts = append(parts, maksud)
+	}
+	if tujuan != "" {
+		parts = append(parts, "di "+tujuan)
+	}
+	if lokasi != "" && !strings.EqualFold(lokasi, tujuan) {
+		if maksud == "" && tujuan == "" {
+			parts = append(parts, lokasi)
+		} else {
+			parts = append(parts, "bertempat di "+lokasi)
+		}
+	}
+	if !sp.TanggalBerangkat.IsZero() {
+		tanggal := "pada tanggal " + cuti.FormatTanggalIndo(sp.TanggalBerangkat)
+		if !sp.TanggalKembali.IsZero() && sp.TanggalKembali.Format("2006-01-02") != sp.TanggalBerangkat.Format("2006-01-02") {
+			tanggal += " s.d. " + cuti.FormatTanggalIndo(sp.TanggalKembali)
+		}
+		parts = append(parts, tanggal)
+	}
+	return strings.ToUpper(strings.Join(parts, " "))
 }

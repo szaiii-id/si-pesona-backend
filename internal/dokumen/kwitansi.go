@@ -189,12 +189,16 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	})
 	doc.AddParagraph(docgen.Paragraph{ExactLine: 120})
 
-	signCell := func(label, nama, extra, identitas string) docgen.Cell {
-		paras := []docgen.Paragraph{
-			sppdParagraph(label, false),
-			{ExactLine: 620},
-			sppdParagraph(nama, true),
+	signCell := func(prefix, label, nama, extra, identitas string) docgen.Cell {
+		paras := []docgen.Paragraph{}
+		if strings.TrimSpace(prefix) != "" {
+			paras = append(paras, sppdParagraph(prefix, false))
 		}
+		paras = append(paras,
+			sppdParagraph(label, false),
+			docgen.Paragraph{ExactLine: 620},
+			sppdParagraph(nama, true),
+		)
 		if strings.TrimSpace(extra) != "" {
 			paras = append(paras, sppdParagraph(extra, false))
 		}
@@ -207,7 +211,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	if strings.TrimSpace(k.BendaharaNIP) != "" {
 		bendaharaNIP = "NIP. " + FormatNIPIndo(k.BendaharaNIP)
 	}
-	penerimaCell := signCell("Penerima", k.PenerimaNama, teksOpsional(k.PenerimaPangkatGolongan),
+	penerimaCell := signCell("", "Penerima,", k.PenerimaNama, teksOpsional(k.PenerimaPangkatGolongan),
 		identitasPegawaiLine(k.PenerimaLabelIdentitas, k.PenerimaNomorIdentitas))
 	paLabel := strings.TrimSpace(k.PALabel)
 	if paLabel == "" {
@@ -225,12 +229,12 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		Width: perjalananDocWidth, Columns: []int{4536, 4536},
 		Rows: []docgen.Row{
 			{Cells: []docgen.Cell{
-				signCell("Bendahara Pengeluaran", k.BendaharaNama, "", bendaharaNIP),
+				signCell("Lunas dibayar", "Bendahara Pengeluaran,", k.BendaharaNama, "", bendaharaNIP),
 				penerimaCell,
 			}},
 			{Cells: []docgen.Cell{
-				signCell(paLabel, k.PANama, teksOpsional(k.PAPangkatGolongan), paNIP),
-				signCell("PPTK", k.PPTKNama, "", pptkNIP),
+				signCell("Setuju dibayar", paLabel+",", k.PANama, teksOpsional(k.PAPangkatGolongan), paNIP),
+				signCell("", "Pejabat Pelaksana Teknis Kegiatan,", k.PPTKNama, "", pptkNIP),
 			}},
 		},
 		Border: "none", CellPadding: 60, CellPaddingV: 20,
