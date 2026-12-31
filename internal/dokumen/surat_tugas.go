@@ -37,7 +37,7 @@ const (
 	sptGapWidth   = 1020 // 18 mm
 	sptSignWidth  = 4196 // 74 mm
 	sptLogoMaxEMU = int64(20 * 36000)
-	sptClosingTab = 2040 // 36 mm (awal teks Untuk + 1 tab)
+	sptClosingTab = 720 // 12,7 mm (0,5 inci / 1 tab standar Word)
 )
 
 var bulanIndo = map[time.Month]string{
@@ -462,7 +462,7 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 			Text: "Demikian Surat Perintah Tugas ini dibuat untuk dilaksanakan sebagaimana mestinya.",
 			Size: 22, Font: sptFont,
 		}},
-		Align:       "both",
+		Align:       "left",
 		FirstLine:   sptClosingTab,
 		SpaceBefore: 300,
 		SpaceAfter:  380,
