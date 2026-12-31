@@ -696,6 +696,217 @@ paths:
               schema: { type: string, format: binary }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /jenis-surat:
+    get:
+      summary: Daftar jenis surat (admin/operator/pimpinan)
+      responses:
+        '200':
+          description: Daftar jenis surat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/JenisSuratListResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /jenis-surat/{kode}:
+    put:
+      summary: Ubah pengaturan jenis surat (admin/operator)
+      parameters:
+        - { name: kode, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateJenisSuratRequest' }
+      responses:
+        '200': { description: Jenis surat diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /nomor-surat/{jenis}:
+    get:
+      summary: Daftar nomor surat per buku (Nota Dinas/Surat Keluar/SK/Order)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: bulan, in: query, schema: { type: integer, minimum: 1, maximum: 12 } }
+        - { name: status, in: query, schema: { type: string, enum: [draft, terbit, batal] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        '200':
+          description: Daftar nomor surat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/NomorSuratListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Buat nomor surat (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NomorSuratRequest' }
+      responses:
+        '201': { description: Nomor surat dibuat }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Nomor urut duplikat }
+  /nomor-surat/{jenis}/next-number:
+    get:
+      summary: Pratinjau nomor urut berikutnya
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: tanggal, in: query, schema: { type: string, format: date } }
+        - { name: nomor_sisipan, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Nomor berikutnya
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/NextNomorSuratResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /nomor-surat/{jenis}/export/excel:
+    get:
+      summary: Export Excel 12 sheet bulanan untuk satu buku
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: include_batal, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: File Excel
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /nomor-surat/{jenis}/{id}:
+    get:
+      summary: Detail nomor surat
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Detail nomor surat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/NomorSuratResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Ubah nomor surat (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NomorSuratRequest' }
+      responses:
+        '200': { description: Nomor surat diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus draft nomor surat (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Draft dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Hanya draft yang dapat dihapus }
+  /nomor-surat/{jenis}/{id}/terbitkan:
+    post:
+      summary: Terbitkan nomor surat draft (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Nomor surat diterbitkan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /nomor-surat/{jenis}/{id}/batal:
+    post:
+      summary: Batalkan nomor surat terbit (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatalNomorSuratRequest' }
+      responses:
+        '200': { description: Nomor surat dibatalkan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /nomor-surat/{jenis}/{id}/lampiran:
+    post:
+      summary: Unggah lampiran nomor surat (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '201': { description: Lampiran diunggah }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      summary: Unduh atau pratinjau lampiran nomor surat
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+        - { name: preview, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: File lampiran }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus lampiran nomor surat (admin/operator)
+      parameters:
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Lampiran dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearerAuth:
@@ -815,6 +1026,105 @@ components:
         satuan_durasi: { type: string, nullable: true }
         status: { type: string, nullable: true }
         is_milik_sendiri: { type: boolean }
+    JenisSurat:
+      type: object
+      properties:
+        id: { type: integer }
+        kode: { type: string }
+        nama_label: { type: string }
+        mode_penomoran: { type: string, enum: [auto, manual] }
+        nomor_awal: { type: integer }
+        kode_klasifikasi_default: { type: string }
+        kode_instansi_override: { type: string, nullable: true }
+        format_template: { type: string }
+        aktif: { type: boolean }
+        created_at: { type: string }
+        updated_at: { type: string }
+    JenisSuratListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/JenisSurat' }
+    UpdateJenisSuratRequest:
+      type: object
+      required: [nama_label, mode_penomoran, nomor_awal, format_template]
+      properties:
+        nama_label: { type: string, maxLength: 150 }
+        mode_penomoran: { type: string, enum: [auto, manual] }
+        nomor_awal: { type: integer, minimum: 1 }
+        kode_klasifikasi_default: { type: string, maxLength: 100 }
+        kode_instansi_override: { type: string, nullable: true, maxLength: 50 }
+        format_template: { type: string, maxLength: 255 }
+        aktif: { type: boolean }
+    NomorSuratRequest:
+      type: object
+      required: [tanggal_surat, perihal]
+      properties:
+        tahun: { type: integer, minimum: 1900, maximum: 2200 }
+        nomor_urut: { type: integer, nullable: true, minimum: 1 }
+        nomor_sisipan: { type: string, maxLength: 50 }
+        kode_klasifikasi: { type: string, maxLength: 100 }
+        tanggal_surat: { type: string, format: date }
+        perihal: { type: string, maxLength: 5000 }
+        bidang_nama: { type: string, maxLength: 255 }
+        pengaju_pegawai_id: { type: integer, nullable: true }
+        pengaju_nama: { type: string, maxLength: 200 }
+        keterangan: { type: string, maxLength: 5000 }
+        status: { type: string, enum: [draft, terbit] }
+    BatalNomorSuratRequest:
+      type: object
+      required: [alasan_batal]
+      properties:
+        alasan_batal: { type: string, maxLength: 2000 }
+    NomorSuratResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        jenis_id: { type: integer }
+        jenis_kode: { type: string }
+        jenis_nama: { type: string }
+        tahun: { type: integer }
+        nomor_urut: { type: integer, nullable: true }
+        nomor_sisipan: { type: string, nullable: true }
+        kode_klasifikasi: { type: string }
+        kode_instansi: { type: string }
+        nomor_lengkap: { type: string }
+        tanggal_surat: { type: string, format: date }
+        perihal: { type: string }
+        bidang_nama: { type: string }
+        pengaju_pegawai_id: { type: integer, nullable: true }
+        pengaju_nama: { type: string }
+        keterangan: { type: string }
+        source_type: { type: string }
+        source_id: { type: integer, nullable: true }
+        status: { type: string, enum: [draft, terbit, batal] }
+        alasan_batal: { type: string }
+        lampiran_nama_asli: { type: string, nullable: true }
+        lampiran_mime: { type: string, nullable: true }
+        lampiran_ukuran: { type: integer, nullable: true }
+        lampiran_ada: { type: boolean }
+        created_by: { type: integer, nullable: true }
+        updated_by: { type: integer, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+    NomorSuratListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/NomorSuratResponse' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    NextNomorSuratResponse:
+      type: object
+      properties:
+        jenis_kode: { type: string }
+        tahun: { type: integer }
+        mode_penomoran: { type: string, enum: [auto, manual] }
+        nomor_urut: { type: integer, nullable: true }
+        nomor_lengkap: { type: string }
+        kode_klasifikasi: { type: string }
+        kode_instansi: { type: string }
     UpdateInstansiRequest:
       type: object
       required: [pemprov, dinas, alamat, kota, kode_klasifikasi_surat, kode_instansi_surat]
@@ -835,6 +1145,17 @@ components:
         spt_penandatangan_nama: { type: string }
         spt_penandatangan_pangkat: { type: string }
         spt_penandatangan_nip: { type: string }
+        judul_sppd: { type: string, maxLength: 100 }
+        tampilkan_pangkat_pa_sppd: { type: boolean }
+        teks_perhatian_sppd: { type: string, maxLength: 5000 }
+        pa_label: { type: string, maxLength: 200 }
+        ppk_label: { type: string, maxLength: 200 }
+        bendahara_pegawai_id: { type: integer, nullable: true }
+        bendahara_nama: { type: string, maxLength: 200 }
+        bendahara_nip: { type: string, maxLength: 100 }
+        pptk_pegawai_id: { type: integer, nullable: true }
+        pptk_nama: { type: string, maxLength: 200 }
+        pptk_nip: { type: string, maxLength: 100 }
     SuratTugasPesertaRequest:
       type: object
       required: [pegawai_id]

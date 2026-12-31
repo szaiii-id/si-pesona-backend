@@ -25,6 +25,18 @@ type UpdateInstansiRequest struct {
 	SPTPenandatanganNama    string `json:"spt_penandatangan_nama" validate:"omitempty,max=200"`
 	SPTPenandatanganPangkat string `json:"spt_penandatangan_pangkat" validate:"omitempty,max=200"`
 	SPTPenandatanganNIP     string `json:"spt_penandatangan_nip" validate:"omitempty,max=100"`
+
+	JudulSPPD              string `json:"judul_sppd" validate:"omitempty,max=100"`
+	TampilkanPangkatPASPPD bool   `json:"tampilkan_pangkat_pa_sppd"`
+	TeksPerhatianSPPD      string `json:"teks_perhatian_sppd" validate:"omitempty,max=5000"`
+	PALabel                string `json:"pa_label" validate:"omitempty,max=200"`
+	PPKLabel               string `json:"ppk_label" validate:"omitempty,max=200"`
+	BendaharaPegawaiID     *int   `json:"bendahara_pegawai_id" validate:"omitempty,min=1"`
+	BendaharaNama          string `json:"bendahara_nama" validate:"omitempty,max=200"`
+	BendaharaNIP           string `json:"bendahara_nip" validate:"omitempty,max=100"`
+	PPTKPegawaiID          *int   `json:"pptk_pegawai_id" validate:"omitempty,min=1"`
+	PPTKNama               string `json:"pptk_nama" validate:"omitempty,max=200"`
+	PPTKNIP                string `json:"pptk_nip" validate:"omitempty,max=100"`
 }
 
 type InstansiResponse struct {
@@ -51,6 +63,17 @@ type InstansiResponse struct {
 	SPTPenandatanganNama    string     `json:"spt_penandatangan_nama"`
 	SPTPenandatanganPangkat string     `json:"spt_penandatangan_pangkat"`
 	SPTPenandatanganNIP     string     `json:"spt_penandatangan_nip"`
+	JudulSPPD               string     `json:"judul_sppd"`
+	TampilkanPangkatPASPPD  bool       `json:"tampilkan_pangkat_pa_sppd"`
+	TeksPerhatianSPPD       string     `json:"teks_perhatian_sppd"`
+	PALabel                 string     `json:"pa_label"`
+	PPKLabel                string     `json:"ppk_label"`
+	BendaharaPegawaiID      *int       `json:"bendahara_pegawai_id"`
+	BendaharaNama           string     `json:"bendahara_nama"`
+	BendaharaNIP            string     `json:"bendahara_nip"`
+	PPTKPegawaiID           *int       `json:"pptk_pegawai_id"`
+	PPTKNama                string     `json:"pptk_nama"`
+	PPTKNIP                 string     `json:"pptk_nip"`
 	HasLogo                 bool       `json:"has_logo"`
 	IsDefaultLogo           bool       `json:"is_default_logo"`
 	LogoUpdatedAt           *time.Time `json:"logo_updated_at,omitempty"`

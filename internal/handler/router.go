@@ -143,6 +143,13 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	)
 	suratTugasHandler := NewSuratTugasHandler(suratTugasService, validate)
 
+	jenisSuratRepo := repository.NewJenisSuratRepository(db)
+	jenisSuratService := service.NewJenisSuratService(jenisSuratRepo)
+	jenisSuratHandler := NewJenisSuratHandler(jenisSuratService, validate)
+	nomorSuratRepo := repository.NewNomorSuratRepository(db)
+	nomorSuratService := service.NewNomorSuratService(jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir)
+	nomorSuratHandler := NewNomorSuratHandler(nomorSuratService, validate)
+
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(RequestLogger)
@@ -211,6 +218,18 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 				// Surat Perintah Tugas: baca/cetak/export sesuai kepemilikan,
 				// mutasi dan next-nomor diperiksa di handler/service.
 				suratTugasHandler.RegisterRoutes(r)
+
+				// Penomoran Surat: pimpinan read-only + export; pegawai ditolak.
+				r.Group(func(r chi.Router) {
+					r.Use(RequireRole("admin", "operator", "pimpinan"))
+					jenisSuratHandler.MountReadRoutes(r)
+					nomorSuratHandler.MountReadRoutes(r)
+					r.Group(func(r chi.Router) {
+						r.Use(RequireRole("admin", "operator"))
+						jenisSuratHandler.MountMutationRoutes(r)
+						nomorSuratHandler.MountMutationRoutes(r)
+					})
+				})
 
 				// User management: admin & operator.
 				r.Group(func(r chi.Router) {

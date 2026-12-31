@@ -60,6 +60,13 @@ func (s *instansiService) logoDir() string {
 	return filepath.Join(s.uploadDir, "instansi")
 }
 
+func firstNonEmpty(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+	return value
+}
+
 func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.InstansiResponse {
 	return &dto.InstansiResponse{
 		ID:                      i.ID,
@@ -85,6 +92,17 @@ func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.Instansi
 		SPTPenandatanganNama:    i.SPTPenandatanganNama,
 		SPTPenandatanganPangkat: i.SPTPenandatanganPangkat,
 		SPTPenandatanganNIP:     i.SPTPenandatanganNIP,
+		JudulSPPD:               i.JudulSPPD,
+		TampilkanPangkatPASPPD:  i.TampilkanPangkatPASPPD,
+		TeksPerhatianSPPD:       i.TeksPerhatianSPPD,
+		PALabel:                 i.PALabel,
+		PPKLabel:                i.PPKLabel,
+		BendaharaPegawaiID:      i.BendaharaPegawaiID,
+		BendaharaNama:           i.BendaharaNama,
+		BendaharaNIP:            i.BendaharaNIP,
+		PPTKPegawaiID:           i.PPTKPegawaiID,
+		PPTKNama:                i.PPTKNama,
+		PPTKNIP:                 i.PPTKNIP,
 		HasLogo:                 i.LogoPath != "",
 		IsDefaultLogo:           i.LogoPath == DefaultLogoName,
 		LogoUpdatedAt:           i.LogoUpdatedAt,
@@ -148,6 +166,21 @@ func (s *instansiService) Update(ctx context.Context, req *dto.UpdateInstansiReq
 	i.SPTPenandatanganNama = strings.TrimSpace(req.SPTPenandatanganNama)
 	i.SPTPenandatanganPangkat = strings.TrimSpace(req.SPTPenandatanganPangkat)
 	i.SPTPenandatanganNIP = strings.TrimSpace(req.SPTPenandatanganNIP)
+	judulSPPD := strings.TrimSpace(req.JudulSPPD)
+	if judulSPPD == "" {
+		judulSPPD = "SPD"
+	}
+	i.JudulSPPD = judulSPPD
+	i.TampilkanPangkatPASPPD = req.TampilkanPangkatPASPPD
+	i.TeksPerhatianSPPD = strings.TrimSpace(req.TeksPerhatianSPPD)
+	i.PALabel = firstNonEmpty(strings.TrimSpace(req.PALabel), "Pengguna Anggaran")
+	i.PPKLabel = firstNonEmpty(strings.TrimSpace(req.PPKLabel), "PPK-SKPD")
+	i.BendaharaPegawaiID = req.BendaharaPegawaiID
+	i.BendaharaNama = strings.TrimSpace(req.BendaharaNama)
+	i.BendaharaNIP = strings.TrimSpace(req.BendaharaNIP)
+	i.PPTKPegawaiID = req.PPTKPegawaiID
+	i.PPTKNama = strings.TrimSpace(req.PPTKNama)
+	i.PPTKNIP = strings.TrimSpace(req.PPTKNIP)
 
 	if err := s.repo.Update(ctx, i, updatedBy); err != nil {
 		return nil, mapInstansiError(err)
