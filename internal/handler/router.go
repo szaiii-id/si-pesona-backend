@@ -147,9 +147,21 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	jenisSuratService := service.NewJenisSuratService(jenisSuratRepo)
 	jenisSuratHandler := NewJenisSuratHandler(jenisSuratService, validate)
 	nomorSuratRepo := repository.NewNomorSuratRepository(db)
+	sppdRepo := repository.NewSppdRepository(db)
+	var sppdOpts []service.SppdOption
+	if cfg.GotenbergURL != "" {
+		sppdOpts = append(sppdOpts, service.WithSppdConverter(
+			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
+		))
+	}
+	sppdService := service.NewSppdService(
+		sppdRepo, suratTugasRepo, pegawaiRepo, instansiService, sppdOpts...,
+	)
+	sppdHandler := NewSppdHandler(sppdService, validate)
 	nomorSuratService := service.NewNomorSuratService(
 		jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir,
 		service.WithSuratTugasRepository(suratTugasRepo),
+		service.WithSppdRepository(sppdRepo),
 	)
 	nomorSuratHandler := NewNomorSuratHandler(nomorSuratService, validate)
 
@@ -227,10 +239,12 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 					r.Use(RequireRole("admin", "operator", "pimpinan"))
 					jenisSuratHandler.MountReadRoutes(r)
 					nomorSuratHandler.MountReadRoutes(r)
+					sppdHandler.MountReadRoutes(r)
 					r.Group(func(r chi.Router) {
 						r.Use(RequireRole("admin", "operator"))
 						jenisSuratHandler.MountMutationRoutes(r)
 						nomorSuratHandler.MountMutationRoutes(r)
+						sppdHandler.MountMutationRoutes(r)
 					})
 				})
 

@@ -531,6 +531,200 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { description: Layanan konversi PDF tidak tersedia }
+  /surat-tugas/{id}/generate-sppd:
+    post:
+      summary: Generate SPPD batch dari peserta SPT (admin/operator)
+      description: |
+        Membuat SPPD dalam satu transaksi DB sesuai urutan peserta SPT. `pegawai_ids`
+        opsional; bila kosong memakai semua peserta. Duplikasi SPPD aktif dan overlap
+        jadwal ditolak 409. Warnings non-blocking dikembalikan untuk irisan cuti aktif
+        atau tanggal dikeluarkan setelah tanggal berangkat.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GenerateSppdFromSptRequest' }
+      responses:
+        '201':
+          description: SPPD berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SppdBatchResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Duplikasi SPPD aktif atau overlap jadwal }
+  /sppd:
+    get:
+      summary: Daftar SPPD (admin/operator/pimpinan)
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: bulan, in: query, schema: { type: integer, minimum: 1, maximum: 12 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: surat_tugas_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        '200':
+          description: Daftar SPPD
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SppdListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Buat SPPD mandiri (admin/operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SppdRequest' }
+      responses:
+        '201':
+          description: SPPD dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SppdResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Duplikasi SPPD aktif atau overlap jadwal }
+  /sppd/export/excel:
+    get:
+      summary: Export SPPD ke Excel 12 sheet bulanan (SPPD_<tahun>.xlsx)
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: include_batal, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: File Excel SPPD_<tahun>.xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /sppd/{id}:
+    get:
+      summary: Detail SPPD
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Detail SPPD
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SppdResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Ubah SPPD (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SppdRequest' }
+      responses:
+        '200':
+          description: SPPD diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SppdResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Duplikasi SPPD aktif, overlap jadwal, atau status tidak valid }
+    delete:
+      summary: Hapus draft SPPD (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: SPPD draft dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Hanya SPPD draft yang dapat dihapus }
+  /sppd/{id}/terbitkan:
+    post:
+      summary: Terbitkan SPPD draft (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: SPPD diterbitkan }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Status SPPD tidak valid }
+  /sppd/{id}/selesai:
+    post:
+      summary: Tandai SPPD terbit menjadi selesai (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: SPPD selesai }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Status SPPD tidak valid }
+  /sppd/{id}/batal:
+    post:
+      summary: Batalkan SPPD dan nomor surat tertaut (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatalSppdRequest' }
+      responses:
+        '200': { description: SPPD dibatalkan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: SPPD sudah batal }
+  /sppd/{id}/dokumen:
+    get:
+      summary: Cetak dokumen SPPD 1 lembar Word atau PDF
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200':
+          description: Dokumen SPPD
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Layanan konversi PDF tidak tersedia }
   /cuti:
     get:
       summary: Daftar pengajuan cuti (role pegawai hanya data sendiri)
@@ -736,7 +930,7 @@ paths:
     get:
       summary: Daftar nomor surat per buku (SPT baca saja, Nota Dinas/Surat Keluar/SK/Order)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, sppd, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: bulan, in: query, schema: { type: integer, minimum: 1, maximum: 12 } }
         - { name: status, in: query, schema: { type: string, enum: [draft, terbit, batal] } }
@@ -774,7 +968,7 @@ paths:
     get:
       summary: Pratinjau nomor urut berikutnya
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, sppd, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: tanggal, in: query, schema: { type: string, format: date } }
         - { name: nomor_sisipan, in: query, schema: { type: string } }
@@ -795,7 +989,7 @@ paths:
     get:
       summary: Export Excel 12 sheet bulanan untuk satu buku (SPT_<tahun>.xlsx untuk jenis spt)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, sppd, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: include_batal, in: query, schema: { type: boolean, default: false } }
       responses:
@@ -810,7 +1004,7 @@ paths:
     get:
       summary: Detail nomor surat (termasuk sumber SPT/Cuti)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, sppd, nota_dinas, surat_keluar, sk, order] } }
         - $ref: '#/components/parameters/Id'
       responses:
         '200':
@@ -1252,6 +1446,170 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/SuratTugasResponse' } }
         pagination: { $ref: '#/components/schemas/Pagination' }
+    SppdPengikut:
+      type: object
+      properties:
+        nama: { type: string, maxLength: 200 }
+        tanggal_lahir: { type: string, maxLength: 50 }
+        keterangan: { type: string, maxLength: 500 }
+    SppdRequest:
+      type: object
+      required: [pegawai_id, tanggal_dikeluarkan, tanggal_berangkat, tanggal_kembali]
+      properties:
+        pegawai_id: { type: integer, minimum: 1 }
+        surat_tugas_id: { type: integer, nullable: true, minimum: 1 }
+        tahun_surat: { type: integer, minimum: 1900, maximum: 2200 }
+        kode_klasifikasi: { type: string, maxLength: 100 }
+        perihal: { type: string, maxLength: 5000 }
+        lembar_ke: { type: string, maxLength: 100 }
+        tanggal_surat: { type: string, format: date }
+        tanggal_dikeluarkan: { type: string, format: date }
+        tempat_dikeluarkan: { type: string, maxLength: 200 }
+        pegawai_label_identitas: { type: string, maxLength: 100, description: 'Default NIP; dapat diisi bebas mis. NI PPPK Paruh Waktu.' }
+        pegawai_nomor_identitas: { type: string, maxLength: 100 }
+        pegawai_pangkat_golongan: { type: string, nullable: true, maxLength: 200 }
+        pengaju_pegawai_id: { type: integer, nullable: true, minimum: 1 }
+        pengaju_nama: { type: string, maxLength: 200 }
+        pa_label: { type: string, maxLength: 200 }
+        pemberi_perintah: { type: string, maxLength: 255 }
+        tingkat_biaya: { type: string, maxLength: 200 }
+        maksud: { type: string, maxLength: 5000 }
+        alat_angkut: { type: string, maxLength: 200 }
+        tempat_berangkat: { type: string, maxLength: 255 }
+        tempat_tujuan: { type: string, maxLength: 255 }
+        lokasi_tujuan_lengkap: { type: string, maxLength: 5000 }
+        tanggal_berangkat: { type: string, format: date }
+        tanggal_kembali: { type: string, format: date }
+        pengikut:
+          type: array
+          items: { $ref: '#/components/schemas/SppdPengikut' }
+        pembebanan_skpd: { type: string, maxLength: 2000 }
+        kode_sub_kegiatan: { type: string, maxLength: 100 }
+        nama_sub_kegiatan: { type: string, maxLength: 500 }
+        kode_rekening: { type: string, maxLength: 100 }
+        keterangan_lain: { type: string, maxLength: 5000 }
+        penandatangan_label: { type: string, maxLength: 200 }
+        penandatangan_nama: { type: string, maxLength: 200 }
+        penandatangan_pangkat: { type: string, nullable: true, maxLength: 200 }
+        penandatangan_nip: { type: string, maxLength: 100 }
+        status: { type: string, enum: [draft, terbit] }
+    GenerateSppdFromSptRequest:
+      type: object
+      properties:
+        pegawai_ids:
+          type: array
+          items: { type: integer, minimum: 1 }
+        tahun_surat: { type: integer, minimum: 1900, maximum: 2200 }
+        kode_klasifikasi: { type: string, maxLength: 100 }
+        perihal: { type: string, maxLength: 5000 }
+        lembar_ke: { type: string, maxLength: 100 }
+        tanggal_dikeluarkan: { type: string, format: date }
+        tanggal_surat: { type: string, format: date }
+        tempat_dikeluarkan: { type: string, maxLength: 200 }
+        pengaju_pegawai_id: { type: integer, nullable: true, minimum: 1 }
+        pengaju_nama: { type: string, maxLength: 200 }
+        pa_label: { type: string, maxLength: 200 }
+        pemberi_perintah: { type: string, maxLength: 255 }
+        tingkat_biaya: { type: string, maxLength: 200 }
+        maksud: { type: string, maxLength: 5000 }
+        alat_angkut: { type: string, maxLength: 200 }
+        tempat_berangkat: { type: string, maxLength: 255 }
+        tempat_tujuan: { type: string, maxLength: 255 }
+        lokasi_tujuan_lengkap: { type: string, maxLength: 5000 }
+        tanggal_berangkat: { type: string, format: date }
+        tanggal_kembali: { type: string, format: date }
+        pengikut:
+          type: array
+          items: { $ref: '#/components/schemas/SppdPengikut' }
+        pembebanan_skpd: { type: string, maxLength: 2000 }
+        kode_sub_kegiatan: { type: string, maxLength: 100 }
+        nama_sub_kegiatan: { type: string, maxLength: 500 }
+        kode_rekening: { type: string, maxLength: 100 }
+        keterangan_lain: { type: string, maxLength: 5000 }
+        pegawai_label_identitas: { type: string, maxLength: 100 }
+        penandatangan_label: { type: string, maxLength: 200 }
+        penandatangan_nama: { type: string, maxLength: 200 }
+        penandatangan_pangkat: { type: string, nullable: true, maxLength: 200 }
+        penandatangan_nip: { type: string, maxLength: 100 }
+    BatalSppdRequest:
+      type: object
+      required: [alasan_batal]
+      properties:
+        alasan_batal: { type: string, maxLength: 2000 }
+    SppdResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        nomor_surat_id: { type: integer }
+        surat_tugas_id: { type: integer, nullable: true }
+        pegawai_id: { type: integer }
+        pengaju_pegawai_id: { type: integer, nullable: true }
+        tahun_surat: { type: integer }
+        lembar_ke: { type: string }
+        tanggal_dikeluarkan: { type: string, format: date }
+        tempat_dikeluarkan: { type: string }
+        pegawai_nama: { type: string }
+        pegawai_label_identitas: { type: string }
+        pegawai_nomor_identitas: { type: string }
+        pegawai_pangkat_golongan: { type: string, nullable: true }
+        pegawai_jabatan: { type: string }
+        pegawai_satuan_kerja: { type: string }
+        pengaju_nama: { type: string }
+        pa_label: { type: string }
+        pemberi_perintah: { type: string }
+        tingkat_biaya: { type: string }
+        perihal: { type: string }
+        maksud: { type: string }
+        alat_angkut: { type: string }
+        tempat_berangkat: { type: string }
+        tempat_tujuan: { type: string }
+        lokasi_tujuan_lengkap: { type: string }
+        tanggal_berangkat: { type: string, format: date }
+        tanggal_kembali: { type: string, format: date }
+        lama_hari: { type: integer }
+        pengikut:
+          type: array
+          items: { $ref: '#/components/schemas/SppdPengikut' }
+        pembebanan_skpd: { type: string }
+        kode_sub_kegiatan: { type: string }
+        nama_sub_kegiatan: { type: string }
+        kode_rekening: { type: string }
+        keterangan_lain: { type: string }
+        penandatangan_label: { type: string }
+        penandatangan_nama: { type: string }
+        penandatangan_pangkat: { type: string, nullable: true }
+        penandatangan_nip: { type: string }
+        status: { type: string, enum: [draft, terbit, selesai, batal] }
+        alasan_batal: { type: string }
+        kode_klasifikasi: { type: string }
+        kode_instansi: { type: string }
+        tanggal_surat: { type: string, format: date }
+        nomor_urut: { type: integer, nullable: true }
+        nomor_lengkap: { type: string }
+        nomor_status: { type: string }
+        created_by: { type: integer, nullable: true }
+        updated_by: { type: integer, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+        warnings:
+          type: array
+          items: { type: string }
+    SppdListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/SppdResponse' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    SppdBatchResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/SppdResponse' }
+        warnings:
+          type: array
+          items: { type: string }
     PengajuanCutiLibur:
       type: object
       properties:
