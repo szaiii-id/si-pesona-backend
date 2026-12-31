@@ -70,23 +70,27 @@ func (r *pengajuanCutiRepository) CreateAtomic(ctx context.Context, p *entity.Pe
 	if p.CreatedBy != nil {
 		createdBy = *p.CreatedBy
 	}
+	tahunSurat := normalizeTahunSurat(p)
+	p.TahunSurat = tahunSurat
 	err = tx.QueryRow(ctx, `
 		INSERT INTO pengajuan_cuti (
 			pegawai_id, jenis_cuti_id, alasan,
 			tanggal_mulai, tanggal_selesai, jumlah_hari_kerja,
 			data_tambahan, form_schema_version, durasi_nilai, satuan_durasi,
 			alamat_selama_cuti, telepon_selama_cuti,
-			nomor_urut_surat, tanggal_surat,
+			kode_klasifikasi_surat, nomor_surat_keluar, nama_instansi, tahun_surat,
+			tanggal_surat,
 			sisa_n2, sisa_n1, sisa_n,
 			carry_n2, carry_n1, sisa_n_rumus,
 			status, created_by
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 		RETURNING id, created_at, updated_at
 	`, p.PegawaiID, p.JenisCutiID, p.Alasan, p.TanggalMulai, p.TanggalSelesai,
 		p.JumlahHariKerja, marshalDataTambahan(p.DataTambahan), p.FormSchemaVersion, p.DurasiNilai, p.SatuanDurasi,
 		p.AlamatSelamaCuti, p.TeleponSelamaCuti,
-		p.NomorUrutSurat, p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
+		p.KodeKlasifikasiSurat, p.NomorSuratKeluar, p.NamaInstansi, tahunSurat,
+		p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
 		p.CarryN2, p.CarryN1, p.SisaNRumus, p.Status, createdBy,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
@@ -112,19 +116,23 @@ func (r *pengajuanCutiRepository) UpdateAtomic(ctx context.Context, p *entity.Pe
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	tahunSurat := normalizeTahunSurat(p)
+	p.TahunSurat = tahunSurat
 	tag, err := tx.Exec(ctx, `
 		UPDATE pengajuan_cuti SET
 			jenis_cuti_id=$1, alasan=$2, tanggal_mulai=$3, tanggal_selesai=$4,
 			jumlah_hari_kerja=$5, data_tambahan=$6::jsonb, form_schema_version=$7,
 			durasi_nilai=$8, satuan_durasi=$9, alamat_selama_cuti=$10, telepon_selama_cuti=$11,
-			nomor_urut_surat=$12, tanggal_surat=$13, sisa_n2=$14, sisa_n1=$15,
-			sisa_n=$16, carry_n2=$17, carry_n1=$18, sisa_n_rumus=$19,
+			kode_klasifikasi_surat=$12, nomor_surat_keluar=$13, nama_instansi=$14, tahun_surat=$15,
+			tanggal_surat=$16, sisa_n2=$17, sisa_n1=$18,
+			sisa_n=$19, carry_n2=$20, carry_n1=$21, sisa_n_rumus=$22,
 			updated_at=NOW()
-		WHERE id=$20 AND deleted_at IS NULL
+		WHERE id=$23 AND deleted_at IS NULL
 	`, p.JenisCutiID, p.Alasan, p.TanggalMulai, p.TanggalSelesai,
 		p.JumlahHariKerja, marshalDataTambahan(p.DataTambahan), p.FormSchemaVersion,
 		p.DurasiNilai, p.SatuanDurasi, p.AlamatSelamaCuti, p.TeleponSelamaCuti,
-		p.NomorUrutSurat, p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
+		p.KodeKlasifikasiSurat, p.NomorSuratKeluar, p.NamaInstansi, tahunSurat,
+		p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
 		p.CarryN2, p.CarryN1, p.SisaNRumus, p.ID)
 	if err != nil {
 		return err

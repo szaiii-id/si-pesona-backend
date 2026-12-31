@@ -530,6 +530,94 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { description: Layanan konversi PDF tidak tersedia }
+  /cuti:
+    get:
+      summary: Daftar pengajuan cuti (role pegawai hanya data sendiri)
+      parameters:
+        - { name: pegawai_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: jenis_cuti_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        '200':
+          description: Daftar pengajuan cuti
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data:
+                    type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/PengajuanCutiResponse' }
+                      pagination: { $ref: '#/components/schemas/Pagination' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Buat pengajuan cuti (admin/operator untuk pegawai mana saja; pegawai untuk diri sendiri)
+      description: |
+        Mendukung application/json atau multipart/form-data (field `data` berisi JSON payload
+        dan file `lampiran_<kategori>`). Nomor surat disimpan terpisah; `nomor_surat_lengkap`
+        dibentuk backend dari kode klasifikasi, nomor surat keluar, nama instansi (snapshot), dan tahun.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PengajuanCutiRequest' }
+      responses:
+        '201': { description: Pengajuan cuti dibuat }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /cuti/{id}:
+    get:
+      summary: Detail pengajuan cuti
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Detail pengajuan cuti
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/PengajuanCutiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Perbarui pengajuan cuti
+      description: Mendukung application/json atau multipart/form-data seperti POST.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PengajuanCutiRequest' }
+      responses:
+        '200': { description: Pengajuan cuti diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus (soft delete) pengajuan cuti
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Pengajuan cuti dihapus }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /cuti/kalender:
     get:
       summary: Kalender cuti pegawai (semua user terautentikasi, data dipetakan sesuai role)
@@ -830,6 +918,63 @@ components:
       properties:
         data: { type: array, items: { $ref: '#/components/schemas/SuratTugasResponse' } }
         pagination: { $ref: '#/components/schemas/Pagination' }
+    PengajuanCutiLibur:
+      type: object
+      properties:
+        id: { type: integer }
+        tanggal: { type: string, format: date }
+        keterangan: { type: string }
+    PengajuanCutiRequest:
+      type: object
+      required: [pegawai_id, jenis_cuti_id, alasan, tanggal_mulai, tanggal_selesai, alamat_selama_cuti, telepon_selama_cuti, tanggal_surat]
+      properties:
+        pegawai_id: { type: integer, minimum: 1 }
+        jenis_cuti_id: { type: integer, minimum: 1 }
+        alasan: { type: string, minLength: 3 }
+        tanggal_mulai: { type: string, format: date }
+        tanggal_selesai: { type: string, format: date }
+        alamat_selama_cuti: { type: string }
+        telepon_selama_cuti: { type: string, maxLength: 20 }
+        kode_klasifikasi_surat: { type: string, maxLength: 100, description: 'Default dari Pengaturan Instansi saat dibuat; dipertahankan bila kosong.' }
+        nomor_surat_keluar: { type: string, maxLength: 50, description: 'Diisi manual untuk sementara; boleh kosong (placeholder saat cetak).' }
+        tahun_surat: { type: integer, minimum: 1900, maximum: 2200, description: 'Default tahun tanggal_surat.' }
+        tanggal_surat: { type: string, format: date }
+        tanggal_libur:
+          type: array
+          items:
+            type: object
+            properties:
+              tanggal: { type: string, format: date }
+              keterangan: { type: string }
+        data_tambahan: { type: object, additionalProperties: { type: string } }
+    PengajuanCutiResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        pegawai_id: { type: integer }
+        nama_pegawai: { type: string }
+        nip: { type: string }
+        jenis_cuti_id: { type: integer }
+        kode_jenis_cuti: { type: string }
+        nama_jenis_cuti: { type: string }
+        alasan: { type: string }
+        tanggal_mulai: { type: string, format: date }
+        tanggal_selesai: { type: string, format: date }
+        jumlah_hari_kerja: { type: integer }
+        alamat_selama_cuti: { type: string }
+        telepon_selama_cuti: { type: string }
+        kode_klasifikasi_surat: { type: string }
+        nomor_surat_keluar: { type: string }
+        nama_instansi: { type: string, description: 'Snapshot kode instansi kapital, mis. DISPAR.' }
+        tahun_surat: { type: integer }
+        nomor_surat_lengkap: { type: string, description: 'Gabungan otomatis: kode_klasifikasi_surat/nomor_surat_keluar/nama_instansi/tahun_surat.' }
+        tanggal_surat: { type: string, format: date }
+        status: { type: string }
+        tanggal_libur:
+          type: array
+          items: { $ref: '#/components/schemas/PengajuanCutiLibur' }
+        created_at: { type: string }
+        updated_at: { type: string }
     Pagination:
       type: object
       properties:

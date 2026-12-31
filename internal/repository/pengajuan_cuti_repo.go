@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"si-pesona-backend/internal/entity"
 
@@ -58,6 +59,18 @@ func NewPengajuanCutiRepository(db *pgxpool.Pool) PengajuanCutiRepository {
 	}
 }
 
+// normalizeTahunSurat melengkapi tahun surat untuk pemanggil lama yang belum
+// mengisi field ini secara eksplisit, dengan fallback tahun tanggal surat.
+func normalizeTahunSurat(p *entity.PengajuanCuti) int {
+	if p.TahunSurat >= 1900 && p.TahunSurat <= 2200 {
+		return p.TahunSurat
+	}
+	if !p.TanggalSurat.IsZero() {
+		return p.TanggalSurat.Year()
+	}
+	return time.Now().Year()
+}
+
 // ==========================================
 // 5. BASE SELECT
 // ==========================================
@@ -76,7 +89,10 @@ const pengajuanCutiBaseSelect = `
 		COALESCE(satuan_durasi, '')         AS satuan_durasi,
 		COALESCE(alamat_selama_cuti, '')   AS alamat_selama_cuti,
 		COALESCE(telepon_selama_cuti, '')  AS telepon_selama_cuti,
-		COALESCE(nomor_urut_surat, '')     AS nomor_urut_surat,
+		COALESCE(kode_klasifikasi_surat, '') AS kode_klasifikasi_surat,
+		COALESCE(nomor_surat_keluar, '')   AS nomor_surat_keluar,
+		COALESCE(nama_instansi, '')        AS nama_instansi,
+		tahun_surat,
 		tanggal_surat,
 		sisa_n2,
 		sisa_n1,
@@ -114,12 +130,13 @@ func (r *pengajuanCutiRepository) Create(
 			tanggal_mulai, tanggal_selesai, jumlah_hari_kerja,
 			data_tambahan, form_schema_version, durasi_nilai, satuan_durasi,
 			alamat_selama_cuti, telepon_selama_cuti,
-			nomor_urut_surat, tanggal_surat,
+			kode_klasifikasi_surat, nomor_surat_keluar, nama_instansi, tahun_surat,
+			tanggal_surat,
 			sisa_n2, sisa_n1, sisa_n,
 			carry_n2, carry_n1, sisa_n_rumus,
 			status, created_by
 		)
-		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
+		VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
 		RETURNING id, created_at, updated_at
 	`
 
@@ -127,6 +144,8 @@ func (r *pengajuanCutiRepository) Create(
 	if pengajuan.CreatedBy != nil {
 		createdByVal = *pengajuan.CreatedBy
 	}
+	tahunSurat := normalizeTahunSurat(pengajuan)
+	pengajuan.TahunSurat = tahunSurat
 
 	err = tx.QueryRow(ctx, insertQuery,
 		pengajuan.PegawaiID,
@@ -141,7 +160,10 @@ func (r *pengajuanCutiRepository) Create(
 		pengajuan.SatuanDurasi,
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
-		pengajuan.NomorUrutSurat,
+		pengajuan.KodeKlasifikasiSurat,
+		pengajuan.NomorSuratKeluar,
+		pengajuan.NamaInstansi,
+		tahunSurat,
 		pengajuan.TanggalSurat,
 		pengajuan.SisaN2,
 		pengajuan.SisaN1,
@@ -199,7 +221,10 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 		&p.SatuanDurasi,
 		&p.AlamatSelamaCuti,
 		&p.TeleponSelamaCuti,
-		&p.NomorUrutSurat,
+		&p.KodeKlasifikasiSurat,
+		&p.NomorSuratKeluar,
+		&p.NamaInstansi,
+		&p.TahunSurat,
 		&p.TanggalSurat,
 		&p.SisaN2,
 		&p.SisaN1,
@@ -299,7 +324,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			COALESCE(pc.satuan_durasi, '')         AS satuan_durasi,
 			COALESCE(pc.alamat_selama_cuti, '')   AS alamat_selama_cuti,
 			COALESCE(pc.telepon_selama_cuti, '')  AS telepon_selama_cuti,
-			COALESCE(pc.nomor_urut_surat, '')     AS nomor_urut_surat,
+			COALESCE(pc.kode_klasifikasi_surat, '') AS kode_klasifikasi_surat,
+			COALESCE(pc.nomor_surat_keluar, '')   AS nomor_surat_keluar,
+			COALESCE(pc.nama_instansi, '')        AS nama_instansi,
+			pc.tahun_surat,
 			pc.tanggal_surat,
 			pc.sisa_n2,
 			pc.sisa_n1,
@@ -345,7 +373,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			&p.SatuanDurasi,
 			&p.AlamatSelamaCuti,
 			&p.TeleponSelamaCuti,
-			&p.NomorUrutSurat,
+			&p.KodeKlasifikasiSurat,
+			&p.NomorSuratKeluar,
+			&p.NamaInstansi,
+			&p.TahunSurat,
 			&p.TanggalSurat,
 			&p.SisaN2,
 			&p.SisaN1,
@@ -401,18 +432,23 @@ func (r *pengajuanCutiRepository) Update(
 			satuan_durasi = $9,
 			alamat_selama_cuti = $10,
 			telepon_selama_cuti = $11,
-			nomor_urut_surat = $12,
-			tanggal_surat = $13,
-			sisa_n2 = $14,
-			sisa_n1 = $15,
-			sisa_n = $16,
-			carry_n2 = $17,
-			carry_n1 = $18,
-			sisa_n_rumus = $19,
+			kode_klasifikasi_surat = $12,
+			nomor_surat_keluar = $13,
+			nama_instansi = $14,
+			tahun_surat = $15,
+			tanggal_surat = $16,
+			sisa_n2 = $17,
+			sisa_n1 = $18,
+			sisa_n = $19,
+			carry_n2 = $20,
+			carry_n1 = $21,
+			sisa_n_rumus = $22,
 			updated_at = NOW()
-		WHERE id = $20 AND deleted_at IS NULL
+		WHERE id = $23 AND deleted_at IS NULL
 	`
 
+	tahunSurat := normalizeTahunSurat(pengajuan)
+	pengajuan.TahunSurat = tahunSurat
 	commandTag, err := tx.Exec(ctx, updateQuery,
 		pengajuan.JenisCutiID,
 		pengajuan.Alasan,
@@ -425,7 +461,10 @@ func (r *pengajuanCutiRepository) Update(
 		pengajuan.SatuanDurasi,
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
-		pengajuan.NomorUrutSurat,
+		pengajuan.KodeKlasifikasiSurat,
+		pengajuan.NomorSuratKeluar,
+		pengajuan.NamaInstansi,
+		tahunSurat,
 		pengajuan.TanggalSurat,
 		pengajuan.SisaN2,
 		pengajuan.SisaN1,

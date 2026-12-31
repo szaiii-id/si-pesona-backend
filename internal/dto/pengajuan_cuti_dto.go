@@ -18,9 +18,11 @@ type CreatePengajuanCutiRequest struct {
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti" validate:"required"`
 	TeleponSelamaCuti string `json:"telepon_selama_cuti" validate:"required,max=20"`
 
-	// Surat
-	NomorUrutSurat string `json:"nomor_urut_surat" validate:"omitempty,max=20"`
-	TanggalSurat   string `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
+	// Surat — komponen nomor. Nama instansi diambil otomatis dari Pengaturan Instansi.
+	KodeKlasifikasiSurat *string `json:"kode_klasifikasi_surat" validate:"omitempty,max=100"`
+	NomorSuratKeluar     string  `json:"nomor_surat_keluar" validate:"omitempty,max=50"`
+	TahunSurat           *int    `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`
+	TanggalSurat         string  `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
 
 	// Tanggal libur (weekend + libur nasional) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
@@ -43,9 +45,11 @@ type UpdatePengajuanCutiRequest struct {
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti" validate:"required"`
 	TeleponSelamaCuti string `json:"telepon_selama_cuti" validate:"required,max=20"`
 
-	// Surat
-	NomorUrutSurat string `json:"nomor_urut_surat" validate:"omitempty,max=20"`
-	TanggalSurat   string `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
+	// Surat — komponen nomor. Nama instansi dipertahankan dari snapshot saat dibuat.
+	KodeKlasifikasiSurat *string `json:"kode_klasifikasi_surat" validate:"omitempty,max=100"`
+	NomorSuratKeluar     string  `json:"nomor_surat_keluar" validate:"omitempty,max=50"`
+	TahunSurat           *int    `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`
+	TanggalSurat         string  `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
 
 	// Tanggal libur (replace semua) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
@@ -99,10 +103,13 @@ type PengajuanCutiResponse struct {
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti"`
 	TeleponSelamaCuti string `json:"telepon_selama_cuti"`
 
-	// Surat
-	NomorUrutSurat    string `json:"nomor_urut_surat"`
-	NomorSuratLengkap string `json:"nomor_surat_lengkap"` // 800.1.11.4/ 1893/Dispar/2026
-	TanggalSurat      string `json:"tanggal_surat"`
+	// Surat — komponen terpisah + nomor lengkap hasil gabungan
+	KodeKlasifikasiSurat string `json:"kode_klasifikasi_surat"`
+	NomorSuratKeluar     string `json:"nomor_surat_keluar"`
+	NamaInstansi         string `json:"nama_instansi"`
+	TahunSurat           int    `json:"tahun_surat"`
+	NomorSuratLengkap    string `json:"nomor_surat_lengkap"` // 800.1.11.4/1893/DISPAR/2026
+	TanggalSurat         string `json:"tanggal_surat"`
 
 	// ==========================================
 	// Snapshot kuota (dihitung saat pengajuan dibuat)

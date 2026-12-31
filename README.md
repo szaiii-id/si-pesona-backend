@@ -61,6 +61,14 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Master hari libur ada di tabel `hari_libur` (tanggal, nama, jenis, sumber, is_aktif).
 - Raised default `MAX_REQUEST_BYTES` menjadi 32 MB untuk mendukung multipart.
 
+## Penomoran Surat Cuti
+
+- Migrasi `000031_pengajuan_cuti_nomor_surat_terpisah` memisahkan nomor surat menjadi kolom `kode_klasifikasi_surat`, `nomor_surat_keluar`, `nama_instansi` (snapshot kode instansi kapital), dan `tahun_surat`; kolom lama `nomor_urut_surat` di-backfill lalu dihapus.
+- Nomor lengkap dibentuk otomatis oleh backend: `{kode_klasifikasi_surat}/{nomor_surat_keluar}/{NAMA_INSTANSI}/{tahun_surat}`.
+- Untuk sementara `nomor_surat_keluar` diisi manual lewat API/form (boleh kosong dan tampil sebagai placeholder saat cetak); `kode_klasifikasi_surat` default dari Pengaturan Instansi dan `tahun_surat` default tahun `tanggal_surat`.
+- `nama_instansi` diambil sebagai snapshot dari `pengaturan_instansi.kode_instansi_surat` saat pengajuan dibuat dan dipertahankan saat edit/cetak ulang; cetak surat memakai komponen snapshot tersebut, bukan pengaturan instansi terkini.
+- Response cuti mengembalikan keempat komponen beserta `nomor_surat_lengkap`.
+
 ## Pengelolaan Hari Libur
 
 - Master hari libur dikelola lewat UI **Master Data → Hari Libur** dan API:

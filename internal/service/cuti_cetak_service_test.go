@@ -586,8 +586,9 @@ func setupCetakHappyMocks(ctx context.Context) (
 		Alasan: "Keperluan keluarga", TanggalMulai: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC),
 		TanggalSelesai:  time.Date(2027, 2, 3, 0, 0, 0, 0, time.UTC),
 		JumlahHariKerja: 3, AlamatSelamaCuti: "Banjarbaru", TeleponSelamaCuti: "08123",
-		NomorUrutSurat: "001", TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
-		SisaN: 9, SisaN1: 12, SisaN2: 0, CarryN1: 6, CarryN2: 0, SisaNRumus: "12 + 6 + 0 - 3 = 9",
+		KodeKlasifikasiSurat: "800", NomorSuratKeluar: "001", NamaInstansi: "DISPAR", TahunSurat: 2026,
+		TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
+		SisaN:        9, SisaN1: 12, SisaN2: 0, CarryN1: 6, CarryN2: 0, SisaNRumus: "12 + 6 + 0 - 3 = 9",
 	}, nil)
 	mockPegawai.On("FindByID", ctx, 10).Return(&entity.Pegawai{
 		ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis",

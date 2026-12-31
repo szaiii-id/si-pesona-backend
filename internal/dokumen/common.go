@@ -7,6 +7,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"strings"
+	"time"
 
 	"si-pesona-backend/internal/docgen"
 	"si-pesona-backend/internal/entity"
@@ -143,18 +144,41 @@ func addKop(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo []by
 	})
 }
 
-func nomorSurat(instansi *entity.PengaturanInstansi, nomorUrut string, tahun int) string {
-	nomor := strings.TrimSpace(nomorUrut)
+func nomorSurat(instansi *entity.PengaturanInstansi, pengajuan *entity.PengajuanCuti) string {
+	kodeKlasifikasi := ""
+	namaInstansi := ""
+	nomor := ""
+	tahun := 0
+	if pengajuan != nil {
+		kodeKlasifikasi = strings.TrimSpace(pengajuan.KodeKlasifikasiSurat)
+		namaInstansi = strings.ToUpper(strings.TrimSpace(pengajuan.NamaInstansi))
+		nomor = strings.TrimSpace(pengajuan.NomorSuratKeluar)
+		tahun = pengajuan.TahunSurat
+		if tahun == 0 && !pengajuan.TanggalSurat.IsZero() {
+			tahun = pengajuan.TanggalSurat.Year()
+		}
+	}
+	// Kompatibilitas data lama yang belum memiliki snapshot komponen nomor.
+	if kodeKlasifikasi == "" && namaInstansi == "" && tahun == 0 && instansi != nil {
+		kodeKlasifikasi = strings.TrimSpace(instansi.KodeKlasifikasiSurat)
+		namaInstansi = strings.ToUpper(strings.TrimSpace(instansi.KodeInstansiSurat))
+		if pengajuan != nil && !pengajuan.TanggalSurat.IsZero() {
+			tahun = pengajuan.TanggalSurat.Year()
+		}
+	}
+	if tahun == 0 {
+		tahun = time.Now().Year()
+	}
 	if nomor == "" {
 		nomor = "..........."
 	}
 	parts := make([]string, 0, 4)
-	if v := strings.TrimSpace(instansi.KodeKlasifikasiSurat); v != "" {
-		parts = append(parts, v)
+	if kodeKlasifikasi != "" {
+		parts = append(parts, kodeKlasifikasi)
 	}
 	parts = append(parts, nomor)
-	if v := strings.TrimSpace(instansi.KodeInstansiSurat); v != "" {
-		parts = append(parts, v)
+	if namaInstansi != "" {
+		parts = append(parts, namaInstansi)
 	}
 	parts = append(parts, fmt.Sprintf("%d", tahun))
 	return strings.Join(parts, "/")

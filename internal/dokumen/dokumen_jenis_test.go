@@ -22,8 +22,9 @@ func dataDokumenUntukTest(kode, nama string, durasiNilai int, satuan string, tam
 			JumlahHariKerja: 3, DurasiNilai: durasiNilai, SatuanDurasi: satuan,
 			DataTambahan:     tambahan,
 			AlamatSelamaCuti: "Banjarbaru", TeleponSelamaCuti: "08123456789",
-			NomorUrutSurat: "002", TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
-			SisaN2: 0, SisaN1: 0, SisaN: 9, CarryN2: 0, CarryN1: 0, SisaNRumus: "12 + 0 + 0 - 3 = 9",
+			KodeKlasifikasiSurat: "800.1.02", NomorSuratKeluar: "002", NamaInstansi: "DISPENDIK", TahunSurat: 2026,
+			TanggalSurat: time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC),
+			SisaN2:       0, SisaN1: 0, SisaN: 9, CarryN2: 0, CarryN1: 0, SisaNRumus: "12 + 0 + 0 - 3 = 9",
 		},
 		Pegawai:                 &entity.Pegawai{ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis"},
 		JenisCuti:               &entity.JenisCuti{ID: 3, Kode: kode, Nama: nama},
@@ -170,6 +171,38 @@ func TestDokumenSakitMemuatNomorSuratDanCltnMemuatSK(t *testing.T) {
 		if !strings.Contains(formCltnXML, want) {
 			t.Errorf("formulir CLTN tidak memuat %q", want)
 		}
+	}
+}
+
+func TestNomorSuratCutiMemakaiSnapshotKomponen(t *testing.T) {
+	instansi := instansiTest() // 800.1.11.4 / Dispar
+	data := dataDokumenUntukTest("TAHUNAN", "Cuti Tahunan", 3, "hari_kerja", nil)
+	data.Pengajuan.KodeKlasifikasiSurat = "800.9.9"
+	data.Pengajuan.NomorSuratKeluar = "1893"
+	data.Pengajuan.NamaInstansi = "DISPENDIK"
+	data.Pengajuan.TahunSurat = 2030
+	data.Pengajuan.TanggalSurat = time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+
+	surat, err := RenderSurat(data, instansi, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml := extractDocumentXML(t, surat)
+	if !strings.Contains(xml, "800.9.9/1893/DISPENDIK/2030") {
+		t.Fatal("nomor surat cuti harus memakai komponen snapshot")
+	}
+	if strings.Contains(xml, "800.1.11.4") {
+		t.Fatal("nomor surat cuti tidak boleh memakai kode klasifikasi instansi terkini")
+	}
+
+	data.Pengajuan.NomorSuratKeluar = ""
+	suratKosong, err := RenderSurat(data, instansi, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xmlKosong := extractDocumentXML(t, suratKosong)
+	if !strings.Contains(xmlKosong, "800.9.9/.........../DISPENDIK/2030") {
+		t.Fatal("nomor surat cuti kosong harus memakai placeholder tanpa double slash")
 	}
 }
 
