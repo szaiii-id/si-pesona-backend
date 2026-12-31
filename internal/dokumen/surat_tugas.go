@@ -37,7 +37,7 @@ const (
 	sptGapWidth   = 1020 // 18 mm
 	sptSignWidth  = 4196 // 74 mm
 	sptLogoMaxEMU = int64(20 * 36000)
-	sptClosingTab = 720 // 12,7 mm
+	sptClosingTab = 2040 // 36 mm (awal teks Untuk + 1 tab)
 )
 
 var bulanIndo = map[time.Month]string{
@@ -134,21 +134,13 @@ func sptLeft(text string) docgen.Paragraph {
 	return sptParagraph(text, 22, false, false, false)
 }
 
-// sptBlankLine memberi satu baris kosong (setara satu kali enter) antar bagian.
-func sptBlankLine() docgen.Paragraph {
-	return docgen.Paragraph{
-		ExactLine: 240,
-		Runs:      []docgen.Run{{Size: 22, Font: sptFont}},
-	}
-}
-
 func sptTitle(text string) docgen.Paragraph {
 	return docgen.Paragraph{
 		Runs: []docgen.Run{{
 			Text: text, Bold: true, Underline: true, Size: 24, Font: sptFont,
 		}},
 		Align:       "center",
-		SpaceBefore: 40,
+		SpaceBefore: 0,
 		SpaceAfter:  30,
 	}
 }
@@ -242,9 +234,11 @@ func addKopSPT(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo [
 		CellPaddingV: 0,
 	})
 	doc.AddParagraph(docgen.Paragraph{
-		SpaceBefore:  40,
-		SpaceAfter:   100,
+		SpaceBefore:  60,
+		SpaceAfter:   280,
+		ExactLine:    20,
 		BottomBorder: true,
+		BorderSpace:  -1,
 	})
 }
 
@@ -313,7 +307,7 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 			Bold: true, Italic: false, Size: 22, Font: sptFont,
 		}},
 		Align:      "center",
-		SpaceAfter: 160,
+		SpaceAfter: 320,
 	})
 
 	total := sptContentWidth
@@ -337,15 +331,20 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 			label = "Dasar"
 			colon = ":"
 		}
+		contentParagraph := docgen.Paragraph{
+			Runs:  []docgen.Run{{Text: item, Size: 22, Font: sptFont}},
+			Align: "both",
+			Line:  240,
+		}
+		if i < len(dasarItems)-1 {
+			contentParagraph.SpaceAfter = 260
+		}
 		dasarRows = append(dasarRows, docgen.Row{
 			Cells: []docgen.Cell{
 				cellParagraphs(sptLeft(label)),
 				cellParagraphs(sptLeft(colon)),
 				cellParagraphs(sptLeft("-")),
-				cellParagraphs(docgen.Paragraph{
-					Runs:  []docgen.Run{{Text: item, Size: 22, Font: sptFont}},
-					Align: "both",
-				}),
+				cellParagraphs(contentParagraph),
 			},
 		})
 	}
@@ -357,13 +356,12 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 		CellPadding:  20,
 		CellPaddingV: 20,
 	})
-	doc.AddParagraph(sptBlankLine())
 
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: "MEMERINTAHKAN :", Bold: true, Size: 22, Font: sptFont}},
 		Align:       "center",
-		SpaceBefore: 0,
-		SpaceAfter:  80,
+		SpaceBefore: 360,
+		SpaceAfter:  280,
 	})
 
 	// Bagian Kepada: [Kepada 18mm | : 4mm | 1. 6mm | field 18mm | : 4mm | nilai 110mm].
@@ -398,6 +396,9 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 			colonParas = append(colonParas, sptLeft(":"))
 			valueParas = append(valueParas, sptLeft(f.value))
 		}
+		if i < len(st.Peserta)-1 {
+			valueParas[len(valueParas)-1].SpaceAfter = 240
+		}
 		kepadaRows = append(kepadaRows, docgen.Row{
 			CantSplit: true,
 			Cells: []docgen.Cell{
@@ -428,22 +429,26 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 		CellPadding:  20,
 		CellPaddingV: 10,
 	})
-	doc.AddParagraph(sptBlankLine())
 
 	// Bagian Untuk: [Untuk 18mm | : 4mm | isi 138mm].
 	untukContentWidth := total - sptLabelWidth - sptColonWidth
+	untukLabel := sptLeft("Untuk")
+	untukLabel.SpaceBefore = 300
+	untukColon := sptLeft(":")
+	untukColon.SpaceBefore = 300
 	doc.AddTable(docgen.Table{
 		Width:   total,
 		Columns: []int{sptLabelWidth, sptColonWidth, untukContentWidth},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
-				cellParagraphs(sptLeft("Untuk")),
-				cellParagraphs(sptLeft(":")),
+				cellParagraphs(untukLabel),
+				cellParagraphs(untukColon),
 				cellParagraphs(docgen.Paragraph{
-					Runs:       []docgen.Run{{Text: SusunParagrafUntuk(st), Size: 22, Font: sptFont}},
-					Align:      "both",
-					IndentLeft: 110,
-					Line:       264,
+					Runs:        []docgen.Run{{Text: SusunParagrafUntuk(st), Size: 22, Font: sptFont}},
+					Align:       "both",
+					IndentLeft:  110,
+					Line:        264,
+					SpaceBefore: 300,
 				}),
 			},
 		}},
@@ -451,7 +456,6 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 		CellPadding:  20,
 		CellPaddingV: 40,
 	})
-	doc.AddParagraph(sptBlankLine())
 
 	doc.AddParagraph(docgen.Paragraph{
 		Runs: []docgen.Run{{
@@ -460,10 +464,9 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 		}},
 		Align:       "both",
 		FirstLine:   sptClosingTab,
-		SpaceBefore: 0,
-		SpaceAfter:  0,
+		SpaceBefore: 300,
+		SpaceAfter:  380,
 	})
-	doc.AddParagraph(sptBlankLine())
 
 	// Blok bawah: paraf hierarki | jarak 18mm | penetapan & tanda tangan.
 	signature := []docgen.Paragraph{}

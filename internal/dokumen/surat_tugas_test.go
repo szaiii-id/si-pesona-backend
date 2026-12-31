@@ -118,8 +118,11 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 	if penutup == "" {
 		t.Fatal("paragraf penutup tidak ditemukan")
 	}
-	if !strings.Contains(penutup, `w:firstLine="720"`) || strings.Contains(penutup, `w:left="1050"`) {
-		t.Fatal("penutup harus memakai firstLine 720 tanpa left indent penuh")
+	if !strings.Contains(penutup, `w:left="0"`) || !strings.Contains(penutup, `w:firstLine="2040"`) {
+		t.Fatal("penutup harus memakai left=0 dan firstLine=2040 (36 mm)")
+	}
+	if !strings.Contains(penutup, `w:before="300"`) || !strings.Contains(penutup, `w:after="380"`) {
+		t.Fatal("spacing penutup harus before=300 dan after=380")
 	}
 	if strings.Contains(xml, "Surat Perintah Tugas Ini") {
 		t.Fatal("kata ini pada kalimat penutup harus huruf kecil")
@@ -130,6 +133,21 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 	// Titik dua terpisah di kolom sendiri, bukan spasi manual.
 	if strings.Contains(xml, "Dasar  ") || strings.Contains(xml, "Untuk  ") {
 		t.Fatal("label tidak boleh memakai spasi manual")
+	}
+	// Nilai spacing antarbagian sesuai acuan OOXML.
+	for _, want := range []string{
+		`w:before="60"`, `w:after="280"`, `w:space="0"`,
+		`w:after="320"`, `w:after="260"`, `w:before="360"`,
+		`w:after="240"`, `w:before="300"`,
+		`w:before="300" w:after="380"`,
+	} {
+		if !strings.Contains(xml, want) {
+			t.Errorf("spacing %q tidak ditemukan", want)
+		}
+	}
+	// Pastikan title/ nomor tetap benar setelah perubahan spacing.
+	if !strings.Contains(nomorPara, `w:after="320"`) {
+		t.Error("Nomor harus memiliki spacing after=320")
 	}
 	// Paragraf Untuk tidak boleh menggandakan tempat/tanggal.
 	if strings.Count(xml, "8 s.d. 10 Oktober 2026") != 1 {
