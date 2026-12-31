@@ -145,6 +145,150 @@ paths:
       responses:
         '200': { description: Logo dihapus }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /hari-libur:
+    get:
+      summary: Daftar hari libur (semua user terautentikasi)
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer } }
+        - { name: jenis, in: query, schema: { type: string, enum: [nasional, cuti_bersama] } }
+        - { name: sumber, in: query, schema: { type: string, enum: [sync, manual] } }
+        - { name: is_aktif, in: query, schema: { type: boolean } }
+        - { name: q, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Daftar hari libur }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Tambah hari libur manual (admin/operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal, nama, jenis]
+              properties:
+                tanggal: { type: string, format: date }
+                nama: { type: string, maxLength: 150 }
+                jenis: { type: string, enum: [nasional, cuti_bersama] }
+      responses:
+        '201': { description: Hari libur dibuat }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Tanggal sudah terdaftar }
+  /hari-libur/status:
+    get:
+      summary: Status sinkronisasi dan jumlah hari libur aktif tahun berjalan/depan
+      responses:
+        '200': { description: Status hari libur }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /hari-libur/{id}:
+    put:
+      summary: Ubah hari libur dan tandai manual (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tanggal, nama, jenis]
+              properties:
+                tanggal: { type: string, format: date }
+                nama: { type: string, maxLength: 150 }
+                jenis: { type: string, enum: [nasional, cuti_bersama] }
+                is_aktif: { type: boolean }
+      responses:
+        '200': { description: Hari libur diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus hari libur (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Hari libur dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /hari-libur/{id}/aktif:
+    patch:
+      summary: Aktifkan/nonaktifkan hari libur dan tandai manual (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_aktif]
+              properties:
+                is_aktif: { type: boolean }
+      responses:
+        '200': { description: Status aktif diperbarui }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /hari-libur/sync:
+    post:
+      summary: Sinkronkan hari libur dari feed env (admin/operator)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tahun:
+                  type: array
+                  items: { type: integer }
+      responses:
+        '200': { description: Hasil sinkronisasi (status success/failed) }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Sinkronisasi sedang berjalan }
+        '503': { description: HOLIDAY_SYNC_URL belum dikonfigurasi }
+  /hari-libur/template:
+    get:
+      summary: Unduh template Excel hari libur (admin/operator)
+      responses:
+        '200':
+          description: File template xlsx
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /hari-libur/import:
+    post:
+      summary: Import hari libur dari Excel maks 5 MB (admin/operator)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: Ringkasan import }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /hari-libur/import-ics:
+    post:
+      summary: Import hari libur dari .ics maks 5 MB (admin/operator)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200': { description: Ringkasan import }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
   /cuti/{id}/cetak-surat:
     get:
       summary: Unduh surat izin cuti

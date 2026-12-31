@@ -161,10 +161,12 @@ type PreviewDurasiRequest struct {
 }
 
 type PreviewDurasiResponse struct {
-	JumlahHari  int    `json:"jumlah_hari_kerja"`
-	DurasiNilai int    `json:"durasi_nilai"`
-	Satuan      string `json:"satuan_durasi"`
-	Label       string `json:"label"`
-	Valid       bool   `json:"valid"`
-	Error       string `json:"error,omitempty"`
+	JumlahHari         int    `json:"jumlah_hari_kerja"`
+	DurasiNilai        int    `json:"durasi_nilai"`
+	Satuan             string `json:"satuan_durasi"`
+	Label              string `json:"label"`
+	Valid              bool   `json:"valid"`
+	Error              string `json:"error,omitempty"`
+	LiburBelumTersedia bool   `json:"libur_belum_tersedia"`
+	TahunTanpaLibur    []int  `json:"tahun_tanpa_libur"`
 }

@@ -57,6 +57,10 @@ services:
       UPLOAD_DIR: /app/uploads
       GOTENBERG_URL: http://gotenberg:3000
       GOTENBERG_TIMEOUT: ${GOTENBERG_TIMEOUT:-30s}
+      TZ: ${TZ:-Asia/Makassar}
+      HOLIDAY_SYNC_URL: ${HOLIDAY_SYNC_URL:-}
+      HOLIDAY_SYNC_INTERVAL: ${HOLIDAY_SYNC_INTERVAL:-720h}
+      HOLIDAY_SYNC_TIMEOUT: ${HOLIDAY_SYNC_TIMEOUT:-15s}
     ports:
       - "8080:8080"
     volumes:
