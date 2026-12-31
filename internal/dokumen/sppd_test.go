@@ -113,6 +113,7 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 	require.Contains(t, xml, "Pengikut:")
 	require.Contains(t, xml, "Tanggal Lahir")
 	require.Contains(t, xml, "(1.01.02) (5.1.02.01.001.00024)")
+	require.NotContains(t, xml, "Nama Sub Kegiatan")
 	require.Contains(t, xml, "Catatan lain")
 	require.Contains(t, xml, "Dikeluarkan di : Banjarbaru")
 	require.Contains(t, xml, "pada tanggal : 5 Maret 2026")
@@ -127,4 +128,12 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 	require.NoError(t, err)
 	xml = bacaDocumentXML(t, data)
 	require.Contains(t, xml, "Pembina")
+}
+
+func TestRenderSppd_JudulPendekSPD(t *testing.T) {
+	inst := &entity.PengaturanInstansi{JudulSPPD: "SPD"}
+	data, err := RenderSppd(contohSppdDokumen(), inst, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+	require.Contains(t, xml, "SURAT PERINTAH PERJALANAN DINAS (SPD)")
 }

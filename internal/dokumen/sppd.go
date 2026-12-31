@@ -212,10 +212,7 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		CellPaddingV: 10,
 	})
 
-	judul := strings.TrimSpace(instansi.JudulSPPD)
-	if judul == "" {
-		judul = "SPD"
-	}
+	judul := judulSppd(instansi)
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: judul, Bold: true, Size: 24, Font: sppdFont}},
 		Align:       "center",
@@ -268,9 +265,6 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	// Butir 9
 	akunLine := fmt.Sprintf("(%s) (%s)", strings.TrimSpace(s.KodeSubKegiatan), strings.TrimSpace(s.KodeRekening))
 	butir9 := []string{strings.TrimSpace(s.PembebananSKPD), akunLine}
-	if v := strings.TrimSpace(s.NamaSubKegiatan); v != "" {
-		butir9 = append(butir9, v)
-	}
 
 	pengikutCell := docgen.Cell{
 		VAlign: "top",
@@ -372,4 +366,15 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 // RenderSPPD adalah alias nama fungsi render SPPD.
 func RenderSPPD(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte) ([]byte, error) {
 	return RenderSppd(s, instansi, logo)
+}
+
+func judulSppd(instansi *entity.PengaturanInstansi) string {
+	if instansi == nil {
+		return "SURAT PERINTAH PERJALANAN DINAS (SPD)"
+	}
+	judul := strings.TrimSpace(instansi.JudulSPPD)
+	if judul == "" || strings.EqualFold(judul, "SPD") {
+		return "SURAT PERINTAH PERJALANAN DINAS (SPD)"
+	}
+	return judul
 }
