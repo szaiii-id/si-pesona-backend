@@ -34,6 +34,7 @@ type Paragraph struct {
 	Hanging      int
 	KeepNext     bool
 	BottomBorder bool
+	BorderSpace  int // jarak teks ke border bawah (pt); default 4
 	Shading      string
 }
 
@@ -222,7 +223,13 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 		b.WriteString("<w:keepNext/>")
 	}
 	if p.BottomBorder {
-		b.WriteString(`<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="4" w:color="000000"/></w:pBdr>`)
+		space := p.BorderSpace
+		if space == 0 {
+			space = 4
+		} else if space < 0 {
+			space = 0
+		}
+		fmt.Fprintf(&b, `<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="%d" w:color="000000"/></w:pBdr>`, space)
 	}
 	if p.Shading != "" {
 		fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(p.Shading))
@@ -246,6 +253,8 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 		b.WriteString("<w:ind")
 		if p.IndentLeft > 0 {
 			fmt.Fprintf(&b, ` w:left="%d"`, p.IndentLeft)
+		} else if p.FirstLine > 0 {
+			b.WriteString(` w:left="0"`)
 		}
 		if p.FirstLine > 0 {
 			fmt.Fprintf(&b, ` w:firstLine="%d"`, p.FirstLine)
