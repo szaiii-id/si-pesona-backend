@@ -19,6 +19,8 @@ type CreatePengajuanCutiRequest struct {
 	TeleponSelamaCuti string `json:"telepon_selama_cuti" validate:"required,max=20"`
 
 	// Surat — komponen nomor. Nama instansi diambil otomatis dari Pengaturan Instansi.
+	// CATATAN SEMENTARA: komponen nomor cuti akan dikonsolidasikan ke tabel pusat
+	// `surat_keluar` saat modul Surat Keluar dibuat.
 	KodeKlasifikasiSurat *string `json:"kode_klasifikasi_surat" validate:"omitempty,max=100"`
 	NomorSuratKeluar     string  `json:"nomor_surat_keluar" validate:"omitempty,max=50"`
 	TahunSurat           *int    `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`

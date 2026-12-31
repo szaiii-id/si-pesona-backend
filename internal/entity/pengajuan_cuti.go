@@ -25,6 +25,9 @@ type PengajuanCuti struct {
 	TeleponSelamaCuti string `json:"telepon_selama_cuti"`
 
 	// Surat — komponen nomor disimpan terpisah dan dibentuk ulang saat tampil/cetak.
+	// CATATAN SEMENTARA (arsitektur): komponen ini adalah jembatan sementara.
+	// Nantinya seluruh surat keluar lintas modul memakai tabel pusat `surat_keluar`
+	// dan pengajuan_cuti merujuk surat_keluar_id.
 	KodeKlasifikasiSurat string    `json:"kode_klasifikasi_surat"`
 	NomorSuratKeluar     string    `json:"nomor_surat_keluar"`
 	NamaInstansi         string    `json:"nama_instansi"`

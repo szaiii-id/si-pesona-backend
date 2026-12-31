@@ -68,6 +68,7 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Untuk sementara `nomor_surat_keluar` diisi manual lewat API/form (boleh kosong dan tampil sebagai placeholder saat cetak); `kode_klasifikasi_surat` default dari Pengaturan Instansi dan `tahun_surat` default tahun `tanggal_surat`.
 - `nama_instansi` diambil sebagai snapshot dari `pengaturan_instansi.kode_instansi_surat` saat pengajuan dibuat dan dipertahankan saat edit/cetak ulang; cetak surat memakai komponen snapshot tersebut, bukan pengaturan instansi terkini.
 - Response cuti mengembalikan keempat komponen beserta `nomor_surat_lengkap`.
+- **Catatan sementara (arsitektur):** penyimpanan komponen nomor surat di `pengajuan_cuti` ini adalah jembatan sementara. Nantinya seluruh surat keluar lintas modul akan memakai satu tabel pusat `surat_keluar`; `pengajuan_cuti` akan merujuk `surat_keluar_id`, dan komponen nomor dipindahkan/dijadikan snapshot di tabel pusat tersebut. Migrasi `000031` akan dikonsolidasikan saat modul Surat Keluar dibuat.
 
 ## Pengelolaan Hari Libur
 
