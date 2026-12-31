@@ -1,6 +1,11 @@
 -- ==========================================
 -- Nomor surat cuti disimpan terpisah:
 -- kode klasifikasi, nomor surat keluar, nama instansi (snapshot), tahun surat.
+--
+-- CATATAN SEMENTARA (arsitektur):
+-- Ini adalah jembatan sementara khusus cuti. Nantinya seluruh surat keluar
+-- lintas modul akan memakai satu tabel pusat `surat_keluar`; pengajuan_cuti
+-- akan merujuk surat_keluar_id dan data komponen nomor dipindahkan ke sana.
 -- ==========================================
 ALTER TABLE pengajuan_cuti
     ADD COLUMN kode_klasifikasi_surat VARCHAR(100) NOT NULL DEFAULT '',
