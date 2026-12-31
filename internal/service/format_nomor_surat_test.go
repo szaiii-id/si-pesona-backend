@@ -14,11 +14,12 @@ func TestFormatNomorSuratDariKode(t *testing.T) {
 		want       string
 		tidakBoleh string
 	}{
-		{"lengkap", "800.1.02", "Dispendik", "001", 2027, "800.1.02/001/Dispendik/2027", "Dispar"},
+		{"lengkap", "800.1.02", "Dispendik", "001", 2027, "800.1.02/001/DISPENDIK/2027", "Dispar"},
+		{"kode instansi kapital", "800.1.02", "dispendik", "001", 2027, "800.1.02/001/DISPENDIK/2027", "dispendik"},
 		{"tanpa kode", "", "", "001", 2027, "001/2027", "//"},
-		{"tanpa kode klasifikasi", "", "Dispendik", "001", 2027, "001/Dispendik/2027", "//"},
+		{"tanpa kode klasifikasi", "", "Dispendik", "001", 2027, "001/DISPENDIK/2027", "//"},
 		{"tanpa kode instansi", "800.1.02", "", "001", 2027, "800.1.02/001/2027", "//"},
-		{"nomor kosong", "800.1.02", "Dispendik", "", 2027, "800.1.02/.........../Dispendik/2027", "//"},
+		{"nomor kosong", "800.1.02", "Dispendik", "", 2027, "800.1.02/.........../DISPENDIK/2027", "//"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.nama, func(t *testing.T) {

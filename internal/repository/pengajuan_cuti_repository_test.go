@@ -194,20 +194,24 @@ func TestPengajuanCutiRepository_FindByID(t *testing.T) {
 
 	// Seed
 	p := &entity.PengajuanCuti{
-		PegawaiID:       pegawaiID,
-		JenisCutiID:     jenisCutiID,
-		Alasan:          "Test Find By ID",
-		TanggalMulai:    time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
-		TanggalSelesai:  time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC),
-		JumlahHariKerja: 3,
-		TanggalSurat:    time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC),
-		SisaN2:          5,
-		SisaN1:          7,
-		SisaN:           9,
-		CarryN2:         5,
-		CarryN1:         6,
-		SisaNRumus:      "12 + 6 + 5 - 14 = 9",
-		Status:          "aktif",
+		PegawaiID:            pegawaiID,
+		JenisCutiID:          jenisCutiID,
+		Alasan:               "Test Find By ID",
+		TanggalMulai:         time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC),
+		TanggalSelesai:       time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC),
+		JumlahHariKerja:      3,
+		TanggalSurat:         time.Date(2026, 2, 28, 0, 0, 0, 0, time.UTC),
+		KodeKlasifikasiSurat: "800.1.11.4",
+		NomorSuratKeluar:     "1893",
+		NamaInstansi:         "DISPAR",
+		TahunSurat:           2026,
+		SisaN2:               5,
+		SisaN1:               7,
+		SisaN:                9,
+		CarryN2:              5,
+		CarryN1:              6,
+		SisaNRumus:           "12 + 6 + 5 - 14 = 9",
+		Status:               "aktif",
 	}
 	require.NoError(t, repo.Create(ctx, p, nil))
 
@@ -218,12 +222,24 @@ func TestPengajuanCutiRepository_FindByID(t *testing.T) {
 		require.NotNil(t, result)
 		require.Equal(t, p.ID, result.ID)
 		require.Equal(t, "Test Find By ID", result.Alasan)
+		require.Equal(t, "800.1.11.4", result.KodeKlasifikasiSurat)
+		require.Equal(t, "1893", result.NomorSuratKeluar)
+		require.Equal(t, "DISPAR", result.NamaInstansi)
+		require.Equal(t, 2026, result.TahunSurat)
 		require.Equal(t, 5, result.SisaN2)
 		require.Equal(t, 7, result.SisaN1)
 		require.Equal(t, 9, result.SisaN)
 		require.Equal(t, 5, result.CarryN2)
 		require.Equal(t, 6, result.CarryN1)
 		require.Equal(t, "12 + 6 + 5 - 14 = 9", result.SisaNRumus)
+
+		list, total, err := repo.FindAll(ctx, PengajuanCutiFilter{PegawaiID: pegawaiID})
+		require.NoError(t, err)
+		require.Equal(t, 1, total)
+		require.Len(t, list, 1)
+		require.Equal(t, "1893", list[0].NomorSuratKeluar)
+		require.Equal(t, "DISPAR", list[0].NamaInstansi)
+		require.Equal(t, 2026, list[0].TahunSurat)
 	})
 
 	t.Run("Negative Path - Tidak ditemukan", func(t *testing.T) {

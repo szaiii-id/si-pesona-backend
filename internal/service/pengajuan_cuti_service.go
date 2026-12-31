@@ -423,29 +423,38 @@ func (s *pengajuanCutiService) Create(
 	}
 
 	// --- 12. Susun entity ---
+	kodeKlasifikasiDefault, namaInstansi := s.instansiSnapshot(ctx)
+	kodeKlasifikasi := resolveKodeKlasifikasiSurat(req.KodeKlasifikasiSurat, kodeKlasifikasiDefault)
+	tahunSurat, err := resolveTahunSurat(req.TahunSurat, tanggalSurat.Year())
+	if err != nil {
+		return nil, err
+	}
 	pengajuan := &entity.PengajuanCuti{
-		PegawaiID:         req.PegawaiID,
-		JenisCutiID:       req.JenisCutiID,
-		Alasan:            strings.TrimSpace(req.Alasan),
-		TanggalMulai:      tanggalMulai,
-		TanggalSelesai:    tanggalSelesai,
-		JumlahHariKerja:   jumlahHari,
-		DataTambahan:      dataTambahan,
-		FormSchemaVersion: rule.SchemaVersion,
-		DurasiNilai:       hasilDurasi.DurasiNilai,
-		SatuanDurasi:      string(hasilDurasi.Satuan),
-		AlamatSelamaCuti:  strings.TrimSpace(req.AlamatSelamaCuti),
-		TeleponSelamaCuti: strings.TrimSpace(req.TeleponSelamaCuti),
-		NomorUrutSurat:    strings.TrimSpace(req.NomorUrutSurat),
-		TanggalSurat:      tanggalSurat,
-		SisaN2:            sisaN2,
-		SisaN1:            sisaN1,
-		SisaN:             sisaN,
-		CarryN2:           carryN2,
-		CarryN1:           carryN1,
-		SisaNRumus:        sisaNRumus,
-		Status:            "aktif",
-		CreatedBy:         &createdBy,
+		PegawaiID:            req.PegawaiID,
+		JenisCutiID:          req.JenisCutiID,
+		Alasan:               strings.TrimSpace(req.Alasan),
+		TanggalMulai:         tanggalMulai,
+		TanggalSelesai:       tanggalSelesai,
+		JumlahHariKerja:      jumlahHari,
+		DataTambahan:         dataTambahan,
+		FormSchemaVersion:    rule.SchemaVersion,
+		DurasiNilai:          hasilDurasi.DurasiNilai,
+		SatuanDurasi:         string(hasilDurasi.Satuan),
+		AlamatSelamaCuti:     strings.TrimSpace(req.AlamatSelamaCuti),
+		TeleponSelamaCuti:    strings.TrimSpace(req.TeleponSelamaCuti),
+		KodeKlasifikasiSurat: kodeKlasifikasi,
+		NomorSuratKeluar:     strings.TrimSpace(req.NomorSuratKeluar),
+		NamaInstansi:         namaInstansi,
+		TahunSurat:           tahunSurat,
+		TanggalSurat:         tanggalSurat,
+		SisaN2:               sisaN2,
+		SisaN1:               sisaN1,
+		SisaN:                sisaN,
+		CarryN2:              carryN2,
+		CarryN1:              carryN1,
+		SisaNRumus:           sisaNRumus,
+		Status:               "aktif",
+		CreatedBy:            &createdBy,
 	}
 
 	var quotaChange *repository.QuotaChange
@@ -543,27 +552,34 @@ func (s *pengajuanCutiService) enrichResponse(
 	if dataTambahan == nil {
 		dataTambahan = map[string]string{}
 	}
+	tahunSurat := p.TahunSurat
+	if tahunSurat == 0 {
+		tahunSurat = p.TanggalSurat.Year()
+	}
 	resp := &dto.PengajuanCutiResponse{
-		ID:                p.ID,
-		PegawaiID:         p.PegawaiID,
-		JenisCutiID:       p.JenisCutiID,
-		Alasan:            p.Alasan,
-		TanggalMulai:      p.TanggalMulai.Format("2006-01-02"),
-		TanggalSelesai:    p.TanggalSelesai.Format("2006-01-02"),
-		JumlahHariKerja:   p.JumlahHariKerja,
-		DataTambahan:      dataTambahan,
-		FormSchemaVersion: p.FormSchemaVersion,
-		DurasiNilai:       durasiNilai,
-		SatuanDurasi:      satuanDurasi,
-		DurasiLabel:       durasiLabel,
-		AlamatSelamaCuti:  p.AlamatSelamaCuti,
-		TeleponSelamaCuti: p.TeleponSelamaCuti,
-		NomorUrutSurat:    p.NomorUrutSurat,
-		NomorSuratLengkap: s.formatNomorSurat(ctx, p.NomorUrutSurat, p.TanggalSurat.Year()),
-		TanggalSurat:      p.TanggalSurat.Format("2006-01-02"),
-		Status:            p.Status,
-		CreatedAt:         p.CreatedAt.Format("2006-01-02 15:04:05"),
-		UpdatedAt:         p.UpdatedAt.Format("2006-01-02 15:04:05"),
+		ID:                   p.ID,
+		PegawaiID:            p.PegawaiID,
+		JenisCutiID:          p.JenisCutiID,
+		Alasan:               p.Alasan,
+		TanggalMulai:         p.TanggalMulai.Format("2006-01-02"),
+		TanggalSelesai:       p.TanggalSelesai.Format("2006-01-02"),
+		JumlahHariKerja:      p.JumlahHariKerja,
+		DataTambahan:         dataTambahan,
+		FormSchemaVersion:    p.FormSchemaVersion,
+		DurasiNilai:          durasiNilai,
+		SatuanDurasi:         satuanDurasi,
+		DurasiLabel:          durasiLabel,
+		AlamatSelamaCuti:     p.AlamatSelamaCuti,
+		TeleponSelamaCuti:    p.TeleponSelamaCuti,
+		KodeKlasifikasiSurat: p.KodeKlasifikasiSurat,
+		NomorSuratKeluar:     p.NomorSuratKeluar,
+		NamaInstansi:         p.NamaInstansi,
+		TahunSurat:           tahunSurat,
+		NomorSuratLengkap:    formatNomorSuratDariKode(p.KodeKlasifikasiSurat, p.NamaInstansi, p.NomorSuratKeluar, tahunSurat),
+		TanggalSurat:         p.TanggalSurat.Format("2006-01-02"),
+		Status:               p.Status,
+		CreatedAt:            p.CreatedAt.Format("2006-01-02 15:04:05"),
+		UpdatedAt:            p.UpdatedAt.Format("2006-01-02 15:04:05"),
 	}
 
 	// ==========================================
@@ -735,6 +751,25 @@ func (s *pengajuanCutiService) Update(
 	jumlahHari := hasilDurasi.JumlahHari
 
 	// --- 5. Update field dasar ---
+	kodeKlasifikasiDefault, namaInstansiDefault := s.instansiSnapshot(ctx)
+	kodeKlasifikasiFallback := existing.KodeKlasifikasiSurat
+	if kodeKlasifikasiFallback == "" {
+		kodeKlasifikasiFallback = kodeKlasifikasiDefault
+	}
+	kodeKlasifikasi := resolveKodeKlasifikasiSurat(req.KodeKlasifikasiSurat, kodeKlasifikasiFallback)
+	tahunSuratFallback := existing.TahunSurat
+	if tahunSuratFallback == 0 {
+		tahunSuratFallback = tanggalSurat.Year()
+	}
+	tahunSurat, err := resolveTahunSurat(req.TahunSurat, tahunSuratFallback)
+	if err != nil {
+		return nil, err
+	}
+	namaInstansi := existing.NamaInstansi
+	if namaInstansi == "" {
+		namaInstansi = namaInstansiDefault
+	}
+
 	existing.JenisCutiID = req.JenisCutiID
 	existing.Alasan = strings.TrimSpace(req.Alasan)
 	existing.TanggalMulai = tanggalMulai
@@ -746,7 +781,10 @@ func (s *pengajuanCutiService) Update(
 	existing.SatuanDurasi = string(hasilDurasi.Satuan)
 	existing.AlamatSelamaCuti = strings.TrimSpace(req.AlamatSelamaCuti)
 	existing.TeleponSelamaCuti = strings.TrimSpace(req.TeleponSelamaCuti)
-	existing.NomorUrutSurat = strings.TrimSpace(req.NomorUrutSurat)
+	existing.KodeKlasifikasiSurat = kodeKlasifikasi
+	existing.NomorSuratKeluar = strings.TrimSpace(req.NomorSuratKeluar)
+	existing.NamaInstansi = namaInstansi
+	existing.TahunSurat = tahunSurat
 	existing.TanggalSurat = tanggalSurat
 
 	// ==========================================
@@ -877,18 +915,37 @@ func (s *pengajuanCutiService) Delete(ctx context.Context, id, deletedBy int) er
 }
 
 // ==========================================
-// 12. HELPER: FORMAT NOMOR SURAT
+// 12. HELPER: KOMPONEN & FORMAT NOMOR SURAT
 // ==========================================
-func (s *pengajuanCutiService) formatNomorSurat(ctx context.Context, nomorUrut string, tahun int) string {
-	kodeKlasifikasi := ""
-	kodeInstansi := ""
-	if s.instansi != nil {
-		if instansi, err := s.instansi.GetEntity(ctx); err == nil && instansi != nil {
-			kodeKlasifikasi = strings.TrimSpace(instansi.KodeKlasifikasiSurat)
-			kodeInstansi = strings.TrimSpace(instansi.KodeInstansiSurat)
+func (s *pengajuanCutiService) instansiSnapshot(ctx context.Context) (kodeKlasifikasi, namaInstansi string) {
+	if s.instansi == nil {
+		return "", ""
+	}
+	instansi, err := s.instansi.GetEntity(ctx)
+	if err != nil || instansi == nil {
+		return "", ""
+	}
+	return strings.TrimSpace(instansi.KodeKlasifikasiSurat), strings.ToUpper(strings.TrimSpace(instansi.KodeInstansiSurat))
+}
+
+func resolveKodeKlasifikasiSurat(input *string, fallback string) string {
+	if input != nil {
+		if v := strings.TrimSpace(*input); v != "" {
+			return v
 		}
 	}
-	return formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut, tahun)
+	return strings.TrimSpace(fallback)
+}
+
+func resolveTahunSurat(input *int, fallback int) (int, error) {
+	tahun := fallback
+	if input != nil {
+		tahun = *input
+	}
+	if tahun < 1900 || tahun > 2200 {
+		return 0, apperror.NewBadRequest("tahun surat harus antara 1900 dan 2200")
+	}
+	return tahun, nil
 }
 
 func formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut string, tahun int) string {
@@ -901,7 +958,7 @@ func formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut string, t
 		parts = append(parts, v)
 	}
 	parts = append(parts, nomorDisplay)
-	if v := strings.TrimSpace(kodeInstansi); v != "" {
+	if v := strings.ToUpper(strings.TrimSpace(kodeInstansi)); v != "" {
 		parts = append(parts, v)
 	}
 	parts = append(parts, fmt.Sprintf("%d", tahun))

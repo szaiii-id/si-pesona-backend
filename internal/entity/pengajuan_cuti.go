@@ -24,9 +24,12 @@ type PengajuanCuti struct {
 	AlamatSelamaCuti  string `json:"alamat_selama_cuti"`
 	TeleponSelamaCuti string `json:"telepon_selama_cuti"`
 
-	// Surat
-	NomorUrutSurat string    `json:"nomor_urut_surat"`
-	TanggalSurat   time.Time `json:"tanggal_surat"`
+	// Surat — komponen nomor disimpan terpisah dan dibentuk ulang saat tampil/cetak.
+	KodeKlasifikasiSurat string    `json:"kode_klasifikasi_surat"`
+	NomorSuratKeluar     string    `json:"nomor_surat_keluar"`
+	NamaInstansi         string    `json:"nama_instansi"`
+	TahunSurat           int       `json:"tahun_surat"`
+	TanggalSurat         time.Time `json:"tanggal_surat"`
 
 	// ==========================================
 	// Snapshot kuota saat pengajuan dibuat

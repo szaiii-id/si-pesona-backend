@@ -48,14 +48,14 @@ func seedCutiKalenderFixture(t *testing.T) {
 			(2, 'SAKIT', 'Cuti Sakit', true);
 		INSERT INTO pengajuan_cuti
 			(id, pegawai_id, jenis_cuti_id, alasan, tanggal_mulai, tanggal_selesai, jumlah_hari_kerja,
-			 tanggal_surat, durasi_nilai, satuan_durasi, status, deleted_at)
+			 tahun_surat, tanggal_surat, durasi_nilai, satuan_durasi, status, deleted_at)
 		VALUES
-			(1, 1, 1, 'Keluarga', '2026-12-01', '2026-12-03', 3, '2026-11-25', 3, 'hari_kerja', 'aktif', NULL),
-			(2, 1, 2, 'Sakit', '2026-12-20', '2026-12-22', 3, '2026-12-18', 3, 'hari_kalender', 'aktif', NULL),
-			(3, 2, 1, 'Liburan', '2026-12-28', '2027-01-02', 4, '2026-12-20', 4, 'hari_kerja', 'aktif', NULL),
-			(4, 3, 2, 'Batal', '2026-12-15', '2026-12-16', 2, '2026-12-10', 2, 'hari_kalender', 'dibatalkan', NULL),
-			(5, 3, 1, 'Dihapus', '2026-12-17', '2026-12-18', 2, '2026-12-10', 2, 'hari_kerja', 'aktif', NOW()),
-			(6, 3, 1, 'Nopember', '2026-11-28', '2026-11-30', 3, '2026-11-20', 3, 'hari_kerja', 'aktif', NULL);
+			(1, 1, 1, 'Keluarga', '2026-12-01', '2026-12-03', 3, 2026, '2026-11-25', 3, 'hari_kerja', 'aktif', NULL),
+			(2, 1, 2, 'Sakit', '2026-12-20', '2026-12-22', 3, 2026, '2026-12-18', 3, 'hari_kalender', 'aktif', NULL),
+			(3, 2, 1, 'Liburan', '2026-12-28', '2027-01-02', 4, 2026, '2026-12-20', 4, 'hari_kerja', 'aktif', NULL),
+			(4, 3, 2, 'Batal', '2026-12-15', '2026-12-16', 2, 2026, '2026-12-10', 2, 'hari_kalender', 'dibatalkan', NULL),
+			(5, 3, 1, 'Dihapus', '2026-12-17', '2026-12-18', 2, 2026, '2026-12-10', 2, 'hari_kerja', 'aktif', NOW()),
+			(6, 3, 1, 'Nopember', '2026-11-28', '2026-11-30', 3, 2026, '2026-11-20', 3, 'hari_kerja', 'aktif', NULL);
 	`)
 	require.NoError(t, err)
 }
