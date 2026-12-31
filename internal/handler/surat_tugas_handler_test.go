@@ -29,6 +29,7 @@ type fakeSuratTugasService struct {
 	lastID       int64
 	lastFormat   string
 	lastTanggal  time.Time
+	lastTahun    int
 	createErr    error
 	exportErr    error
 	nextRes      *dto.NextNomorSuratTugasResponse
@@ -82,8 +83,9 @@ func (f *fakeSuratTugasService) Delete(_ context.Context, id int64, actor servic
 	return nil
 }
 
-func (f *fakeSuratTugasService) NextNomor(_ context.Context, tanggal time.Time) (*dto.NextNomorSuratTugasResponse, error) {
+func (f *fakeSuratTugasService) NextNomor(_ context.Context, tanggal time.Time, tahun int) (*dto.NextNomorSuratTugasResponse, error) {
 	f.lastTanggal = tanggal
+	f.lastTahun = tahun
 	if f.nextRes != nil {
 		return f.nextRes, nil
 	}
@@ -140,12 +142,13 @@ func TestSuratTugasHandler_NextNomorSebelumIDDanRBAC(t *testing.T) {
 	svc := &fakeSuratTugasService{}
 	router := newSuratTugasTestRouter(svc)
 
-	req := httptest.NewRequest(http.MethodGet, "/surat-tugas/next-nomor?tanggal=2026-10-02", nil)
+	req := httptest.NewRequest(http.MethodGet, "/surat-tugas/next-nomor?tanggal=2026-10-02&tahun=2027", nil)
 	req = withSuratTugasAuth(req, 1, 10, "admin")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, 2026, svc.lastTanggal.Year())
+	require.Equal(t, 2027, svc.lastTahun)
 	require.Contains(t, rec.Body.String(), `"nomor_urut":1100`)
 	require.Zero(t, svc.lastID, "route /next-nomor tidak boleh dianggap /{id}")
 

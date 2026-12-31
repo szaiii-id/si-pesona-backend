@@ -39,7 +39,7 @@ type SuratTugasService interface {
 	Create(ctx context.Context, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error)
 	Update(ctx context.Context, id int64, req *dto.SuratTugasRequest, actor SuratTugasActor) (*dto.SuratTugasResponse, error)
 	Delete(ctx context.Context, id int64, actor SuratTugasActor) error
-	NextNomor(ctx context.Context, tanggal time.Time) (*dto.NextNomorSuratTugasResponse, error)
+	NextNomor(ctx context.Context, tanggal time.Time, tahun int) (*dto.NextNomorSuratTugasResponse, error)
 	Defaults(ctx context.Context, pegawaiID int) (*dto.SuratTugasDefaultsResponse, error)
 	Cetak(ctx context.Context, id int64, format string, actor SuratTugasActor) (*bytes.Buffer, string, error)
 	Export(ctx context.Context, filter repository.SuratTugasFilter, actor SuratTugasActor) (*excelize.File, string, error)
@@ -115,7 +115,7 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 	}
 	nomor := ""
 	if st.NomorSurat != nil {
-		nomor = *st.NomorSurat
+		nomor = normalizeNomorSPT(*st.NomorSurat)
 	}
 	pengaju := ""
 	if st.PengajuNama != nil {
@@ -183,8 +183,8 @@ func formatNomorSPT(inst *entity.PengaturanInstansi, urut, tahun int) string {
 	klas := ""
 	instansiKode := ""
 	if inst != nil {
-		klas = inst.KodeKlasifikasiSPT
-		instansiKode = inst.KodeInstansiSurat
+		klas = strings.TrimSpace(inst.KodeKlasifikasiSPT)
+		instansiKode = strings.ToUpper(strings.TrimSpace(inst.KodeInstansiSurat))
 	}
 	return formatNomorSuratDariKode(klas, instansiKode, strconv.Itoa(urut), tahun)
 }
@@ -403,63 +403,118 @@ func (s *suratTugasService) resolvePeserta(ctx context.Context, reqs []dto.Surat
 	return out, nil
 }
 
-func (s *suratTugasService) cariJabatanPejabat(ctx context.Context, satkerID int64, tingkat int, excludeID int) string {
+type sptPejabatInfo struct {
+	Jabatan string
+	Nama    string
+	NIP     string
+}
+
+func (s *suratTugasService) cariPejabatEselon(ctx context.Context, satkerID int64, tingkat int, excludeID int) *sptPejabatInfo {
 	if satkerID <= 0 || tingkat <= 0 {
-		return ""
+		return nil
 	}
 	p, err := s.pegawaiRepo.FindPejabatByEselon(ctx, satkerID, tingkat, excludeID)
 	if err != nil || p == nil {
-		return ""
+		return nil
 	}
 	lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, p.ID)
 	if err != nil || lengkap == nil {
-		return ""
+		return nil
 	}
-	return strings.TrimSpace(lengkap.JabatanNama)
+	jabatan := strings.TrimSpace(lengkap.JabatanNama)
+	if jabatan == "" {
+		return nil
+	}
+	return &sptPejabatInfo{
+		Jabatan: jabatan,
+		Nama:    strings.TrimSpace(lengkap.Nama),
+		NIP:     strings.TrimSpace(lengkap.NIP),
+	}
 }
 
-// resolveParafHierarkiDefault mengikuti pola resolver dokumen cuti:
-// pejabat lebih tinggi diletakkan lebih dulu, lalu atasan langsung.
-func (s *suratTugasService) resolveParafHierarkiDefault(ctx context.Context, p *entity.PegawaiLengkap) []string {
-	if p == nil || p.SatuanKerjaID <= 0 || p.EselonTingkat == 1 {
+func digitsOnly(value string) string {
+	var b strings.Builder
+	for _, r := range value {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func (s *suratTugasService) isPenandatanganSama(info *sptPejabatInfo, signerNIP, signerNama string) bool {
+	if info == nil {
+		return false
+	}
+	if nip := digitsOnly(signerNIP); nip != "" && nip == digitsOnly(info.NIP) {
+		return true
+	}
+	if nama := strings.TrimSpace(signerNama); nama != "" &&
+		strings.EqualFold(strings.TrimSpace(info.Nama), nama) {
+		return true
+	}
+	return false
+}
+
+// resolveParafHierarkiDefault menyusun hierarki paraf dari unit peserta pertama:
+// pejabat yang lebih tinggi di atas, pejabat peserta (unit pengaju) dipertahankan,
+// dan pejabat yang sama dengan penandatangan tidak diduplikasi secara otomatis.
+func (s *suratTugasService) resolveParafHierarkiDefault(
+	ctx context.Context,
+	p *entity.PegawaiLengkap,
+	signerNIP, signerNama string,
+) []string {
+	if p == nil || p.SatuanKerjaID <= 0 {
 		return []string{}
 	}
 	selfID, parentID, rootID, err := s.pegawaiRepo.FindSatkerHierarchy(ctx, int64(p.SatuanKerjaID))
 	if err != nil || selfID <= 0 {
 		return []string{}
 	}
-	var atasan1, atasan2 string
-	switch p.EselonTingkat {
-	case 2:
-		atasan1 = s.cariJabatanPejabat(ctx, rootID, 1, p.ID)
-	case 3:
-		atasan1 = s.cariJabatanPejabat(ctx, parentID, 2, p.ID)
-		if atasan1 == "" {
-			atasan1 = s.cariJabatanPejabat(ctx, selfID, 2, p.ID)
-		}
-	default:
-		atasan1 = s.cariJabatanPejabat(ctx, selfID, 3, p.ID)
-		if atasan1 == "" {
-			atasan1 = s.cariJabatanPejabat(ctx, selfID, 2, p.ID)
-		}
-		atasan2 = s.cariJabatanPejabat(ctx, parentID, 2, p.ID)
-	}
-	out := make([]string, 0, 2)
+	out := make([]string, 0, 3)
 	seen := map[string]bool{}
-	add := func(v string) {
-		v = strings.TrimSpace(v)
-		if v == "" {
+	add := func(info *sptPejabatInfo) {
+		if info == nil {
 			return
 		}
-		key := strings.ToLower(v)
+		jabatan := strings.TrimSpace(info.Jabatan)
+		if jabatan == "" || s.isPenandatanganSama(info, signerNIP, signerNama) {
+			return
+		}
+		key := strings.ToLower(jabatan)
 		if seen[key] {
 			return
 		}
 		seen[key] = true
-		out = append(out, v)
+		out = append(out, jabatan)
 	}
-	add(atasan2)
-	add(atasan1)
+	own := &sptPejabatInfo{
+		Jabatan: strings.TrimSpace(p.JabatanNama),
+		Nama:    strings.TrimSpace(p.Nama),
+		NIP:     strings.TrimSpace(p.NIP),
+	}
+
+	switch p.EselonTingkat {
+	case 1:
+		add(own)
+	case 2:
+		add(s.cariPejabatEselon(ctx, rootID, 1, p.ID))
+		add(own)
+	case 3:
+		add(s.cariPejabatEselon(ctx, parentID, 2, p.ID))
+		if len(out) == 0 {
+			add(s.cariPejabatEselon(ctx, selfID, 2, p.ID))
+		}
+		add(own)
+	default:
+		atasan1 := s.cariPejabatEselon(ctx, selfID, 3, p.ID)
+		if atasan1 == nil {
+			atasan1 = s.cariPejabatEselon(ctx, selfID, 2, p.ID)
+		}
+		atasan2 := s.cariPejabatEselon(ctx, parentID, 2, p.ID)
+		add(atasan2)
+		add(atasan1)
+	}
 	return out
 }
 
@@ -476,6 +531,31 @@ func sanitizeStringList(values []string, maxItem int) ([]string, error) {
 		out = append(out, v)
 	}
 	return out, nil
+}
+
+func normalizeNomorSPT(nomor string) string {
+	parts := strings.Split(strings.TrimSpace(nomor), "/")
+	if len(parts) >= 4 {
+		parts[2] = strings.ToUpper(strings.TrimSpace(parts[2]))
+		return strings.Join(parts, "/")
+	}
+	isDigits := func(v string) bool {
+		if v == "" {
+			return false
+		}
+		for _, r := range v {
+			if r < '0' || r > '9' {
+				return false
+			}
+		}
+		return true
+	}
+	if len(parts) == 3 && isDigits(strings.TrimSpace(parts[0])) &&
+		isDigits(strings.TrimSpace(parts[2])) && !isDigits(strings.TrimSpace(parts[1])) {
+		parts[1] = strings.ToUpper(strings.TrimSpace(parts[1]))
+		return strings.Join(parts, "/")
+	}
+	return strings.TrimSpace(nomor)
 }
 
 func parseNomorUrutDariNomorSurat(nomor string) *int {
@@ -504,7 +584,7 @@ func resolveNomorRequest(req *dto.SuratTugasRequest, inst *entity.PengaturanInst
 		urut := *req.NomorUrut
 		var nomor string
 		if req.NomorSurat != nil && strings.TrimSpace(*req.NomorSurat) != "" {
-			nomor = strings.TrimSpace(*req.NomorSurat)
+			nomor = normalizeNomorSPT(*req.NomorSurat)
 		} else {
 			nomor = formatNomorSPT(inst, urut, tahun)
 		}
@@ -515,6 +595,7 @@ func resolveNomorRequest(req *dto.SuratTugasRequest, inst *entity.PengaturanInst
 		if nomor == "" {
 			return nomorResolution{}
 		}
+		nomor = normalizeNomorSPT(nomor)
 		return nomorResolution{
 			nomorUrut:  parseNomorUrutDariNomorSurat(nomor),
 			nomorSurat: &nomor,
@@ -546,16 +627,6 @@ func (s *suratTugasService) buildEntity(
 		peserta = append(peserta, p.peserta)
 	}
 
-	paraf := []string{}
-	if req.ParafHierarki != nil {
-		paraf, err = sanitizeStringList(*req.ParafHierarki, 300)
-		if err != nil {
-			return nil, repository.SuratTugasCreateOptions{}, err
-		}
-	} else {
-		paraf = s.resolveParafHierarkiDefault(ctx, pesertaRaw[0].lengkap)
-	}
-
 	valueOrDefault := func(v *string, def string) string {
 		if v == nil {
 			return strings.TrimSpace(def)
@@ -567,6 +638,17 @@ func (s *suratTugasService) buildEntity(
 	nama := valueOrDefault(req.PenandatanganNama, inst.SPTPenandatanganNama)
 	pangkat := valueOrDefault(req.PenandatanganPangkat, inst.SPTPenandatanganPangkat)
 	nip := valueOrDefault(req.PenandatanganNIP, inst.SPTPenandatanganNIP)
+
+	paraf := []string{}
+	if req.ParafHierarki != nil {
+		paraf, err = sanitizeStringList(*req.ParafHierarki, 300)
+		if err != nil {
+			return nil, repository.SuratTugasCreateOptions{}, err
+		}
+	} else {
+		paraf = s.resolveParafHierarkiDefault(ctx, pesertaRaw[0].lengkap, nip, nama)
+	}
+
 	var pangkatPtr *string
 	if pangkat != "" {
 		pangkatPtr = &pangkat
@@ -578,6 +660,12 @@ func (s *suratTugasService) buildEntity(
 	}
 
 	tahun := tanggalSurat.Year()
+	if req.TahunSurat != nil {
+		tahun = *req.TahunSurat
+	}
+	if tahun < 1900 || tahun > 2200 {
+		return nil, repository.SuratTugasCreateOptions{}, apperror.NewBadRequest("tahun surat harus antara 1900 dan 2200")
+	}
 	nomor := resolveNomorRequest(req, inst, tahun)
 	st := &entity.SuratTugas{
 		TahunSurat:           tahun,
@@ -665,12 +753,18 @@ func (s *suratTugasService) Delete(ctx context.Context, id int64, actor SuratTug
 	return nil
 }
 
-func (s *suratTugasService) NextNomor(ctx context.Context, tanggal time.Time) (*dto.NextNomorSuratTugasResponse, error) {
+func (s *suratTugasService) NextNomor(ctx context.Context, tanggal time.Time, tahunInput int) (*dto.NextNomorSuratTugasResponse, error) {
 	inst, err := s.getInstansi(ctx)
 	if err != nil {
 		return nil, err
 	}
 	tahun := tanggal.Year()
+	if tahunInput > 0 {
+		tahun = tahunInput
+	}
+	if tahun < 1900 || tahun > 2200 {
+		return nil, apperror.NewBadRequest("tahun surat harus antara 1900 dan 2200")
+	}
 	urut, err := s.repo.NextNomorUrut(ctx, tahun, sptNomorAwal(inst))
 	if err != nil {
 		return nil, mapSuratTugasError(err)
@@ -696,7 +790,7 @@ func (s *suratTugasService) Defaults(ctx context.Context, pegawaiID int) (*dto.S
 			}
 			return nil, err
 		}
-		paraf = s.resolveParafHierarkiDefault(ctx, lengkap)
+		paraf = s.resolveParafHierarkiDefault(ctx, lengkap, inst.SPTPenandatanganNIP, inst.SPTPenandatanganNama)
 	}
 	return &dto.SuratTugasDefaultsResponse{
 		DitetapkanDi:         inst.SPTDitetapkanDi,

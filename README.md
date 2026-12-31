@@ -104,7 +104,7 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
   - `GET /api/v1/surat-tugas/export?format=xlsx&tahun=...&q=...` — export register 12 sheet bulanan (Januari–Desember), dikelompokkan berdasarkan tanggal surat; `NO SPT` memakai `nomor_urut` tahunan kontinu.
   - `GET /api/v1/surat-tugas/{id}` dan `GET /api/v1/surat-tugas/{id}/cetak?format=docx|pdf`.
   - `POST/PUT/DELETE /api/v1/surat-tugas` — khusus `admin`/`operator` (soft delete).
-- Penomoran tahunan kontinu lintas bulan (`{kode_klasifikasi_spt}/{nomor_urut}/{kode_instansi}/{tahun}`), dapat diedit atau dikosongkan; auto-generate memakai advisory lock transaksi dan `nomor_urut` unik parsial per tahun.
+- Penomoran tahunan kontinu lintas bulan (`{kode_klasifikasi_spt}/{nomor_urut}/{KODE_INSTANSI}/{tahun}`; kode klasifikasi, kode instansi, dan tahun dapat diinput, tahun default tahun berjalan, segmen kode instansi selalu kapital), dapat diedit atau dikosongkan; auto-generate memakai advisory lock transaksi dan `nomor_urut` unik parsial per tahun.
 - Snapshot disimpan untuk peserta, penandatangan, penetapan, pengaju, dan paraf hierarki agar cetak ulang tidak berubah saat master berubah. Default paraf mengikuti hierarki satuan kerja peserta pertama dengan opsi override manual.
 - Hak akses ditegakkan di backend: `admin`/`operator` penuh; `pegawai` hanya baca/cetak/export SPT miliknya dan seluruh mutasi ditolak `403`.
 - Dokumen Word mengikuti tata letak resmi (kop dinamis, judul bergaris bawah, nomor tebal miring, Dasar, MEMERINTAHKAN, Kepada bernomor, Untuk satu paragraf, paraf hierarki, blok tanda tangan) dan PDF memakai Gotenberg dari DOCX yang sama.

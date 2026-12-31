@@ -79,6 +79,7 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, "DINAS BARU", res.Dinas)
 		assert.Equal(t, "PEMERINTAH", res.Pemprov)
+		assert.Equal(t, "DISPAR", res.KodeInstansiSurat)
 		assert.Equal(t, "Gubernur Kalimantan Selatan", res.PejabatAtasJabatan)
 		assert.Equal(t, "Gubernur Kalsel", res.PejabatAtasNama)
 		assert.Equal(t, "196000000000000001", res.PejabatAtasNIP)

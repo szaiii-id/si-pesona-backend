@@ -431,7 +431,8 @@ paths:
     get:
       summary: Preview nomor urut SPT berikutnya per tahun (admin/operator)
       parameters:
-        - { name: tanggal, in: query, required: true, schema: { type: string, format: date }, description: 'Tanggal surat untuk menentukan tahun dan nomor berikutnya' }
+        - { name: tanggal, in: query, required: true, schema: { type: string, format: date }, description: 'Tanggal surat (fallback tahun bila parameter tahun kosong)' }
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 }, description: 'Tahun surat untuk penomoran; default tahun dari tanggal' }
       responses:
         '200':
           description: Nomor berikutnya
@@ -756,6 +757,7 @@ components:
       required: [tanggal_surat, perihal, untuk, tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai, peserta]
       properties:
         tanggal_surat: { type: string, format: date }
+        tahun_surat: { type: integer, minimum: 1900, maximum: 2200, description: 'Tahun penomoran SPT (input; default tahun berjalan di form / tahun tanggal_surat bila dikosongkan API)' }
         nomor_urut: { type: integer, nullable: true, minimum: 1, description: 'Kosongkan dan kirim nomor_surat="" untuk SPT tanpa nomor; hilangkan keduanya/auto_nomor=true untuk nomor otomatis' }
         nomor_surat: { type: string, nullable: true, description: 'Nomor lengkap; boleh diedit manual atau dikosongkan' }
         auto_nomor: { type: boolean, default: false, description: 'true = generate nomor urut berikutnya dengan penguncian transaksi' }

@@ -8,6 +8,7 @@ type SuratTugasPesertaRequest struct {
 
 type SuratTugasRequest struct {
 	TanggalSurat   string   `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
+	TahunSurat     *int     `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`
 	NomorUrut      *int     `json:"nomor_urut" validate:"omitempty,min=1"`
 	NomorSurat     *string  `json:"nomor_surat" validate:"omitempty,max=150"`
 	AutoNomor      bool     `json:"auto_nomor"`

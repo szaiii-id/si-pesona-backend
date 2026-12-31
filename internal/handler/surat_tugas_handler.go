@@ -158,7 +158,16 @@ func (h *SuratTugasHandler) NextNomor(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperror.NewBadRequest("parameter tanggal harus berformat YYYY-MM-DD"))
 		return
 	}
-	res, err := h.service.NextNomor(r.Context(), tanggal)
+	tahunInput := 0
+	if rawTahun := strings.TrimSpace(r.URL.Query().Get("tahun")); rawTahun != "" {
+		v, err := strconv.Atoi(rawTahun)
+		if err != nil || v < 1900 || v > 2200 {
+			response.Error(w, apperror.NewBadRequest("parameter tahun tidak valid"))
+			return
+		}
+		tahunInput = v
+	}
+	res, err := h.service.NextNomor(r.Context(), tanggal, tahunInput)
 	if err != nil {
 		response.Error(w, err)
 		return
