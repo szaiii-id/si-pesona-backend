@@ -684,7 +684,7 @@ func TestSuratTugasService_ExportExcel(t *testing.T) {
 	require.NotZero(t, created.ID)
 	f, filename, err := svc.Export(ctx, repository.SuratTugasFilter{}, actor)
 	require.NoError(t, err)
-	require.Equal(t, "register_spt_semua.xlsx", filename)
+	require.Equal(t, "SPT_semua.xlsx", filename)
 	require.NotNil(t, f)
 	require.Len(t, f.GetSheetList(), 12)
 	_ = f.Close()

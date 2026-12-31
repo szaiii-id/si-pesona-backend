@@ -466,7 +466,8 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /surat-tugas/export:
     get:
-      summary: Export register SPT ke Excel 12 sheet bulanan (mengikuti filter dan RBAC)
+      summary: Export SPT ke Excel 12 sheet bulanan (mengikuti filter dan RBAC)
+      description: Nama file SPT_<tahun>.xlsx atau SPT_semua.xlsx.
       parameters:
         - { name: format, in: query, schema: { type: string, enum: [xlsx], default: xlsx } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
@@ -474,7 +475,7 @@ paths:
         - { name: search, in: query, schema: { type: string } }
       responses:
         '200':
-          description: File Excel register SPT
+          description: File Excel SPT
           content:
             application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
               schema: { type: string, format: binary }
@@ -564,6 +565,8 @@ paths:
         Mendukung application/json atau multipart/form-data (field `data` berisi JSON payload
         dan file `lampiran_<kategori>`). Nomor surat disimpan terpisah; `nomor_surat_lengkap`
         dibentuk backend dari kode klasifikasi, nomor surat keluar, nama instansi (snapshot), dan tahun.
+        Bila `nomor_surat_keluar` kosong dan buku Surat Keluar bermode otomatis, backend mengalokasikan
+        nomor dari `nomor_surat`. Nomor manual divalidasi unik terhadap buku Surat Keluar (409).
       requestBody:
         required: true
         content:
@@ -574,6 +577,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Nomor surat keluar manual sudah digunakan }
   /cuti/{id}:
     get:
       summary: Detail pengajuan cuti
@@ -609,6 +613,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Nomor surat keluar manual sudah digunakan }
     delete:
       summary: Hapus (soft delete) pengajuan cuti
       parameters:
@@ -729,9 +734,9 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
   /nomor-surat/{jenis}:
     get:
-      summary: Daftar nomor surat per buku (Nota Dinas/Surat Keluar/SK/Order)
+      summary: Daftar nomor surat per buku (SPT baca saja, Nota Dinas/Surat Keluar/SK/Order)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: bulan, in: query, schema: { type: integer, minimum: 1, maximum: 12 } }
         - { name: status, in: query, schema: { type: string, enum: [draft, terbit, batal] } }
@@ -769,7 +774,7 @@ paths:
     get:
       summary: Pratinjau nomor urut berikutnya
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: tanggal, in: query, schema: { type: string, format: date } }
         - { name: nomor_sisipan, in: query, schema: { type: string } }
@@ -788,9 +793,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /nomor-surat/{jenis}/export/excel:
     get:
-      summary: Export Excel 12 sheet bulanan untuk satu buku
+      summary: Export Excel 12 sheet bulanan untuk satu buku (SPT_<tahun>.xlsx untuk jenis spt)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
         - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
         - { name: include_batal, in: query, schema: { type: boolean, default: false } }
       responses:
@@ -803,9 +808,9 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
   /nomor-surat/{jenis}/{id}:
     get:
-      summary: Detail nomor surat
+      summary: Detail nomor surat (termasuk sumber SPT/Cuti)
       parameters:
-        - { name: jenis, in: path, required: true, schema: { type: string, enum: [nota_dinas, surat_keluar, sk, order] } }
+        - { name: jenis, in: path, required: true, schema: { type: string, enum: [spt, nota_dinas, surat_keluar, sk, order] } }
         - $ref: '#/components/parameters/Id'
       responses:
         '200':
@@ -1214,6 +1219,7 @@ components:
       type: object
       properties:
         id: { type: integer }
+        nomor_surat_id: { type: integer, nullable: true }
         tahun_surat: { type: integer }
         kode_klasifikasi_spt: { type: string }
         nomor_urut: { type: integer, nullable: true }
@@ -1264,7 +1270,7 @@ components:
         alamat_selama_cuti: { type: string }
         telepon_selama_cuti: { type: string, maxLength: 20 }
         kode_klasifikasi_surat: { type: string, maxLength: 100, description: 'Default dari Pengaturan Instansi saat dibuat; dipertahankan bila kosong.' }
-        nomor_surat_keluar: { type: string, maxLength: 50, description: 'Diisi manual untuk sementara; boleh kosong (placeholder saat cetak).' }
+        nomor_surat_keluar: { type: string, maxLength: 50, description: 'Kosong = alokasi otomatis dari buku surat_keluar bila mode auto; bila diisi manual divalidasi unik (409).' }
         tahun_surat: { type: integer, minimum: 1900, maximum: 2200, description: 'Default tahun tanggal_surat.' }
         tanggal_surat: { type: string, format: date }
         tanggal_libur:
@@ -1279,6 +1285,7 @@ components:
       type: object
       properties:
         id: { type: integer }
+        nomor_surat_id: { type: integer, nullable: true }
         pegawai_id: { type: integer }
         nama_pegawai: { type: string }
         nip: { type: string }

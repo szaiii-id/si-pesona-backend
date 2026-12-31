@@ -77,6 +77,7 @@ func normalizeTahunSurat(p *entity.PengajuanCuti) int {
 const pengajuanCutiBaseSelect = `
 	SELECT
 		id,
+		nomor_surat_id,
 		pegawai_id,
 		jenis_cuti_id,
 		alasan,
@@ -122,6 +123,11 @@ func (r *pengajuanCutiRepository) Create(
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+
+	plan, err := prepareNomorSuratCutiBaruTx(ctx, tx, pengajuan)
+	if err != nil {
+		return err
+	}
 
 	// --- 1. Insert pengajuan ---
 	insertQuery := `
@@ -192,6 +198,10 @@ func (r *pengajuanCutiRepository) Create(
 		}
 	}
 
+	if err := insertNomorSuratCutiTx(ctx, tx, pengajuan, plan); err != nil {
+		return err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -209,6 +219,7 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 	var dataTambahanRaw []byte
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&p.ID,
+		&p.NomorSuratID,
 		&p.PegawaiID,
 		&p.JenisCutiID,
 		&p.Alasan,
@@ -312,6 +323,7 @@ func (r *pengajuanCutiRepository) FindAll(
 	dataQuery := `
 		SELECT
 			pc.id,
+			pc.nomor_surat_id,
 			pc.pegawai_id,
 			pc.jenis_cuti_id,
 			pc.alasan,
@@ -361,6 +373,7 @@ func (r *pengajuanCutiRepository) FindAll(
 		var dataTambahanRaw []byte
 		if err := rows.Scan(
 			&p.ID,
+			&p.NomorSuratID,
 			&p.PegawaiID,
 			&p.JenisCutiID,
 			&p.Alasan,
@@ -418,6 +431,10 @@ func (r *pengajuanCutiRepository) Update(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := syncNomorSuratCutiUpdateTx(ctx, tx, pengajuan); err != nil {
+		return err
+	}
+
 	// --- 1. Update pengajuan ---
 	updateQuery := `
 		UPDATE pengajuan_cuti SET
@@ -443,8 +460,10 @@ func (r *pengajuanCutiRepository) Update(
 			carry_n2 = $20,
 			carry_n1 = $21,
 			sisa_n_rumus = $22,
+			status = $23,
+			nomor_surat_id = $24,
 			updated_at = NOW()
-		WHERE id = $23 AND deleted_at IS NULL
+		WHERE id = $25 AND deleted_at IS NULL
 	`
 
 	tahunSurat := normalizeTahunSurat(pengajuan)
@@ -472,6 +491,8 @@ func (r *pengajuanCutiRepository) Update(
 		pengajuan.CarryN2,
 		pengajuan.CarryN1,
 		pengajuan.SisaNRumus,
+		pengajuan.Status,
+		pengajuan.NomorSuratID,
 		pengajuan.ID,
 	)
 	if err != nil {
@@ -513,24 +534,28 @@ func (r *pengajuanCutiRepository) Update(
 // 10. SOFT DELETE
 // ==========================================
 func (r *pengajuanCutiRepository) SoftDelete(ctx context.Context, id, deletedBy int) error {
-	query := `
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var nsID *int64
+	err = tx.QueryRow(ctx, `
 		UPDATE pengajuan_cuti SET
 			deleted_at = NOW(),
 			deleted_by = $1,
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL
-	`
-
-	commandTag, err := r.db.Exec(ctx, query, deletedBy, id)
+		RETURNING nomor_surat_id
+	`, deletedBy, id).Scan(&nsID)
 	if err != nil {
 		return err
 	}
-
-	if commandTag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	if err := cancelNomorSuratCutiTx(ctx, tx, id, nsID, deletedBy); err != nil {
+		return err
 	}
-
-	return nil
+	return tx.Commit(ctx)
 }
 
 // ==========================================

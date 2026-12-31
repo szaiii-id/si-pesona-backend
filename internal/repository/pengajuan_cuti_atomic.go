@@ -66,12 +66,16 @@ func (r *pengajuanCutiRepository) CreateAtomic(ctx context.Context, p *entity.Pe
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	plan, err := prepareNomorSuratCutiBaruTx(ctx, tx, p)
+	if err != nil {
+		return err
+	}
+
 	var createdBy any
 	if p.CreatedBy != nil {
 		createdBy = *p.CreatedBy
 	}
-	tahunSurat := normalizeTahunSurat(p)
-	p.TahunSurat = tahunSurat
+	tahunSurat := p.TahunSurat
 	err = tx.QueryRow(ctx, `
 		INSERT INTO pengajuan_cuti (
 			pegawai_id, jenis_cuti_id, alasan,
@@ -106,6 +110,9 @@ func (r *pengajuanCutiRepository) CreateAtomic(ctx context.Context, p *entity.Pe
 			return err
 		}
 	}
+	if err := insertNomorSuratCutiTx(ctx, tx, p, plan); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -118,6 +125,9 @@ func (r *pengajuanCutiRepository) UpdateAtomic(ctx context.Context, p *entity.Pe
 
 	tahunSurat := normalizeTahunSurat(p)
 	p.TahunSurat = tahunSurat
+	if err := syncNomorSuratCutiUpdateTx(ctx, tx, p); err != nil {
+		return err
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE pengajuan_cuti SET
 			jenis_cuti_id=$1, alasan=$2, tanggal_mulai=$3, tanggal_selesai=$4,
@@ -126,14 +136,15 @@ func (r *pengajuanCutiRepository) UpdateAtomic(ctx context.Context, p *entity.Pe
 			kode_klasifikasi_surat=$12, nomor_surat_keluar=$13, nama_instansi=$14, tahun_surat=$15,
 			tanggal_surat=$16, sisa_n2=$17, sisa_n1=$18,
 			sisa_n=$19, carry_n2=$20, carry_n1=$21, sisa_n_rumus=$22,
+			status=$23, nomor_surat_id=$24,
 			updated_at=NOW()
-		WHERE id=$23 AND deleted_at IS NULL
+		WHERE id=$25 AND deleted_at IS NULL
 	`, p.JenisCutiID, p.Alasan, p.TanggalMulai, p.TanggalSelesai,
 		p.JumlahHariKerja, marshalDataTambahan(p.DataTambahan), p.FormSchemaVersion,
 		p.DurasiNilai, p.SatuanDurasi, p.AlamatSelamaCuti, p.TeleponSelamaCuti,
 		p.KodeKlasifikasiSurat, p.NomorSuratKeluar, p.NamaInstansi, tahunSurat,
 		p.TanggalSurat, p.SisaN2, p.SisaN1, p.SisaN,
-		p.CarryN2, p.CarryN1, p.SisaNRumus, p.ID)
+		p.CarryN2, p.CarryN1, p.SisaNRumus, p.Status, p.NomorSuratID, p.ID)
 	if err != nil {
 		return err
 	}
@@ -163,20 +174,22 @@ func (r *pengajuanCutiRepository) SoftDeleteAtomic(ctx context.Context, id, dele
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	tag, err := tx.Exec(ctx, `
+	var nsID *int64
+	err = tx.QueryRow(ctx, `
 		UPDATE pengajuan_cuti SET deleted_at=NOW(), deleted_by=$1, updated_at=NOW()
 		WHERE id=$2 AND deleted_at IS NULL
-	`, deletedBy, id)
+		RETURNING nomor_surat_id
+	`, deletedBy, id).Scan(&nsID)
 	if err != nil {
 		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
 	}
 	if quota != nil {
 		if err := applyQuotaChange(ctx, tx, *quota); err != nil {
 			return err
 		}
+	}
+	if err := cancelNomorSuratCutiTx(ctx, tx, id, nsID, deletedBy); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

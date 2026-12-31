@@ -35,10 +35,17 @@ type NomorSuratService interface {
 }
 
 type nomorSuratService struct {
-	jenisRepo repository.JenisSuratRepository
-	repo      repository.NomorSuratRepository
-	instansi  InstansiProvider
-	uploadDir string
+	jenisRepo      repository.JenisSuratRepository
+	repo           repository.NomorSuratRepository
+	instansi       InstansiProvider
+	uploadDir      string
+	suratTugasRepo repository.SuratTugasRepository
+}
+
+type NomorSuratOption func(*nomorSuratService)
+
+func WithSuratTugasRepository(repo repository.SuratTugasRepository) NomorSuratOption {
+	return func(s *nomorSuratService) { s.suratTugasRepo = repo }
 }
 
 func NewNomorSuratService(
@@ -46,11 +53,16 @@ func NewNomorSuratService(
 	repo repository.NomorSuratRepository,
 	instansi InstansiProvider,
 	uploadDir string,
+	opts ...NomorSuratOption,
 ) NomorSuratService {
 	if strings.TrimSpace(uploadDir) == "" {
 		uploadDir = "uploads"
 	}
-	return &nomorSuratService{jenisRepo: jenisRepo, repo: repo, instansi: instansi, uploadDir: uploadDir}
+	s := &nomorSuratService{jenisRepo: jenisRepo, repo: repo, instansi: instansi, uploadDir: uploadDir}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func mapNomorSuratError(err error) error {
@@ -111,9 +123,9 @@ func toNomorSuratResponse(ns *entity.NomorSurat) dto.NomorSuratResponse {
 	}
 }
 
-func (s *nomorSuratService) resolveJenis(ctx context.Context, jenisKode string) (*entity.JenisSurat, error) {
+func (s *nomorSuratService) resolveJenisInternal(ctx context.Context, jenisKode string, allowSPT bool) (*entity.JenisSurat, error) {
 	jenisKode = strings.ToLower(strings.TrimSpace(jenisKode))
-	if !isBukuMandiri(jenisKode) {
+	if !isBukuMandiri(jenisKode) && !(allowSPT && jenisKode == "spt") {
 		return nil, apperror.NewBadRequest("jenis surat tidak valid untuk buku mandiri")
 	}
 	jenis, err := s.jenisRepo.FindByKode(ctx, jenisKode)
@@ -129,8 +141,27 @@ func (s *nomorSuratService) resolveJenis(ctx context.Context, jenisKode string) 
 	return jenis, nil
 }
 
+func (s *nomorSuratService) resolveJenis(ctx context.Context, jenisKode string) (*entity.JenisSurat, error) {
+	return s.resolveJenisInternal(ctx, jenisKode, false)
+}
+
+func (s *nomorSuratService) resolveJenisRead(ctx context.Context, jenisKode string) (*entity.JenisSurat, error) {
+	return s.resolveJenisInternal(ctx, jenisKode, true)
+}
+
+func ensureNomorSuratStandalone(ns *entity.NomorSurat) error {
+	if ns == nil {
+		return nil
+	}
+	st := strings.TrimSpace(ns.SourceType)
+	if st != "" && st != "standalone" {
+		return apperror.NewConflict("nomor surat berasal dari modul sumber dan hanya dapat diubah dari modul tersebut")
+	}
+	return nil
+}
+
 func (s *nomorSuratService) List(ctx context.Context, jenisKode string, filter repository.NomorSuratFilter, page, limit int) (*dto.NomorSuratListResponse, error) {
-	jenis, err := s.resolveJenis(ctx, jenisKode)
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
 	if err != nil {
 		return nil, err
 	}
@@ -176,7 +207,7 @@ func (s *nomorSuratService) List(ctx context.Context, jenisKode string, filter r
 }
 
 func (s *nomorSuratService) GetByID(ctx context.Context, jenisKode string, id int64) (*dto.NomorSuratResponse, error) {
-	jenis, err := s.resolveJenis(ctx, jenisKode)
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +220,7 @@ func (s *nomorSuratService) GetByID(ctx context.Context, jenisKode string, id in
 }
 
 func (s *nomorSuratService) NextNumber(ctx context.Context, jenisKode string, tahun int, nomorSisipan string) (*dto.NextNomorSuratResponse, error) {
-	jenis, err := s.resolveJenis(ctx, jenisKode)
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +231,11 @@ func (s *nomorSuratService) NextNumber(ctx context.Context, jenisKode string, ta
 		return nil, apperror.NewBadRequest("tahun harus antara 1900 dan 2200")
 	}
 	inst, _ := s.getInstansi(ctx)
+	if jenis.Kode == "spt" && inst != nil && inst.SPTNomorAwal != nil && *inst.SPTNomorAwal > jenis.NomorAwal {
+		copyJenis := *jenis
+		copyJenis.NomorAwal = *inst.SPTNomorAwal
+		jenis = &copyJenis
+	}
 	sisipan := strings.TrimSpace(nomorSisipan)
 	var sisipanPtr *string
 	if sisipan != "" {
@@ -320,6 +356,9 @@ func (s *nomorSuratService) Update(ctx context.Context, jenisKode string, id int
 	if err != nil {
 		return nil, mapNomorSuratError(err)
 	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return nil, err
+	}
 	if existing.Status == "batal" {
 		return nil, apperror.NewConflict("nomor surat yang sudah dibatalkan tidak dapat diubah")
 	}
@@ -403,6 +442,9 @@ func (s *nomorSuratService) Delete(ctx context.Context, jenisKode string, id int
 	if err != nil {
 		return mapNomorSuratError(err)
 	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return err
+	}
 	if existing.Status != "draft" {
 		return apperror.NewConflict("hanya nomor surat berstatus draft yang dapat dihapus")
 	}
@@ -420,6 +462,9 @@ func (s *nomorSuratService) Publish(ctx context.Context, jenisKode string, id in
 	existing, err := s.repo.FindByID(ctx, jenis.ID, id)
 	if err != nil {
 		return nil, mapNomorSuratError(err)
+	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return nil, err
 	}
 	if existing.Status != "draft" {
 		return nil, apperror.NewConflict("hanya nomor surat draft yang dapat diterbitkan")
@@ -450,6 +495,9 @@ func (s *nomorSuratService) Cancel(ctx context.Context, jenisKode string, id int
 	if err != nil {
 		return nil, mapNomorSuratError(err)
 	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return nil, err
+	}
 	if existing.Status != "terbit" {
 		return nil, apperror.NewConflict("hanya nomor surat terbit yang dapat dibatalkan")
 	}
@@ -467,6 +515,9 @@ func (s *nomorSuratService) UploadLampiran(ctx context.Context, jenisKode string
 	existing, err := s.repo.FindByID(ctx, jenis.ID, id)
 	if err != nil {
 		return nil, mapNomorSuratError(err)
+	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return nil, err
 	}
 	meta, err := validateLampiranInformasi(namaAsli, data)
 	if err != nil {
@@ -491,7 +542,7 @@ func (s *nomorSuratService) UploadLampiran(ctx context.Context, jenisKode string
 }
 
 func (s *nomorSuratService) GetLampiran(ctx context.Context, jenisKode string, id int64) (*entity.NomorSurat, []byte, error) {
-	jenis, err := s.resolveJenis(ctx, jenisKode)
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -525,6 +576,9 @@ func (s *nomorSuratService) DeleteLampiran(ctx context.Context, jenisKode string
 	if err != nil {
 		return mapNomorSuratError(err)
 	}
+	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return err
+	}
 	if existing.LampiranPath == nil || strings.TrimSpace(*existing.LampiranPath) == "" {
 		return apperror.ErrNotFound
 	}
@@ -536,7 +590,7 @@ func (s *nomorSuratService) DeleteLampiran(ctx context.Context, jenisKode string
 }
 
 func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun int, includeBatal bool) (*excelize.File, string, error) {
-	jenis, err := s.resolveJenis(ctx, jenisKode)
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
 	if err != nil {
 		return nil, "", err
 	}
@@ -545,6 +599,13 @@ func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun 
 	}
 	if tahun < 1900 || tahun > 2200 {
 		return nil, "", apperror.NewBadRequest("tahun harus antara 1900 dan 2200")
+	}
+	if jenis.Kode == "spt" {
+		f, err := s.exportSPT(ctx, jenis, tahun, includeBatal)
+		if err != nil {
+			return nil, "", err
+		}
+		return f, fmt.Sprintf("SPT_%d.xlsx", tahun), nil
 	}
 	list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
 		JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,
@@ -557,4 +618,55 @@ func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun 
 		return nil, "", err
 	}
 	return f, excelutil.NomorSuratExportFilename(jenis.Kode, tahun), nil
+}
+
+func (s *nomorSuratService) exportSPT(ctx context.Context, jenis *entity.JenisSurat, tahun int, includeBatal bool) (*excelize.File, error) {
+	rows := make([]dto.SuratTugasExportRow, 0)
+	if s.suratTugasRepo != nil {
+		list, err := s.suratTugasRepo.FindAllForExport(ctx, repository.SuratTugasFilter{Tahun: &tahun})
+		if err != nil {
+			return nil, mapNomorSuratError(err)
+		}
+		for _, st := range list {
+			names := make([]string, 0, len(st.Peserta))
+			for _, p := range st.Peserta {
+				names = append(names, p.Nama)
+			}
+			pengaju := ""
+			if st.PengajuNama != nil {
+				pengaju = *st.PengajuNama
+			}
+			rows = append(rows, dto.SuratTugasExportRow{
+				ID:           st.ID,
+				NomorUrut:    st.NomorUrut,
+				TanggalSurat: st.TanggalSurat,
+				Perihal:      st.Perihal,
+				TujuanDaerah: st.TujuanDaerah,
+				TanggalMulai: st.TanggalMulai,
+				Peserta:      names,
+				PengajuNama:  pengaju,
+			})
+		}
+	} else {
+		list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
+			JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,
+		})
+		if err != nil {
+			return nil, mapNomorSuratError(err)
+		}
+		for _, ns := range list {
+			rows = append(rows, dto.SuratTugasExportRow{
+				ID:           ns.ID,
+				NomorUrut:    ns.NomorUrut,
+				TanggalSurat: ns.TanggalSurat,
+				Perihal:      ns.Perihal,
+				PengajuNama:  ns.PengajuNama,
+			})
+		}
+	}
+	f, err := excelutil.BuildSuratTugasExportFile(rows)
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
 }

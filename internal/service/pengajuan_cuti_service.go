@@ -110,6 +110,10 @@ func mapPengajuanCutiError(err error) error {
 		return apperror.NewBadRequest("kuota cuti tidak mencukupi")
 	}
 
+	if errors.Is(err, repository.ErrNomorSuratDuplikat) {
+		return apperror.NewConflict("nomor surat keluar sudah digunakan")
+	}
+
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperror.ErrNotFound
 	}
@@ -558,6 +562,7 @@ func (s *pengajuanCutiService) enrichResponse(
 	}
 	resp := &dto.PengajuanCutiResponse{
 		ID:                   p.ID,
+		NomorSuratID:         p.NomorSuratID,
 		PegawaiID:            p.PegawaiID,
 		JenisCutiID:          p.JenisCutiID,
 		Alasan:               p.Alasan,

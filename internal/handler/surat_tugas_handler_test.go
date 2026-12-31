@@ -120,7 +120,7 @@ func (f *fakeSuratTugasService) Export(_ context.Context, filter repository.Sura
 	if f.exportFile != nil {
 		return f.exportFile, f.exportName, nil
 	}
-	f.exportName = "register_spt_2026.xlsx"
+	f.exportName = "SPT_2026.xlsx"
 	return excelize.NewFile(), f.exportName, nil
 }
 
@@ -269,7 +269,7 @@ func TestSuratTugasHandler_ListExportCetak(t *testing.T) {
 	require.Equal(t, 2026, *svc.lastFilter.Tahun)
 	require.Equal(t, "rapat", svc.lastFilter.Search)
 	require.Contains(t, rec.Header().Get("Content-Type"), "spreadsheetml")
-	require.Contains(t, rec.Header().Get("Content-Disposition"), "register_spt_2026.xlsx")
+	require.Contains(t, rec.Header().Get("Content-Disposition"), "SPT_2026.xlsx")
 
 	// Export error diteruskan dengan status yang tepat.
 	svc.exportErr = apperror.ErrForbidden

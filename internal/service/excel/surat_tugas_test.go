@@ -12,7 +12,7 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-func TestBuildSuratTugasExportFile_StrukturRegister12Bulan(t *testing.T) {
+func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	rows := []dto.SuratTugasExportRow{
 		{
 			ID: 1, NomorUrut: intPtr(1100),
@@ -174,4 +174,40 @@ func TestBuildSuratTugasExportFile_StrukturRegister12Bulan(t *testing.T) {
 		}
 	}
 	require.True(t, foundTitle, "print title rows 1:3 harus diatur: %#v", defined)
+}
+
+func TestBuildSuratTugasExportFile_SanitasiFormula(t *testing.T) {
+	rows := []dto.SuratTugasExportRow{
+		{
+			ID:           1,
+			NomorUrut:    intPtr(1),
+			TanggalSurat: time.Date(2026, 1, 10, 0, 0, 0, 0, time.UTC),
+			Perihal:      "=1+1",
+			TujuanDaerah: "+cmd|' /C calc'!A0",
+			TanggalMulai: time.Date(2026, 1, 11, 0, 0, 0, 0, time.UTC),
+			Peserta:      []string{"-2+3"},
+			PengajuNama:  "@SUM(A1:A2)",
+		},
+	}
+	f, err := BuildSuratTugasExportFile(rows)
+	require.NoError(t, err)
+	buf, err := f.WriteToBuffer()
+	require.NoError(t, err)
+	_ = f.Close()
+	parsed, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	defer parsed.Close()
+
+	perihal, err := parsed.GetCellValue("Januari", "B4")
+	require.NoError(t, err)
+	require.Equal(t, "'=1+1", perihal)
+	tujuan, err := parsed.GetCellValue("Januari", "D4")
+	require.NoError(t, err)
+	require.Equal(t, "'+cmd|' /C calc'!A0", tujuan)
+	peserta, err := parsed.GetCellValue("Januari", "F4")
+	require.NoError(t, err)
+	require.Equal(t, "'-2+3", peserta)
+	pengaju, err := parsed.GetCellValue("Januari", "G4")
+	require.NoError(t, err)
+	require.Equal(t, "'@SUM(A1:A2)", pengaju)
 }
