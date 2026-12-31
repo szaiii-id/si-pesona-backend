@@ -94,6 +94,21 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Soft delete dokumen (`deleted_at`/`deleted_by`), hapus lampiran membersihkan file di disk.
 - Migrasi: `000028_informasi`.
 
+## Surat Perintah Tugas (SPT)
+
+- Migrasi `000029_surat_tugas`: tabel `surat_tugas`, `surat_tugas_peserta`, serta field default SPT di `pengaturan_instansi` (`kode_klasifikasi_spt`, `spt_nomor_awal`, `spt_ditetapkan_di`, `spt_penandatangan_label`, `spt_penandatangan_nama`, `spt_penandatangan_pangkat`, `spt_penandatangan_nip`).
+- Endpoint:
+  - `GET /api/v1/surat-tugas` — filter tahun/pencarian nomor, perihal, tujuan, peserta, pengaju + pagination; role `pegawai` hanya mendapat SPT yang mencantumkan dirinya.
+  - `GET /api/v1/surat-tugas/next-nomor?tanggal=YYYY-MM-DD` — preview nomor berikutnya (admin/operator).
+  - `GET /api/v1/surat-tugas/defaults?pegawai_id=...` — default penandatangan dan paraf hierarki peserta pertama (admin/operator).
+  - `GET /api/v1/surat-tugas/export?format=xlsx&tahun=...&q=...` — export register 12 sheet bulanan (Januari–Desember), dikelompokkan berdasarkan tanggal surat; `NO SPT` memakai `nomor_urut` tahunan kontinu.
+  - `GET /api/v1/surat-tugas/{id}` dan `GET /api/v1/surat-tugas/{id}/cetak?format=docx|pdf`.
+  - `POST/PUT/DELETE /api/v1/surat-tugas` — khusus `admin`/`operator` (soft delete).
+- Penomoran tahunan kontinu lintas bulan (`{kode_klasifikasi_spt}/{nomor_urut}/{kode_instansi}/{tahun}`), dapat diedit atau dikosongkan; auto-generate memakai advisory lock transaksi dan `nomor_urut` unik parsial per tahun.
+- Snapshot disimpan untuk peserta, penandatangan, penetapan, pengaju, dan paraf hierarki agar cetak ulang tidak berubah saat master berubah. Default paraf mengikuti hierarki satuan kerja peserta pertama dengan opsi override manual.
+- Hak akses ditegakkan di backend: `admin`/`operator` penuh; `pegawai` hanya baca/cetak/export SPT miliknya dan seluruh mutasi ditolak `403`.
+- Dokumen Word mengikuti tata letak resmi (kop dinamis, judul bergaris bawah, nomor tebal miring, Dasar, MEMERINTAHKAN, Kepada bernomor, Untuk satu paragraf, paraf hierarki, blok tanda tangan) dan PDF memakai Gotenberg dari DOCX yang sama.
+
 ## Penandatangan Dokumen Cuti
 
 - Penandatangan ditentukan dinamis oleh `ResolvePenandatangan` berdasarkan eselon dan hierarki satuan kerja pengaju:

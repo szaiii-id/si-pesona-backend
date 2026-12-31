@@ -1,0 +1,51 @@
+package entity
+
+import "time"
+
+// SuratTugas adalah dokumen Surat Perintah Tugas beserta snapshot datanya.
+// Snapshot penandatangan, peserta, dan paraf hierarki disimpan agar cetak
+// ulang dokumen lama tidak berubah saat data master diperbarui.
+type SuratTugas struct {
+	ID             int64     `json:"id"`
+	TahunSurat     int       `json:"tahun_surat"`
+	NomorUrut      *int      `json:"nomor_urut"`
+	NomorSurat     *string   `json:"nomor_surat"`
+	TanggalSurat   time.Time `json:"tanggal_surat"`
+	Perihal        string    `json:"perihal"`
+	Dasar          []string  `json:"dasar"`
+	Untuk          string    `json:"untuk"`
+	TujuanDaerah   string    `json:"tujuan_daerah"`
+	TempatTujuan   string    `json:"tempat_tujuan"`
+	TanggalMulai   time.Time `json:"tanggal_mulai"`
+	TanggalSelesai time.Time `json:"tanggal_selesai"`
+	PengajuNama    *string   `json:"pengaju_nama"`
+
+	DitetapkanDi         string   `json:"ditetapkan_di"`
+	PenandatanganLabel   string   `json:"penandatangan_label"`
+	PenandatanganNama    string   `json:"penandatangan_nama"`
+	PenandatanganPangkat *string  `json:"penandatangan_pangkat"`
+	PenandatanganNIP     string   `json:"penandatangan_nip"`
+	ParafHierarki        []string `json:"paraf_hierarki"`
+
+	CreatedBy *int `json:"created_by,omitempty"`
+	UpdatedBy *int `json:"updated_by,omitempty"`
+
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+	DeletedBy *int       `json:"deleted_by,omitempty"`
+
+	Peserta []SuratTugasPeserta `json:"peserta"`
+}
+
+// SuratTugasPeserta adalah snapshot pegawai yang ditugaskan dalam SPT.
+type SuratTugasPeserta struct {
+	ID              int64   `json:"id"`
+	SuratTugasID    int64   `json:"surat_tugas_id"`
+	PegawaiID       *int    `json:"pegawai_id"`
+	Nama            string  `json:"nama"`
+	NIP             string  `json:"nip"`
+	Jabatan         string  `json:"jabatan"`
+	PangkatGolongan *string `json:"pangkat_golongan"`
+	Urutan          int     `json:"urutan"`
+}

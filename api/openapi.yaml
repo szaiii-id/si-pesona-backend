@@ -393,6 +393,142 @@ paths:
         '200': { description: Lampiran dihapus }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /surat-tugas:
+    get:
+      summary: Daftar Surat Perintah Tugas (admin/operator semua, pegawai hanya yang memuat dirinya)
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: q, in: query, schema: { type: string }, description: 'Cari nomor, perihal, tujuan, peserta, atau pengaju (alias: search)' }
+        - { name: search, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        '200':
+          description: Daftar Surat Perintah Tugas
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SuratTugasListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Tambah Surat Perintah Tugas (admin/operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuratTugasRequest' }
+      responses:
+        '201': { description: SPT dibuat }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Nomor surat/nomor urut duplikat }
+  /surat-tugas/next-nomor:
+    get:
+      summary: Preview nomor urut SPT berikutnya per tahun (admin/operator)
+      parameters:
+        - { name: tanggal, in: query, required: true, schema: { type: string, format: date }, description: 'Tanggal surat untuk menentukan tahun dan nomor berikutnya' }
+      responses:
+        '200':
+          description: Nomor berikutnya
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/NextNomorSuratTugasResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/defaults:
+    get:
+      summary: Default penandatangan dan paraf hierarki (admin/operator)
+      parameters:
+        - { name: pegawai_id, in: query, required: true, schema: { type: integer, minimum: 1 }, description: 'Peserta pertama untuk menghitung paraf hierarki' }
+      responses:
+        '200':
+          description: Default SPT
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/SuratTugasDefaultsResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/export:
+    get:
+      summary: Export register SPT ke Excel 12 sheet bulanan (mengikuti filter dan RBAC)
+      parameters:
+        - { name: format, in: query, schema: { type: string, enum: [xlsx], default: xlsx } }
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: search, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: File Excel register SPT
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /surat-tugas/{id}:
+    get:
+      summary: Detail Surat Perintah Tugas (pegawai hanya miliknya)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Detail SPT }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Ubah Surat Perintah Tugas (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SuratTugasRequest' }
+      responses:
+        '200': { description: SPT diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Nomor surat/nomor urut duplikat }
+    delete:
+      summary: Hapus Surat Perintah Tugas (soft delete, admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: SPT dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /surat-tugas/{id}/cetak:
+    get:
+      summary: Cetak SPT Word atau PDF (pegawai hanya miliknya)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200':
+          description: Dokumen SPT
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Layanan konversi PDF tidak tersedia }
   /cuti/kalender:
     get:
       summary: Kalender cuti pegawai (semua user terautentikasi, data dipetakan sesuai role)
@@ -603,6 +739,115 @@ components:
         kota: { type: string }
         kode_klasifikasi_surat: { type: string }
         kode_instansi_surat: { type: string }
+        kode_klasifikasi_spt: { type: string }
+        spt_nomor_awal: { type: integer, nullable: true, minimum: 1, description: 'Nomor awal SPT per tahun; kosong berarti 1' }
+        spt_ditetapkan_di: { type: string }
+        spt_penandatangan_label: { type: string }
+        spt_penandatangan_nama: { type: string }
+        spt_penandatangan_pangkat: { type: string }
+        spt_penandatangan_nip: { type: string }
+    SuratTugasPesertaRequest:
+      type: object
+      required: [pegawai_id]
+      properties:
+        pegawai_id: { type: integer, minimum: 1 }
+    SuratTugasRequest:
+      type: object
+      required: [tanggal_surat, perihal, untuk, tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai, peserta]
+      properties:
+        tanggal_surat: { type: string, format: date }
+        nomor_urut: { type: integer, nullable: true, minimum: 1, description: 'Kosongkan dan kirim nomor_surat="" untuk SPT tanpa nomor; hilangkan keduanya/auto_nomor=true untuk nomor otomatis' }
+        nomor_surat: { type: string, nullable: true, description: 'Nomor lengkap; boleh diedit manual atau dikosongkan' }
+        auto_nomor: { type: boolean, default: false, description: 'true = generate nomor urut berikutnya dengan penguncian transaksi' }
+        perihal: { type: string, maxLength: 255 }
+        dasar:
+          type: array
+          items: { type: string, maxLength: 2000 }
+        untuk: { type: string, maxLength: 5000 }
+        tujuan_daerah: { type: string, maxLength: 150 }
+        tempat_tujuan: { type: string, maxLength: 500 }
+        tanggal_mulai: { type: string, format: date }
+        tanggal_selesai: { type: string, format: date, description: 'Harus >= tanggal_mulai; tanggal_surat boleh lebih awal' }
+        pengaju_nama: { type: string, maxLength: 200 }
+        ditetapkan_di: { type: string, maxLength: 200 }
+        penandatangan_label: { type: string, maxLength: 200 }
+        penandatangan_nama: { type: string, maxLength: 200 }
+        penandatangan_pangkat: { type: string, maxLength: 200 }
+        penandatangan_nip: { type: string, maxLength: 100 }
+        paraf_hierarki:
+          type: array
+          nullable: true
+          description: 'null = otomatis dari hierarki satuan kerja peserta pertama; [] = kosongkan override'
+          items: { type: string, maxLength: 300 }
+        peserta:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/SuratTugasPesertaRequest' }
+    SuratTugasPesertaResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        pegawai_id: { type: integer, nullable: true }
+        nama: { type: string }
+        nip: { type: string }
+        jabatan: { type: string }
+        pangkat_golongan: { type: string, nullable: true }
+        urutan: { type: integer }
+    SuratTugasResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        tahun_surat: { type: integer }
+        nomor_urut: { type: integer, nullable: true }
+        nomor_surat: { type: string }
+        tanggal_surat: { type: string, format: date }
+        perihal: { type: string }
+        dasar: { type: array, items: { type: string } }
+        untuk: { type: string }
+        tujuan_daerah: { type: string }
+        tempat_tujuan: { type: string }
+        tanggal_mulai: { type: string, format: date }
+        tanggal_selesai: { type: string, format: date }
+        pengaju_nama: { type: string }
+        ditetapkan_di: { type: string }
+        penandatangan_label: { type: string }
+        penandatangan_nama: { type: string }
+        penandatangan_pangkat: { type: string }
+        penandatangan_nip: { type: string }
+        paraf_hierarki: { type: array, items: { type: string } }
+        peserta: { type: array, items: { $ref: '#/components/schemas/SuratTugasPesertaResponse' } }
+        created_by: { type: integer, nullable: true }
+        updated_by: { type: integer, nullable: true }
+        created_at: { type: string }
+        updated_at: { type: string }
+    SuratTugasListResponse:
+      type: object
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/SuratTugasResponse' } }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    Pagination:
+      type: object
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        total_pages: { type: integer }
+    NextNomorSuratTugasResponse:
+      type: object
+      properties:
+        tahun: { type: integer }
+        nomor_urut: { type: integer }
+        nomor_surat: { type: string }
+    SuratTugasDefaultsResponse:
+      type: object
+      properties:
+        ditetapkan_di: { type: string }
+        penandatangan_label: { type: string }
+        penandatangan_nama: { type: string }
+        penandatangan_pangkat: { type: string }
+        penandatangan_nip: { type: string }
+        paraf_hierarki: { type: array, items: { type: string } }
     User:
       type: object
       properties:
