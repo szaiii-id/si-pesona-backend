@@ -91,6 +91,9 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 		service.WithInstansiProvider(instansiService),
 	)
 	pengajuanCutiHandler := NewPengajuanCutiHandler(pengajuanCutiService, validate)
+	cutiKalenderRepo := repository.NewCutiKalenderRepository(db)
+	cutiKalenderService := service.NewCutiKalenderService(cutiKalenderRepo)
+	cutiKalenderHandler := NewCutiKalenderHandler(cutiKalenderService)
 	cutiAturanService := service.NewCutiAturanService(jenisCutiRepo, hariLiburRepo)
 	cutiAturanHandler := NewCutiAturanHandler(cutiAturanService, validate)
 	lampiranCutiService := service.NewLampiranCutiService(lampiranCutiRepo, cfg.UploadDir)
@@ -207,6 +210,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 
 				// Cuti punya aturan kepemilikan sendiri di handler.
 				cutiAturanHandler.RegisterRoutes(r)
+				cutiKalenderHandler.RegisterRoutes(r)
 				pengajuanCutiHandler.RegisterRoutes(r)
 				lampiranCutiHandler.RegisterRoutes(r)
 				cutiCetakHandler.RegisterRoutes(r)

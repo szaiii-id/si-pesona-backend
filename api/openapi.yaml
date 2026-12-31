@@ -289,6 +289,36 @@ paths:
         '200': { description: Ringkasan import }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /cuti/kalender:
+    get:
+      summary: Kalender cuti pegawai (semua user terautentikasi, data dipetakan sesuai role)
+      description: |
+        Mengembalikan event cuti aktif pada rentang tanggal yang diminta, dengan query overlap.
+        Maksimal rentang 93 hari. Untuk role pegawai, data rekan kerja dimasking (jenis cuti
+        menjadi "Cuti", tanpa ID/NIP/jabatan), filter jenis_cuti_id diabaikan, dan q hanya
+        mencocokkan nama. Parameter bulan=YYYY-MM dipakai untuk menghitung ringkasan bulan aktif.
+      parameters:
+        - { name: mulai, in: query, required: true, schema: { type: string, format: date } }
+        - { name: selesai, in: query, required: true, schema: { type: string, format: date } }
+        - { name: bulan, in: query, schema: { type: string, pattern: '^\\d{4}-\\d{2}$' }, description: 'Bulan ringkasan (YYYY-MM)' }
+        - { name: ringkasan_mulai, in: query, schema: { type: string, format: date } }
+        - { name: ringkasan_selesai, in: query, schema: { type: string, format: date } }
+        - { name: satuan_kerja_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: jenis_cuti_id, in: query, schema: { type: integer, minimum: 1 }, description: 'Diabaikan untuk role pegawai' }
+        - { name: q, in: query, schema: { type: string }, description: 'Admin/operator: nama atau NIP; pegawai: nama saja' }
+      responses:
+        '200':
+          description: Kalender cuti berhasil diambil
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/CutiKalenderResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /cuti/{id}/cetak-surat:
     get:
       summary: Unduh surat izin cuti
@@ -367,6 +397,49 @@ components:
     TooManyRequests:
       description: Rate limit terlampaui
   schemas:
+    CutiKalenderResponse:
+      type: object
+      properties:
+        mulai: { type: string, format: date }
+        selesai: { type: string, format: date }
+        summary: { $ref: '#/components/schemas/CutiKalenderSummary' }
+        events:
+          type: array
+          items: { $ref: '#/components/schemas/CutiKalenderEvent' }
+    CutiKalenderSummary:
+      type: object
+      properties:
+        total_pegawai: { type: integer }
+        total_pengajuan: { type: integer }
+        per_jenis:
+          type: array
+          description: Hanya untuk admin/operator; tidak dikirim untuk role pegawai
+          items:
+            type: object
+            properties:
+              jenis_cuti_id: { type: integer }
+              kode: { type: string }
+              nama: { type: string }
+              jumlah: { type: integer }
+    CutiKalenderEvent:
+      type: object
+      properties:
+        event_key: { type: string, description: Kunci stabil untuk rendering; sintetis untuk rekan pada role pegawai }
+        id: { type: integer, nullable: true, description: Hanya admin/operator atau milik sendiri }
+        pegawai_id: { type: integer, nullable: true, description: Hanya admin/operator atau milik sendiri }
+        nama: { type: string }
+        nip: { type: string, nullable: true, description: Hanya admin/operator atau milik sendiri }
+        jabatan: { type: string, nullable: true, description: Hanya admin/operator atau milik sendiri }
+        satuan_kerja: { type: string }
+        jenis_cuti_id: { type: integer, nullable: true, description: Hanya admin/operator atau milik sendiri }
+        jenis_cuti_kode: { type: string }
+        jenis_cuti_nama: { type: string }
+        tanggal_mulai: { type: string, format: date }
+        tanggal_selesai: { type: string, format: date }
+        durasi_nilai: { type: integer, nullable: true }
+        satuan_durasi: { type: string, nullable: true }
+        status: { type: string, nullable: true }
+        is_milik_sendiri: { type: boolean }
     UpdateInstansiRequest:
       type: object
       required: [pemprov, dinas, alamat, kota, kode_klasifikasi_surat, kode_instansi_surat]
