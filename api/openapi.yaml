@@ -1106,6 +1106,353 @@ paths:
       responses:
         '200': { description: Lampiran dihapus }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /sppd/{id}/rincian-biaya:
+    get:
+      summary: Ambil rincian biaya SPPD (admin/operator/pimpinan)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Rincian biaya
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/RincianBiayaResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    put:
+      summary: Simpan rincian biaya dan item (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RincianBiayaRequest' }
+      responses:
+        '200': { description: Rincian biaya disimpan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /sppd/{id}/rincian-biaya/ajukan:
+    post:
+      summary: Ajukan rincian biaya (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Diajukan }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /sppd/{id}/rincian-biaya/setujui:
+    post:
+      summary: Setujui rincian biaya (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Disetujui }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /sppd/{id}/rincian-biaya/revisi:
+    post:
+      summary: Kembalikan rincian biaya untuk revisi (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [catatan_revisi]
+              properties:
+                catatan_revisi: { type: string, maxLength: 5000 }
+      responses:
+        '200': { description: Revisi }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /sppd/{id}/rincian-biaya/dokumen:
+    get:
+      summary: Cetak rincian biaya DOCX/PDF
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200': { description: Dokumen rincian biaya }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /sppd/{id}/bukti:
+    get:
+      summary: Daftar bukti riil SPPD (admin/operator/pimpinan)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Daftar bukti perjalanan }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /bukti-perjalanan:
+    post:
+      summary: Unggah bukti riil perjalanan (admin/operator)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, keterangan_bukti]
+              properties:
+                file: { type: string, format: binary }
+                keterangan_bukti: { type: string, maxLength: 5000 }
+                tanggal_bukti: { type: string, format: date }
+                nominal_bukti: { type: integer, minimum: 0 }
+                nomor_referensi: { type: string, maxLength: 200 }
+                surat_tugas_id: { type: integer }
+                rincian_biaya_item_id: { type: integer }
+                'sppd_ids[]':
+                  type: array
+                  items: { type: integer }
+      responses:
+        '201':
+          description: Bukti diunggah
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/BuktiPerjalananResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /bukti-perjalanan/{id}:
+    get:
+      summary: Unduh atau pratinjau berkas bukti perjalanan
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: preview, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Berkas bukti }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus bukti perjalanan (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Bukti dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /bukti-perjalanan/{id}/tautkan:
+    post:
+      summary: Tautkan bukti ke SPPD lain (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TautkanBuktiRequest' }
+      responses:
+        '200': { description: Bukti ditautkan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /kwitansi:
+    get:
+      summary: Daftar kwitansi (admin/operator/pimpinan)
+      parameters:
+        - { name: tahun, in: query, schema: { type: integer, minimum: 1900, maximum: 2200 } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 10 } }
+      responses:
+        '200':
+          description: Daftar kwitansi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/KwitansiListResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      summary: Buat kwitansi hibrid (gabungan rincian biaya atau manual)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KwitansiRequest' }
+      responses:
+        '201':
+          description: Kwitansi dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/KwitansiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /kwitansi/{id}:
+    get:
+      summary: Detail kwitansi
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Detail kwitansi }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Ubah kwitansi (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/KwitansiRequest' }
+      responses:
+        '200': { description: Kwitansi diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /kwitansi/{id}/rincian-biaya:
+    put:
+      summary: Ganti rincian biaya yang digabung ke kwitansi (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetKwitansiRincianRequest' }
+      responses:
+        '200': { description: Rincian kwitansi diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /kwitansi/{id}/verifikasi-ppk:
+    post:
+      summary: Verifikasi PPK (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Terverifikasi PPK }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /kwitansi/{id}/setujui-pa:
+    post:
+      summary: Setujui PA (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { description: Disetujui PA }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /kwitansi/{id}/lunaskan:
+    post:
+      summary: Lunaskan kwitansi wajib no_bku dan tanggal_bku (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LunaskanKwitansiRequest' }
+      responses:
+        '200': { description: Lunas }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Status tidak valid }
+  /kwitansi/{id}/batal:
+    post:
+      summary: Batalkan kwitansi dan lepas tautan rincian (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatalKwitansiRequest' }
+      responses:
+        '200': { description: Dibatalkan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Sudah batal }
+  /kwitansi/{id}/dokumen:
+    get:
+      summary: Cetak kwitansi DOCX/PDF (tanpa kop)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200': { description: Dokumen kwitansi }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/{id}/laporan:
+    get:
+      summary: Ambil laporan PD SPT (auto-prefill jika belum tersimpan)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Laporan PD
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/LaporanPDResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Simpan laporan PD SPT (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LaporanPDRequest' }
+      responses:
+        '200': { description: Laporan disimpan }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/{id}/laporan/foto:
+    post:
+      summary: Unggah foto dokumentasi laporan PD (admin/operator)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, keterangan_foto]
+              properties:
+                file: { type: string, format: binary }
+                keterangan_foto: { type: string, maxLength: 2000 }
+                urutan: { type: integer, minimum: 1 }
+      responses:
+        '201': { description: Foto diunggah }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/{id}/laporan/foto/{fid}:
+    get:
+      summary: Unduh atau pratinjau foto laporan PD
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: fid, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: preview, in: query, schema: { type: string, enum: ['1'] } }
+      responses:
+        '200': { description: Berkas foto }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus foto laporan PD (admin/operator)
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: fid, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Foto dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /surat-tugas/{id}/laporan/dokumen:
+    get:
+      summary: Cetak laporan PD multi-halaman DOCX/PDF
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200': { description: Dokumen laporan PD }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1610,6 +1957,218 @@ components:
         warnings:
           type: array
           items: { type: string }
+    RincianBiayaItemRequest:
+      type: object
+      required: [uraian_biaya, qty, tarif_satuan]
+      properties:
+        uraian_biaya: { type: string, maxLength: 5000 }
+        qty: { type: number, exclusiveMinimum: 0 }
+        satuan: { type: string, maxLength: 100 }
+        tarif_satuan: { type: integer, minimum: 0 }
+        nilai_bukti_riil: { type: integer, nullable: true, minimum: 0 }
+        keterangan: { type: string, maxLength: 2000 }
+    RincianBiayaRequest:
+      type: object
+      required: [tanggal_lampiran]
+      properties:
+        tanggal_lampiran: { type: string, format: date }
+        uang_dibayar_semula: { type: integer, minimum: 0 }
+        kota_tanda_terima: { type: string, maxLength: 200 }
+        tanggal_tanda_terima: { type: string, format: date }
+        bendahara_pegawai_id: { type: integer, nullable: true }
+        bendahara_nama: { type: string, maxLength: 200 }
+        bendahara_nip: { type: string, maxLength: 100 }
+        penerima_pegawai_id: { type: integer, nullable: true }
+        penerima_nama: { type: string, maxLength: 200 }
+        penerima_label_identitas: { type: string, maxLength: 100 }
+        penerima_nomor_identitas: { type: string, maxLength: 100 }
+        penerima_pangkat_golongan: { type: string, nullable: true, maxLength: 200 }
+        pa_label: { type: string, maxLength: 200 }
+        pa_nama: { type: string, maxLength: 200 }
+        pa_pangkat_golongan: { type: string, nullable: true, maxLength: 200 }
+        pa_nip: { type: string, maxLength: 100 }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RincianBiayaItemRequest' }
+    RincianBiayaItemResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        rincian_biaya_id: { type: integer }
+        urutan: { type: integer }
+        uraian_biaya: { type: string }
+        qty: { type: number }
+        satuan: { type: string }
+        tarif_satuan: { type: integer }
+        jumlah: { type: integer }
+        nilai_bukti_riil: { type: integer, nullable: true }
+        keterangan: { type: string }
+    RincianBiayaResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        sppd_id: { type: integer }
+        kwitansi_id: { type: integer, nullable: true }
+        tanggal_lampiran: { type: string, format: date }
+        total_biaya: { type: integer }
+        uang_dibayar_semula: { type: integer }
+        sisa_kurang_lebih: { type: integer }
+        kota_tanda_terima: { type: string }
+        tanggal_tanda_terima: { type: string }
+        status: { type: string, enum: [draft, diajukan, disetujui, lunas] }
+        catatan_revisi: { type: string }
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RincianBiayaItemResponse' }
+        warnings: { type: array, items: { type: string } }
+    BuktiPerjalananResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        surat_tugas_id: { type: integer, nullable: true }
+        keterangan_bukti: { type: string }
+        tanggal_bukti: { type: string }
+        nominal_bukti: { type: integer, nullable: true }
+        nomor_referensi: { type: string }
+        nama_asli: { type: string }
+        mime_type: { type: string }
+        ukuran_bytes: { type: integer }
+        sppd_ids: { type: array, items: { type: integer } }
+        rincian_biaya_item_ids: { type: array, items: { type: integer } }
+        warnings: { type: array, items: { type: string } }
+    TautkanBuktiRequest:
+      type: object
+      required: [sppd_ids]
+      properties:
+        sppd_ids: { type: array, minItems: 1, items: { type: integer, minimum: 1 } }
+        rincian_biaya_item_id: { type: integer, nullable: true, minimum: 1 }
+    KwitansiRequest:
+      type: object
+      required: [tahun_anggaran]
+      properties:
+        tahun_anggaran: { type: integer, minimum: 1900, maximum: 2200 }
+        kode_rekening: { type: string, maxLength: 100 }
+        kode_sub_kegiatan: { type: string, maxLength: 100 }
+        nama_sub_kegiatan: { type: string, maxLength: 500 }
+        no_bku: { type: string, maxLength: 200 }
+        tanggal_bku: { type: string, format: date }
+        sudah_terima_dari: { type: string, maxLength: 500 }
+        keperluan: { type: string, maxLength: 5000 }
+        jumlah_uang: { type: integer, minimum: 0 }
+        ppn: { type: integer, minimum: 0 }
+        pph: { type: integer, minimum: 0 }
+        kota_kwitansi: { type: string, maxLength: 200 }
+        tanggal_kwitansi: { type: string, format: date }
+        tanggal_lunas: { type: string, format: date }
+        bendahara_pegawai_id: { type: integer, nullable: true }
+        bendahara_nama: { type: string, maxLength: 200 }
+        bendahara_nip: { type: string, maxLength: 100 }
+        penerima_pegawai_id: { type: integer, nullable: true }
+        penerima_nama: { type: string, maxLength: 200 }
+        penerima_label_identitas: { type: string, maxLength: 100 }
+        penerima_nomor_identitas: { type: string, maxLength: 100 }
+        penerima_pangkat_golongan: { type: string, nullable: true, maxLength: 200 }
+        pa_label: { type: string, maxLength: 200 }
+        pa_nama: { type: string, maxLength: 200 }
+        pa_pangkat_golongan: { type: string, nullable: true, maxLength: 200 }
+        pa_nip: { type: string, maxLength: 100 }
+        pptk_pegawai_id: { type: integer, nullable: true }
+        pptk_nama: { type: string, maxLength: 200 }
+        pptk_nip: { type: string, maxLength: 100 }
+        tampilkan_kotak_paraf_ppk: { type: boolean }
+        rincian_biaya_ids: { type: array, items: { type: integer, minimum: 1 } }
+    SetKwitansiRincianRequest:
+      type: object
+      properties:
+        rincian_biaya_ids: { type: array, items: { type: integer, minimum: 1 } }
+    LunaskanKwitansiRequest:
+      type: object
+      required: [no_bku, tanggal_bku]
+      properties:
+        no_bku: { type: string, maxLength: 200 }
+        tanggal_bku: { type: string, format: date }
+        tanggal_lunas: { type: string, format: date }
+    BatalKwitansiRequest:
+      type: object
+      required: [alasan_batal]
+      properties:
+        alasan_batal: { type: string, maxLength: 2000 }
+    KwitansiResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        tahun_anggaran: { type: integer }
+        kode_rekening: { type: string }
+        kode_sub_kegiatan: { type: string }
+        nama_sub_kegiatan: { type: string }
+        no_bku: { type: string }
+        tanggal_bku: { type: string }
+        sudah_terima_dari: { type: string }
+        keperluan: { type: string }
+        jumlah_uang: { type: integer }
+        ppn: { type: integer }
+        sisa: { type: integer }
+        pph: { type: integer }
+        jumlah_dibayarkan: { type: integer }
+        kota_kwitansi: { type: string }
+        tanggal_kwitansi: { type: string }
+        tanggal_lunas: { type: string }
+        status: { type: string, enum: [draft, verifikasi_ppk, disetujui_pa, lunas, batal] }
+        alasan_batal: { type: string }
+        rincian_biaya_ids: { type: array, items: { type: integer } }
+        warnings: { type: array, items: { type: string } }
+    KwitansiListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/KwitansiResponse' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
+    LaporanPenandatanganRequest:
+      type: object
+      required: [nama]
+      properties:
+        pegawai_id: { type: integer, nullable: true }
+        nama: { type: string, maxLength: 200 }
+        nip: { type: string, maxLength: 100 }
+        jabatan: { type: string, maxLength: 255 }
+        urutan: { type: integer, minimum: 0 }
+    LaporanPDRequest:
+      type: object
+      properties:
+        dasar_items: { type: array, items: { type: string, maxLength: 2000 } }
+        tanggal_tempat: { type: string, maxLength: 500 }
+        keperluan: { type: string, maxLength: 5000 }
+        hasil_laporan: { type: string, maxLength: 10000 }
+        tindak_lanjut: { type: string, maxLength: 5000 }
+        penandatangan_peserta:
+          type: array
+          items: { $ref: '#/components/schemas/LaporanPenandatanganRequest' }
+    LaporanPDResponse:
+      type: object
+      properties:
+        id: { type: integer }
+        surat_tugas_id: { type: integer }
+        dasar_items: { type: array, items: { type: string } }
+        tanggal_tempat: { type: string }
+        keperluan: { type: string }
+        hasil_laporan: { type: string }
+        tindak_lanjut: { type: string }
+        penandatangan_peserta:
+          type: array
+          items: { $ref: '#/components/schemas/LaporanPenandatanganRequest' }
+        foto:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: integer }
+              laporan_pd_id: { type: integer }
+              urutan: { type: integer }
+              keterangan_foto: { type: string }
+              mime_type: { type: string }
+              ukuran_bytes: { type: integer }
+              created_at: { type: string }
     PengajuanCutiLibur:
       type: object
       properties:

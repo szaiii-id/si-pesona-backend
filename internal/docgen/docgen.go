@@ -101,8 +101,10 @@ func (d *Document) AddTable(t Table) {
 	d.blocks = append(d.blocks, t)
 }
 
+type PageBreak struct{}
+
 func (d *Document) AddPageBreak() {
-	d.blocks = append(d.blocks, Paragraph{Runs: []Run{{}}})
+	d.blocks = append(d.blocks, PageBreak{})
 }
 
 func (d *Document) Bytes() ([]byte, error) {
@@ -114,6 +116,8 @@ func (d *Document) Bytes() ([]byte, error) {
 			body.WriteString(st.paragraph(v))
 		case Table:
 			body.WriteString(st.table(v))
+		case PageBreak:
+			body.WriteString(`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`)
 		}
 	}
 	var docXML strings.Builder
@@ -131,6 +135,8 @@ func (d *Document) Bytes() ([]byte, error) {
 		`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
 		`<Default Extension="xml" ContentType="application/xml"/>` +
 		`<Default Extension="png" ContentType="image/png"/>` +
+		`<Default Extension="jpg" ContentType="image/jpeg"/>` +
+		`<Default Extension="jpeg" ContentType="image/jpeg"/>` +
 		`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
 		`<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>` +
 		`</Types>`
