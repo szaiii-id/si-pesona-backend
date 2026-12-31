@@ -30,7 +30,7 @@ func pngUji(t *testing.T, w, h int) []byte {
 func TestRenderDokumenTahap4(t *testing.T) {
 	inst := &entity.PengaturanInstansi{
 		Pemprov: "PEMERINTAH CONTOH", Dinas: "DINAS CONTOH", Kota: "Banjarbaru",
-		JudulSPPD: "SPD", PALabel: "Pengguna Anggaran",
+		JudulSPPD: "SPD", PALabel: "Pengguna Anggaran", KodeInstansiSurat: "DISPAR",
 	}
 	sp := &entity.Sppd{
 		ID: 1, NomorLengkap: "800/1/DIS/2026", NomorUrut: intPtrDok(1),
@@ -44,7 +44,8 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	r := &entity.SppdRincianBiaya{
 		ID: 1, SPPDID: 1, TanggalLampiran: tgl, TotalBiaya: 250000,
 		PALabel: "Pengguna Anggaran", PANama: "Pejabat PA", PANIP: "197001011990031001",
-		BendaharaNama: "Bendahara Uji", BendaharaNIP: "111",
+		PAPangkatGolongan: stringPtrDokumen("Pangkat PA Uji"),
+		BendaharaNama:     "Bendahara Uji", BendaharaNIP: "111",
 		PenerimaNama: "Budi", PenerimaLabelIdentitas: "NI PPPK Paruh Waktu",
 		PenerimaNomorIdentitas: "199001012020011001",
 		Items: []entity.SppdRincianBiayaItem{
@@ -65,7 +66,12 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "Telah menerima jumlah uang sebesar")
 	require.Contains(t, xml, "Bendahara pengeluaran,")
 	require.Contains(t, xml, "yang menerima,")
-	require.Contains(t, xml, "Di tetapkan sejumlah")
+	require.Contains(t, xml, "Ditetapkan sejumlah")
+	require.NotContains(t, xml, "Di tetapkan sejumlah")
+	require.Contains(t, xml, "Jumlah")
+	require.Contains(t, xml, `<w:gridSpan w:val="2"/>`)
+	require.NotContains(t, xml, "Pangkat PA Uji")
+	require.NotContains(t, xml, "Rp 0")
 	require.Contains(t, xml, "Uang telah dibayar semula")
 	require.Contains(t, xml, "Sisa kurang/lebih")
 	require.Contains(t, xml, "Perhitungan SPD rampung")
@@ -79,9 +85,11 @@ func TestRenderDokumenTahap4(t *testing.T) {
 		JumlahDibayarkan: 1_300_000_000, KotaKwitansi: "Banjarbaru", TanggalKwitansi: tglPtr,
 		BendaharaNama: "Bendahara Uji", BendaharaNIP: "111",
 		PenerimaNama: "Budi", PenerimaLabelIdentitas: "NI PPPK Paruh Waktu",
-		PenerimaNomorIdentitas: "199001012020011001",
-		PALabel:                "Pengguna Anggaran", PANama: "Pejabat PA", PANIP: "197001011990031001",
-		PPTKNama: "PPTK Uji", PPTKNIP: "222", TampilkanKotakParafPPK: true,
+		PenerimaNomorIdentitas:  "199001012020011001",
+		PenerimaPangkatGolongan: stringPtrDokumen("Pangkat Penerima Uji"),
+		PALabel:                 "Pengguna Anggaran", PANama: "Pejabat PA", PANIP: "197001011990031001",
+		PAPangkatGolongan: stringPtrDokumen("Pangkat PA Kwitansi"),
+		PPTKNama:          "PPTK Uji", PPTKNIP: "222", TampilkanKotakParafPPK: true,
 	}
 	data, err = RenderKwitansi(k, inst)
 	require.NoError(t, err)
@@ -98,17 +106,27 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "PPh")
 	require.Contains(t, xml, "Jumlah Dibayarkan")
 	require.Contains(t, xml, "PPK-SKPD")
+	require.Contains(t, xml, "DISPAR")
+	require.Contains(t, xml, "PARAF")
+	require.Contains(t, xml, "Tanggal :")
 	require.Contains(t, xml, "Lunas dibayar")
 	require.Contains(t, xml, "Bendahara Pengeluaran,")
 	require.Contains(t, xml, "Setuju dibayar")
 	require.Contains(t, xml, "Penerima,")
 	require.Contains(t, xml, "Pengguna Anggaran,")
 	require.Contains(t, xml, "Pejabat Pelaksana Teknis Kegiatan,")
+	require.NotContains(t, xml, "Pangkat Penerima Uji")
+	require.NotContains(t, xml, "Pangkat PA Kwitansi")
 	require.NotContains(t, xml, "PEMERINTAH CONTOH")
 	k.TampilkanKotakParafPPK = false
 	data, err = RenderKwitansi(k, inst)
 	require.NoError(t, err)
 	require.NotContains(t, bacaDocumentXML(t, data), "PPK-SKPD")
+	k.PPN = 0
+	k.PPh = 0
+	data, err = RenderKwitansi(k, inst)
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, strings.Count(bacaDocumentXML(t, data), "Rp. -"), 2)
 
 	l := &entity.LaporanPD{
 		ID: 1, SuratTugasID: 10,
@@ -137,10 +155,14 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "IV. Hasil")
 	require.Contains(t, xml, "Budi")
 	require.Contains(t, xml, "Siti")
+	require.Contains(t, xml, "Yang membuat laporan:")
+	require.Contains(t, xml, "(   )")
+	require.NotContains(t, xml, "Analis")
+	require.NotContains(t, xml, "NIP. 199001012020011001")
 	require.Contains(t, xml, "LAMPIRAN FOTO DOKUMENTASI")
 	require.Contains(t, xml, "Foto Rapat 1")
 	require.Contains(t, xml, "Foto Rapat 3")
-	require.GreaterOrEqual(t, strings.Count(xml, `<w:br w:type="page"/>`), 2)
+	require.Equal(t, 1, strings.Count(xml, `<w:br w:type="page"/>`))
 }
 
 func intPtrDok(v int) *int { return &v }

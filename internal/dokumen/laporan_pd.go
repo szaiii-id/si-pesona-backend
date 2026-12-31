@@ -91,55 +91,52 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 	}
 	section("IV. Hasil", hasil)
 
-	// Tanda tangan seluruh peserta.
+	// Daftar peserta yang membuat laporan.
 	peserta := l.PenandatanganPeserta
 	if len(peserta) == 0 && spt != nil {
 		for _, p := range spt.Peserta {
-			peserta = append(peserta, entity.LaporanPenandatangan{
-				PegawaiID: p.PegawaiID, Nama: p.Nama, NIP: p.NIP, Jabatan: p.Jabatan, Urutan: p.Urutan,
-			})
+			peserta = append(peserta, entity.LaporanPenandatangan{Nama: p.Nama})
 		}
 	}
 	if len(peserta) > 0 {
 		doc.AddParagraph(docgen.Paragraph{
-			Runs:        []docgen.Run{{Text: "Penandatangan Laporan", Bold: true, Size: 19, Font: sppdFont}},
+			Runs:        []docgen.Run{{Text: "Yang membuat laporan:", Bold: true, Size: 19, Font: sppdFont}},
 			SpaceBefore: 180,
 			SpaceAfter:  80,
 		})
-		cols := 2
-		rows := make([]docgen.Row, 0, (len(peserta)+cols-1)/cols)
-		for i := 0; i < len(peserta); i += cols {
-			rowCells := make([]docgen.Cell, 0, cols)
-			for j := 0; j < cols; j++ {
-				idx := i + j
-				if idx >= len(peserta) {
-					rowCells = append(rowCells, docgen.Cell{Borderless: true})
-					continue
-				}
-				p := peserta[idx]
-				paras := []docgen.Paragraph{
-					sppdParagraph(strings.TrimSpace(p.Jabatan), false),
-					{ExactLine: 700},
-					sppdParagraph(strings.TrimSpace(p.Nama), true),
-				}
-				if nip := strings.TrimSpace(p.NIP); nip != "" {
-					paras = append(paras, sppdParagraph("NIP. "+FormatNIPIndo(nip), false))
-				}
-				rowCells = append(rowCells, docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: paras})
+		rows := make([]docgen.Row, 0, len(peserta))
+		for idx, p := range peserta {
+			nama := strings.TrimSpace(p.Nama)
+			if nama == "" {
+				nama = fmt.Sprintf("Peserta %d", idx+1)
 			}
-			rows = append(rows, docgen.Row{CantSplit: true, Cells: rowCells})
+			rows = append(rows, docgen.Row{
+				CantSplit: true,
+				Cells: []docgen.Cell{
+					{
+						Borderless: true,
+						VAlign:     "bottom",
+						Paragraphs: []docgen.Paragraph{sppdParagraph(nama, false)},
+					},
+					{
+						Borderless: true,
+						VAlign:     "bottom",
+						Paragraphs: []docgen.Paragraph{sppdParagraph("(   )", false)},
+					},
+				},
+			})
 		}
 		doc.AddTable(docgen.Table{
-			Width: perjalananDocWidth, Columns: []int{4536, 4536},
+			Width: perjalananDocWidth, Columns: []int{6500, 2572},
 			Rows: rows, Border: "none", CellPadding: 60, CellPaddingV: 20,
 		})
 	}
 
 	// Halaman lampiran foto dokumentasi.
 	if len(l.Foto) > 0 {
-		const perPage = 2
+		const perPage = 3
 		maxW := int64(perjalananDocWidth) * 635
-		maxH := int64(2.45 * float64(inchEMU))
+		maxH := int64(2.25 * float64(inchEMU))
 		fotoIndex := 0
 		for start := 0; start < len(l.Foto); start += perPage {
 			end := start + perPage

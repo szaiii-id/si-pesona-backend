@@ -36,7 +36,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	}
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{
-		Top: 1134, Bottom: 1134, Left: 1200, Right: 1200,
+		Top: 1134, Bottom: 1134, Left: perjalananMarginSide, Right: perjalananMarginSide,
 		Header: 400, Footer: 400,
 	}
 	doc.DefaultFont = sppdFont
@@ -56,7 +56,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		sppdParagraph("Tanggal : "+kwitansiDateText(k), false),
 	}
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{3600, 2400, 3072},
+		Width: perjalananDocWidth, Columns: []int{3100, 2872, 3100},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
 				{Paragraphs: left, VAlign: "center"},
@@ -113,6 +113,12 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	doc.AddParagraph(docgen.Paragraph{ExactLine: 140})
 
 	// Tabel pajak kiri + kotak paraf PPK kanan.
+	nilaiPajak := func(n int64) string {
+		if n == 0 {
+			return "Rp. -"
+		}
+		return cuti.FormatRupiah(n)
+	}
 	taxTable := docgen.Table{
 		Width: 5000, Columns: []int{2900, 2100},
 		Rows: []docgen.Row{
@@ -122,7 +128,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 			}},
 			{Cells: []docgen.Cell{
 				sppdCell(sppdParagraph("PPN", false)),
-				sppdCell(sppdParagraph(cuti.FormatRupiah(k.PPN), false)),
+				sppdCell(sppdParagraph(nilaiPajak(k.PPN), false)),
 			}},
 			{Cells: []docgen.Cell{
 				sppdCell(sppdParagraph("Sisa", false)),
@@ -130,7 +136,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 			}},
 			{Cells: []docgen.Cell{
 				sppdCell(sppdParagraph("PPh", false)),
-				sppdCell(sppdParagraph(cuti.FormatRupiah(k.PPh), false)),
+				sppdCell(sppdParagraph(nilaiPajak(k.PPh), false)),
 			}},
 			{Cells: []docgen.Cell{
 				sppdCell(sppdParagraph("Jumlah Dibayarkan", true)),
@@ -141,25 +147,38 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	}
 	rightCell := docgen.Cell{Borderless: true, VAlign: "top"}
 	if k.TampilkanKotakParafPPK {
+		headerParas := []docgen.Paragraph{
+			{
+				Align: "center",
+				Runs:  []docgen.Run{{Text: "PPK-SKPD", Bold: true, Size: 18, Font: sppdFont}},
+			},
+		}
+		if kode := strings.ToUpper(strings.TrimSpace(inst.KodeInstansiSurat)); kode != "" {
+			headerParas = append(headerParas, docgen.Paragraph{
+				Align: "center",
+				Runs:  []docgen.Run{{Text: kode, Size: 16, Font: sppdFont}},
+			})
+		}
+		headerParas = append(headerParas, docgen.Paragraph{
+			Align: "center",
+			Runs:  []docgen.Run{{Text: "PARAF", Bold: true, Size: 16, Font: sppdFont}},
+		})
 		rightCell.Tables = []docgen.Table{{
-			Width: 3600, Columns: []int{1800, 1800},
+			Width: 3872, Columns: []int{1936, 1936},
 			Rows: []docgen.Row{
 				{
-					Height: 280,
+					Height: 420,
 					Cells: []docgen.Cell{{
-						ColSpan: 2,
-						Paragraphs: []docgen.Paragraph{{
-							Align: "center",
-							Runs:  []docgen.Run{{Text: "PPK-SKPD", Bold: true, Size: 18, Font: sppdFont}},
-						}},
-						VAlign: "center",
+						ColSpan:    2,
+						Paragraphs: headerParas,
+						VAlign:     "center",
 					}},
 				},
 				{
-					Height: 800,
+					Height: 1100,
 					Cells: []docgen.Cell{
-						docgen.Cell{Paragraphs: []docgen.Paragraph{sppdParagraph("I", false)}, VAlign: "top"},
-						docgen.Cell{Paragraphs: []docgen.Paragraph{sppdParagraph("II", false)}, VAlign: "top"},
+						{Paragraphs: []docgen.Paragraph{sppdParagraph("I", false)}, VAlign: "top"},
+						{Paragraphs: []docgen.Paragraph{sppdParagraph("II", false)}, VAlign: "top"},
 					},
 				},
 			},
@@ -167,7 +186,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		}}
 	}
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{5200, 3872},
+		Width: perjalananDocWidth, Columns: []int{5000, 4072},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
 				{Borderless: true, VAlign: "top", Tables: []docgen.Table{taxTable}},
@@ -176,32 +195,33 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		}},
 		Border: "none", CellPadding: 0, CellPaddingV: 0,
 	})
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 160})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 180})
 
 	kota := strings.TrimSpace(k.KotaKwitansi)
 	tanggalTT := kwitansiTanggalTandaTerima(k)
 	if kota != "" {
 		tanggalTT = kota + ", " + tanggalTT
 	}
-	doc.AddParagraph(docgen.Paragraph{
-		Align: "right",
-		Runs:  []docgen.Run{{Text: tanggalTT, Size: 18, Font: sppdFont}},
-	})
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 120})
+	tanggalLunas := ""
+	if k.TanggalLunas != nil && !k.TanggalLunas.IsZero() {
+		tanggalLunas = cuti.FormatTanggalIndo(*k.TanggalLunas)
+	}
 
-	signCell := func(prefix, label, nama, extra, identitas string) docgen.Cell {
-		paras := []docgen.Paragraph{}
-		if strings.TrimSpace(prefix) != "" {
-			paras = append(paras, sppdParagraph(prefix, false))
+	namaTebalGarisBawah := func(nama string) docgen.Paragraph {
+		return docgen.Paragraph{
+			Runs: []docgen.Run{{
+				Text: strings.TrimSpace(nama), Bold: true, Underline: true, Size: sppdFontSize, Font: sppdFont,
+			}},
+			Line: 220,
 		}
+	}
+	signCell := func(topLines []docgen.Paragraph, label, nama, identitas string) docgen.Cell {
+		paras := append([]docgen.Paragraph{}, topLines...)
 		paras = append(paras,
 			sppdParagraph(label, false),
 			docgen.Paragraph{ExactLine: 620},
-			sppdParagraph(nama, true),
+			namaTebalGarisBawah(nama),
 		)
-		if strings.TrimSpace(extra) != "" {
-			paras = append(paras, sppdParagraph(extra, false))
-		}
 		if strings.TrimSpace(identitas) != "" {
 			paras = append(paras, sppdParagraph(identitas, false))
 		}
@@ -211,7 +231,16 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	if strings.TrimSpace(k.BendaharaNIP) != "" {
 		bendaharaNIP = "NIP. " + FormatNIPIndo(k.BendaharaNIP)
 	}
-	penerimaCell := signCell("", "Penerima,", k.PenerimaNama, teksOpsional(k.PenerimaPangkatGolongan),
+	bendaharaTop := []docgen.Paragraph{
+		sppdParagraph("Lunas dibayar", false),
+		sppdParagraph("Tanggal : "+tanggalLunas, false),
+	}
+	penerimaTop := []docgen.Paragraph{{
+		Align: "right",
+		Runs:  []docgen.Run{{Text: tanggalTT, Size: 18, Font: sppdFont}},
+		Line:  220,
+	}}
+	penerimaCell := signCell(penerimaTop, "Penerima,", k.PenerimaNama,
 		identitasPegawaiLine(k.PenerimaLabelIdentitas, k.PenerimaNomorIdentitas))
 	paLabel := strings.TrimSpace(k.PALabel)
 	if paLabel == "" {
@@ -229,12 +258,12 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		Width: perjalananDocWidth, Columns: []int{4536, 4536},
 		Rows: []docgen.Row{
 			{Cells: []docgen.Cell{
-				signCell("Lunas dibayar", "Bendahara Pengeluaran,", k.BendaharaNama, "", bendaharaNIP),
+				signCell(bendaharaTop, "Bendahara Pengeluaran,", k.BendaharaNama, bendaharaNIP),
 				penerimaCell,
 			}},
 			{Cells: []docgen.Cell{
-				signCell("Setuju dibayar", paLabel+",", k.PANama, teksOpsional(k.PAPangkatGolongan), paNIP),
-				signCell("", "Pejabat Pelaksana Teknis Kegiatan,", k.PPTKNama, "", pptkNIP),
+				signCell([]docgen.Paragraph{sppdParagraph("Setuju dibayar", false)}, paLabel+",", k.PANama, paNIP),
+				signCell(nil, "Pejabat Pelaksana Teknis Kegiatan,", k.PPTKNama, pptkNIP),
 			}},
 		},
 		Border: "none", CellPadding: 60, CellPaddingV: 20,
