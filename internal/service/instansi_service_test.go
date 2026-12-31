@@ -72,6 +72,9 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 			PejabatAtasJabatan: " Gubernur Kalimantan Selatan ",
 			PejabatAtasNama:    " Gubernur Kalsel ",
 			PejabatAtasNIP:     " 196000000000000001 ",
+			FormulirKepada:     " Yth. BUPATI CONTOH ",
+			FormulirCq:         " Cq. Kepala BKPSDM ",
+			FormulirKotaTujuan: " Contoh ",
 		}, 1)
 		require.NoError(t, err)
 		assert.Equal(t, "DINAS BARU", res.Dinas)
@@ -79,6 +82,9 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 		assert.Equal(t, "Gubernur Kalimantan Selatan", res.PejabatAtasJabatan)
 		assert.Equal(t, "Gubernur Kalsel", res.PejabatAtasNama)
 		assert.Equal(t, "196000000000000001", res.PejabatAtasNIP)
+		assert.Equal(t, "Yth. BUPATI CONTOH", res.FormulirKepada)
+		assert.Equal(t, "Cq. Kepala BKPSDM", res.FormulirCq)
+		assert.Equal(t, "Contoh", res.FormulirKotaTujuan)
 	})
 
 	t.Run("Upload logo PNG lalu baca dan hapus", func(t *testing.T) {
@@ -97,15 +103,26 @@ func TestInstansiService_UpdateAndLogo(t *testing.T) {
 
 		res, err = svc.DeleteLogo(ctx, 1)
 		require.NoError(t, err)
-		assert.True(t, res.HasLogo)
-		assert.True(t, res.IsDefaultLogo)
-		defaultLogo, err := svc.ReadLogo(ctx)
-		require.NoError(t, err)
-		assert.NotEmpty(t, defaultLogo)
+		assert.False(t, res.HasLogo)
+		assert.False(t, res.IsDefaultLogo)
+		logoAfterDelete, err := svc.ReadLogo(ctx)
+		require.Error(t, err)
+		assert.Empty(t, logoAfterDelete)
 	})
 
-	t.Run("Logo default tersedia walau belum upload", func(t *testing.T) {
+	t.Run("Logo kosong tidak fallback ke aset Kalsel", func(t *testing.T) {
 		svcDefault := service.NewInstansiService(&fakeInstansiRepo{data: &entity.PengaturanInstansi{ID: 1}}, dir)
+		res, err := svcDefault.Get(ctx)
+		require.NoError(t, err)
+		assert.False(t, res.HasLogo)
+		assert.False(t, res.IsDefaultLogo)
+		logo, err := svcDefault.ReadLogo(ctx)
+		require.Error(t, err)
+		assert.Empty(t, logo)
+	})
+
+	t.Run("Logo default-kalsel.png tetap dikenali untuk data demo", func(t *testing.T) {
+		svcDefault := service.NewInstansiService(&fakeInstansiRepo{data: &entity.PengaturanInstansi{ID: 1, LogoPath: service.DefaultLogoName}}, dir)
 		res, err := svcDefault.Get(ctx)
 		require.NoError(t, err)
 		assert.True(t, res.HasLogo)

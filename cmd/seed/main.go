@@ -29,7 +29,7 @@ import (
 //	BOOTSTRAP_ADMIN_PASSWORD    - opsional di dev, WAJIB di production
 //	BOOTSTRAP_PEGAWAI_PASSWORD  - opsional di dev, WAJIB di production
 //	APP_ENV                     - "production" | "development" (default: development)
-//	SEED_MODE                   - "admin" | "pegawai" | "all" (default: "all")
+//	SEED_MODE                   - "minimal" | "demo" | "admin" | "pegawai" | "all" (default: "minimal")
 //
 // Seeder idempotent:
 //   - admin   : skip kalau sudah ada admin
@@ -55,20 +55,24 @@ func main() {
 	// ─── 4. Tentukan mode ───
 	mode := os.Getenv("SEED_MODE")
 	if mode == "" {
-		mode = "all"
+		mode = "minimal"
 	}
 	log.Printf("→ Mode seeder: %s", mode)
 
 	// ─── 5. Jalankan sesuai mode ───
 	switch mode {
+	case "minimal":
+		runMinimal(ctx, dbPool, cfg.AppEnv)
+	case "demo":
+		runDemo(ctx, dbPool, cfg.AppEnv)
 	case "admin":
 		runAdminOnly(ctx, dbPool, cfg.AppEnv)
 	case "pegawai":
-		runPegawaiOnly(ctx, dbPool, cfg.AppEnv) // ← DIUBAH: kirim appEnv
+		runPegawaiOnly(ctx, dbPool, cfg.AppEnv)
 	case "all":
 		runAll(ctx, dbPool, cfg.AppEnv)
 	default:
-		log.Fatalf("FATAL: SEED_MODE tidak dikenal: %q (pilih: admin | pegawai | all)", mode)
+		log.Fatalf("FATAL: SEED_MODE tidak dikenal: %q (pilih: minimal | demo | admin | pegawai | all)", mode)
 	}
 
 	log.Println("✓ Seeder selesai. Keluar.")
@@ -93,6 +97,28 @@ func runPegawaiOnly(ctx context.Context, db *pgxpool.Pool, appEnv string) {
 		log.Fatalf("FATAL: import pegawai gagal: %v", err)
 	}
 	log.Println("✓ Import pegawai selesai.")
+}
+
+func runMinimal(ctx context.Context, db *pgxpool.Pool, appEnv string) {
+	log.Println("→ Menjalankan seeder minimal (admin + master netral)...")
+	if err := seeder.SeedMinimal(ctx, db, appEnv); err != nil {
+		log.Fatalf("FATAL: seeder minimal gagal: %v", err)
+	}
+	log.Println("✓ Seeder minimal selesai.")
+}
+
+func runDemo(ctx context.Context, db *pgxpool.Pool, appEnv string) {
+	log.Println("→ Menjalankan seeder demo Dinas Pariwisata Kalsel...")
+	if err := seeder.SeedDemoInstansi(ctx, db); err != nil {
+		log.Fatalf("FATAL: seeder demo instansi gagal: %v", err)
+	}
+	if err := seeder.SeedAdminBootstrap(ctx, db, appEnv); err != nil {
+		log.Fatalf("FATAL: seeder admin demo gagal: %v", err)
+	}
+	if err := seeder.SeedPegawaiDinasPariwisata(ctx, db, appEnv); err != nil {
+		log.Fatalf("FATAL: seeder pegawai demo gagal: %v", err)
+	}
+	log.Println("✓ Seeder demo selesai.")
 }
 
 func runAll(ctx context.Context, db *pgxpool.Pool, appEnv string) {

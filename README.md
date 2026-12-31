@@ -71,12 +71,24 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Paraf hierarki di surat mengikuti hierarki satuan kerja pengaju.
 - Label jabatan di surat dan formulir diambil dari data, bukan hardcode.
 
+## Mode Seeder (White-Label)
+
+- `SEED_MODE=minimal` (default): admin awal + master netral; `pengaturan_instansi` dinetralkan hanya jika masih persis bawaan migrasi (belum dikustomisasi). Cocok untuk instalasi instansi baru.
+- `SEED_MODE=demo`: mengisi kop/logo/tujuan Dinas Pariwisata Kalsel + admin + 75 pegawai demo.
+- `SEED_MODE=admin`, `pegawai`, `all`: mode lama tetap tersedia untuk kompatibilitas.
+
+Instalasi baru tanpa logo Kalsel:
+```bash
+SEED_MODE=minimal BOOTSTRAP_ADMIN_NIP=... BOOTSTRAP_ADMIN_NAMA="..." BOOTSTRAP_ADMIN_PASSWORD=... go run ./cmd/seed
+```
+Jika logo kosong/dihapus, dokumen tampil tanpa logo (tidak fallback ke logo Kalsel). Logo Kalsel hanya dipakai bila `logo_path = default-kalsel.png` (seed demo / data lama).
+
 ## Menjalankan Lokal
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
-docker compose --profile tools run --rm seed
+SEED_MODE=demo docker compose --profile tools run --rm seed
 go run ./cmd/api
 ```
 
@@ -85,7 +97,7 @@ Atau tanpa Docker untuk aplikasi:
 ```bash
 docker compose up -d postgres gotenberg
 migrate -path migrations -database "$DATABASE_URL" up
-SEED_MODE=all go run ./cmd/seed
+SEED_MODE=demo go run ./cmd/seed
 go run ./cmd/api
 ```
 

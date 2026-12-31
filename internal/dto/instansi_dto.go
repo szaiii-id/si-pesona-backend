@@ -15,6 +15,9 @@ type UpdateInstansiRequest struct {
 	PejabatAtasJabatan   string `json:"pejabat_atas_jabatan" validate:"omitempty,max=200"`
 	PejabatAtasNama      string `json:"pejabat_atas_nama" validate:"omitempty,max=150"`
 	PejabatAtasNIP       string `json:"pejabat_atas_nip" validate:"omitempty,max=50"`
+	FormulirKepada       string `json:"formulir_kepada" validate:"omitempty,max=300"`
+	FormulirCq           string `json:"formulir_cq" validate:"omitempty,max=300"`
+	FormulirKotaTujuan   string `json:"formulir_kota_tujuan" validate:"omitempty,max=150"`
 }
 
 type InstansiResponse struct {
@@ -31,6 +34,9 @@ type InstansiResponse struct {
 	PejabatAtasJabatan   string     `json:"pejabat_atas_jabatan"`
 	PejabatAtasNama      string     `json:"pejabat_atas_nama"`
 	PejabatAtasNIP       string     `json:"pejabat_atas_nip"`
+	FormulirKepada       string     `json:"formulir_kepada"`
+	FormulirCq           string     `json:"formulir_cq"`
+	FormulirKotaTujuan   string     `json:"formulir_kota_tujuan"`
 	HasLogo              bool       `json:"has_logo"`
 	IsDefaultLogo        bool       `json:"is_default_logo"`
 	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`

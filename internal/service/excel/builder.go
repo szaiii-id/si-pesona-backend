@@ -168,20 +168,20 @@ func BuildTemplateFile(ref dto.ReferensiData) (*excelize.File, error) {
 
 	// Baris contoh
 	contoh := []any{
-		"196812251998031004",
-		"Iwan Fitriady",
+		"199001012020011001",
+		"Contoh Pegawai",
 		"",
-		"SH, MH",
-		"Iwan",
+		"",
+		"Contoh",
 		"Aktif",
-		"Ilmu Hukum",
-		"IV/d",
-		"2026-02-01",
-		"800/SK-GOL/2026",
-		"Kepala Dinas Pariwisata",
-		"Dinas Pariwisata",
-		"2025-10-13",
-		"800/SK-JAB/2025",
+		"Pendidikan Terakhir",
+		"III/a",
+		"2020-01-01",
+		"800/SK-GOL/2020",
+		"Jabatan Contoh",
+		"Satuan Kerja Contoh",
+		"2020-01-01",
+		"800/SK-JAB/2020",
 	}
 	for colIdx, val := range contoh {
 		cell, _ := excelize.CoordinatesToCellName(colIdx+1, DataStartRow)

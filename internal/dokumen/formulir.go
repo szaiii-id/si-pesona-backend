@@ -25,23 +25,32 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 
 	tanggalSurat := cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat)
 	doc.AddParagraph(docgen.Paragraph{
-		Runs:  []docgen.Run{{Text: fmt.Sprintf("%s, %s", instansi.Kota, tanggalSurat), Size: 18}},
+		Runs:  []docgen.Run{{Text: tanggalDenganKota(instansi.Kota, tanggalSurat), Size: 18}},
 		Align: "right",
 		Line:  200,
 	})
-	headIndent := 5600
-	for _, line := range []string{
-		"Kepada :",
-		"Yth. GUBERNUR KALIMANTAN SELATAN",
-		"Cq. Kepala BKD Prov. Kalsel",
-		"Di –",
-		"Banjarbaru",
-	} {
-		doc.AddParagraph(docgen.Paragraph{
-			Runs:       []docgen.Run{{Text: line, Size: 18}},
-			IndentLeft: headIndent,
-			Line:       200,
-		})
+	tujuanKepada := strings.TrimSpace(instansi.FormulirKepada)
+	tujuanCq := strings.TrimSpace(instansi.FormulirCq)
+	tujuanKota := strings.TrimSpace(instansi.FormulirKotaTujuan)
+	if tujuanKepada != "" || tujuanCq != "" || tujuanKota != "" {
+		headLines := []string{"Kepada :"}
+		if tujuanKepada != "" {
+			headLines = append(headLines, tujuanKepada)
+		}
+		if tujuanCq != "" {
+			headLines = append(headLines, tujuanCq)
+		}
+		if tujuanKota != "" {
+			headLines = append(headLines, "Di –", tujuanKota)
+		}
+		headIndent := 5600
+		for _, line := range headLines {
+			doc.AddParagraph(docgen.Paragraph{
+				Runs:       []docgen.Run{{Text: line, Size: 18}},
+				IndentLeft: headIndent,
+				Line:       200,
+			})
+		}
 	}
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: "FORMULIR PERMINTAAN DAN PEMBERIAN CUTI", Bold: true, Size: 28}},

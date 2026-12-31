@@ -48,6 +48,7 @@ type pengajuanCutiService struct {
 	hariLiburRepo repository.HariLiburRepository
 	lampiranRepo  repository.LampiranCutiRepository
 	uploadDir     string
+	instansi      InstansiProvider
 }
 
 type PengajuanCutiOption func(*pengajuanCutiService)
@@ -61,6 +62,10 @@ func WithLampiranSupport(repo repository.LampiranCutiRepository, uploadDir strin
 		s.lampiranRepo = repo
 		s.uploadDir = uploadDir
 	}
+}
+
+func WithInstansiProvider(provider InstansiProvider) PengajuanCutiOption {
+	return func(s *pengajuanCutiService) { s.instansi = provider }
 }
 
 // ==========================================
@@ -554,7 +559,7 @@ func (s *pengajuanCutiService) enrichResponse(
 		AlamatSelamaCuti:  p.AlamatSelamaCuti,
 		TeleponSelamaCuti: p.TeleponSelamaCuti,
 		NomorUrutSurat:    p.NomorUrutSurat,
-		NomorSuratLengkap: s.formatNomorSurat(p.NomorUrutSurat, p.TanggalSurat.Year()),
+		NomorSuratLengkap: s.formatNomorSurat(ctx, p.NomorUrutSurat, p.TanggalSurat.Year()),
 		TanggalSurat:      p.TanggalSurat.Format("2006-01-02"),
 		Status:            p.Status,
 		CreatedAt:         p.CreatedAt.Format("2006-01-02 15:04:05"),
@@ -874,16 +879,33 @@ func (s *pengajuanCutiService) Delete(ctx context.Context, id, deletedBy int) er
 // ==========================================
 // 12. HELPER: FORMAT NOMOR SURAT
 // ==========================================
-func (s *pengajuanCutiService) formatNomorSurat(nomorUrut string, tahun int) string {
-	const kodeKlasifikasi = "800.1.11.4"
-	const kodeInstansi = "Dispar"
+func (s *pengajuanCutiService) formatNomorSurat(ctx context.Context, nomorUrut string, tahun int) string {
+	kodeKlasifikasi := ""
+	kodeInstansi := ""
+	if s.instansi != nil {
+		if instansi, err := s.instansi.GetEntity(ctx); err == nil && instansi != nil {
+			kodeKlasifikasi = strings.TrimSpace(instansi.KodeKlasifikasiSurat)
+			kodeInstansi = strings.TrimSpace(instansi.KodeInstansiSurat)
+		}
+	}
+	return formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut, tahun)
+}
 
-	nomorDisplay := nomorUrut
+func formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut string, tahun int) string {
+	nomorDisplay := strings.TrimSpace(nomorUrut)
 	if nomorDisplay == "" {
 		nomorDisplay = "..........."
 	}
-
-	return fmt.Sprintf("%s/ %s/%s/%d", kodeKlasifikasi, nomorDisplay, kodeInstansi, tahun)
+	parts := make([]string, 0, 4)
+	if v := strings.TrimSpace(kodeKlasifikasi); v != "" {
+		parts = append(parts, v)
+	}
+	parts = append(parts, nomorDisplay)
+	if v := strings.TrimSpace(kodeInstansi); v != "" {
+		parts = append(parts, v)
+	}
+	parts = append(parts, fmt.Sprintf("%d", tahun))
+	return strings.Join(parts, "/")
 }
 
 // ==========================================

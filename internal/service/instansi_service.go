@@ -75,8 +75,11 @@ func (s *instansiService) toResponse(i *entity.PengaturanInstansi) *dto.Instansi
 		PejabatAtasJabatan:   i.PejabatAtasJabatan,
 		PejabatAtasNama:      i.PejabatAtasNama,
 		PejabatAtasNIP:       i.PejabatAtasNIP,
-		HasLogo:              true,
-		IsDefaultLogo:        i.LogoPath == "" || i.LogoPath == DefaultLogoName,
+		FormulirKepada:       i.FormulirKepada,
+		FormulirCq:           i.FormulirCq,
+		FormulirKotaTujuan:   i.FormulirKotaTujuan,
+		HasLogo:              i.LogoPath != "",
+		IsDefaultLogo:        i.LogoPath == DefaultLogoName,
 		LogoUpdatedAt:        i.LogoUpdatedAt,
 		UpdatedAt:            i.UpdatedAt,
 	}
@@ -123,11 +126,11 @@ func (s *instansiService) Update(ctx context.Context, req *dto.UpdateInstansiReq
 	i.KodeKlasifikasiSurat = strings.TrimSpace(req.KodeKlasifikasiSurat)
 	i.KodeInstansiSurat = strings.TrimSpace(req.KodeInstansiSurat)
 	i.PejabatAtasJabatan = strings.TrimSpace(req.PejabatAtasJabatan)
-	if i.PejabatAtasJabatan == "" {
-		i.PejabatAtasJabatan = "Gubernur Kalimantan Selatan / Sekretaris Daerah"
-	}
 	i.PejabatAtasNama = strings.TrimSpace(req.PejabatAtasNama)
 	i.PejabatAtasNIP = strings.TrimSpace(req.PejabatAtasNIP)
+	i.FormulirKepada = strings.TrimSpace(req.FormulirKepada)
+	i.FormulirCq = strings.TrimSpace(req.FormulirCq)
+	i.FormulirKotaTujuan = strings.TrimSpace(req.FormulirKotaTujuan)
 
 	if err := s.repo.Update(ctx, i, updatedBy); err != nil {
 		return nil, mapInstansiError(err)
@@ -233,7 +236,10 @@ func (s *instansiService) ReadLogo(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if i.LogoPath == "" || i.LogoPath == DefaultLogoName {
+	if i.LogoPath == "" {
+		return nil, apperror.ErrNotFound
+	}
+	if i.LogoPath == DefaultLogoName {
 		return assets.LogoKalsel, nil
 	}
 	data, err := os.ReadFile(filepath.Join(s.logoDir(), filepath.Base(i.LogoPath)))

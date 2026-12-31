@@ -16,6 +16,9 @@ type PengaturanInstansi struct {
 	PejabatAtasJabatan   string     `json:"pejabat_atas_jabatan"`
 	PejabatAtasNama      string     `json:"pejabat_atas_nama"`
 	PejabatAtasNIP       string     `json:"pejabat_atas_nip"`
+	FormulirKepada       string     `json:"formulir_kepada"`
+	FormulirCq           string     `json:"formulir_cq"`
+	FormulirKotaTujuan   string     `json:"formulir_kota_tujuan"`
 	LogoPath             string     `json:"-"`
 	LogoMime             string     `json:"-"`
 	LogoUpdatedAt        *time.Time `json:"logo_updated_at,omitempty"`

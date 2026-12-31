@@ -9,7 +9,7 @@ import (
 	"si-pesona-backend/internal/entity"
 )
 
-const defaultPejabatAtasJabatan = "Gubernur Kalimantan Selatan / Sekretaris Daerah"
+const defaultPejabatAtasJabatan = "Pejabat Yang Berwenang"
 
 type pejabatTTD struct {
 	Jabatan string

@@ -173,7 +173,7 @@ func RenderSurat(data *Data, instansi *entity.PengaturanInstansi, logo []byte) (
 		jabatanBerwenang = "KEPALA DINAS"
 	}
 	sigParagraphs := []docgen.Paragraph{
-		left(fmt.Sprintf("%s, %s", instansi.Kota, cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat)), 22, false),
+		left(tanggalDenganKota(instansi.Kota, cuti.FormatTanggalIndo(data.Pengajuan.TanggalSurat)), 22, false),
 		left(strings.ToUpper(jabatanBerwenang)+",", 22, false),
 		{SpaceAfter: 500},
 	}

@@ -72,8 +72,9 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-sipesona_dev}:${POSTGRES_PASSWORD:-sipesona04!}@postgres:5432/${POSTGRES_DB:-sipesona_dev}?sslmode=disable
       APP_ENV: ${APP_ENV:-development}
-      SEED_MODE: ${SEED_MODE:-admin}
-      BOOTSTRAP_ADMIN_NIP: ${BOOTSTRAP_ADMIN_NIP:-196812251998031004}
+      SEED_MODE: ${SEED_MODE:-minimal}
+      BOOTSTRAP_ADMIN_NIP: ${BOOTSTRAP_ADMIN_NIP:-}
+      BOOTSTRAP_ADMIN_NAMA: ${BOOTSTRAP_ADMIN_NAMA:-}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-sipesona01}
     entrypoint: ["/app/seed"]
 
