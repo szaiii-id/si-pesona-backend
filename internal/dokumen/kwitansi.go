@@ -66,7 +66,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		}},
 		Border: "none", CellPadding: 20, CellPaddingV: 10,
 	})
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 160})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 240})
 
 	// Identitas transaksi.
 	valueCell := func(paras ...docgen.Paragraph) docgen.Cell {
@@ -108,9 +108,9 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	}})
 	doc.AddTable(docgen.Table{
 		Width: perjalananDocWidth, Columns: []int{2600, 180, 6292},
-		Rows: bodyRows, Border: "none", CellPadding: 40, CellPaddingV: 25,
+		Rows: bodyRows, Border: "none", CellPadding: 40, CellPaddingV: 70,
 	})
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 140})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 200})
 
 	// Tabel pajak kiri + kotak paraf PPK kanan.
 	nilaiPajak := func(n int64) string {
@@ -120,7 +120,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		return cuti.FormatRupiah(n)
 	}
 	taxTable := docgen.Table{
-		Width: 5000, Columns: []int{2900, 2100},
+		Width: 4850, Columns: []int{2800, 2050},
 		Rows: []docgen.Row{
 			{Cells: []docgen.Cell{
 				sppdCell(sppdParagraph("Jumlah Uang", false)),
@@ -186,10 +186,11 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		}}
 	}
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{5000, 4072},
+		Width: perjalananDocWidth, Columns: []int{4850, 350, 3872},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
 				{Borderless: true, VAlign: "top", Tables: []docgen.Table{taxTable}},
+				{Borderless: true, VAlign: "top"},
 				rightCell,
 			},
 		}},
@@ -254,16 +255,31 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	if strings.TrimSpace(k.PPTKNIP) != "" {
 		pptkNIP = "NIP. " + FormatNIPIndo(k.PPTKNIP)
 	}
+	bottomLeft := signCell([]docgen.Paragraph{sppdParagraph("Setuju dibayar", false)}, paLabel+",", k.PANama, paNIP)
+	bottomRight := signCell(nil, "Pejabat Pelaksana Teknis Kegiatan,", k.PPTKNama, pptkNIP)
+	topLeft := signCell(bendaharaTop, "Bendahara Pengeluaran,", k.BendaharaNama, bendaharaNIP)
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{4536, 4536},
+		Width: perjalananDocWidth, Columns: []int{4200, 672, 4200},
 		Rows: []docgen.Row{
 			{Cells: []docgen.Cell{
-				signCell(bendaharaTop, "Bendahara Pengeluaran,", k.BendaharaNama, bendaharaNIP),
+				topLeft,
+				{Borderless: true},
 				penerimaCell,
 			}},
+			{
+				Height:     300,
+				Borderless: true,
+				CantSplit:  true,
+				Cells: []docgen.Cell{{
+					ColSpan:    3,
+					Borderless: true,
+					Paragraphs: []docgen.Paragraph{{}},
+				}},
+			},
 			{Cells: []docgen.Cell{
-				signCell([]docgen.Paragraph{sppdParagraph("Setuju dibayar", false)}, paLabel+",", k.PANama, paNIP),
-				signCell(nil, "Pejabat Pelaksana Teknis Kegiatan,", k.PPTKNama, pptkNIP),
+				bottomLeft,
+				{Borderless: true},
+				bottomRight,
 			}},
 		},
 		Border: "none", CellPadding: 60, CellPaddingV: 20,

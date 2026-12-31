@@ -112,6 +112,7 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 			}
 			rows = append(rows, docgen.Row{
 				CantSplit: true,
+				Height:    500,
 				Cells: []docgen.Cell{
 					{
 						Borderless: true,
@@ -121,13 +122,17 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 					{
 						Borderless: true,
 						VAlign:     "bottom",
-						Paragraphs: []docgen.Paragraph{sppdParagraph("(   )", false)},
+						Paragraphs: []docgen.Paragraph{{
+							Align: "right",
+							Runs:  []docgen.Run{{Text: "(               )", Size: sppdFontSize, Font: sppdFont}},
+							Line:  220,
+						}},
 					},
 				},
 			})
 		}
 		doc.AddTable(docgen.Table{
-			Width: perjalananDocWidth, Columns: []int{6500, 2572},
+			Width: perjalananDocWidth, Columns: []int{5200, 3872},
 			Rows: rows, Border: "none", CellPadding: 60, CellPaddingV: 20,
 		})
 	}
@@ -147,7 +152,7 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 			doc.AddParagraph(docgen.Paragraph{
 				Runs:       []docgen.Run{{Text: "LAMPIRAN FOTO DOKUMENTASI", Bold: true, Size: 22, Font: sppdFont}},
 				Align:      "center",
-				SpaceAfter: 140,
+				SpaceAfter: 240,
 			})
 			for _, f := range l.Foto[start:end] {
 				fotoIndex++

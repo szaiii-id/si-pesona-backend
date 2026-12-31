@@ -49,7 +49,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 	if tglLampiran == "" {
 		tglLampiran = "-"
 	}
-	doc.AddParagraph(docgen.Paragraph{Runs: []docgen.Run{{Text: "Tanggal : " + tglLampiran, Size: 18, Font: sppdFont}}, SpaceAfter: 100})
+	doc.AddParagraph(docgen.Paragraph{Runs: []docgen.Run{{Text: "Tanggal : " + tglLampiran, Size: 18, Font: sppdFont}}, SpaceAfter: 200})
 
 	// Tabel 4 kolom: No | Perincian biaya (Rp) | Jumlah (Rp) | Keterangan.
 	cols := []int{640, 3550, 2200, 2682}
@@ -118,13 +118,13 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		Border: "grid", CellPadding: 80, CellPaddingV: 35,
 	})
 
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 120})
 	doc.AddParagraph(docgen.Paragraph{
-		Runs:  []docgen.Run{{Text: "Terbilang : " + cuti.TerbilangRupiah(r.TotalBiaya), Italic: true, Size: 18, Font: sppdFont}},
-		Align: "left",
-		Line:  220,
+		Runs:        []docgen.Run{{Text: "Terbilang : " + cuti.TerbilangRupiah(r.TotalBiaya), Italic: true, Size: 18, Font: sppdFont}},
+		Align:       "left",
+		Line:        220,
+		SpaceBefore: 200,
+		SpaceAfter:  220,
 	})
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 180})
 
 	tglTT := r.TanggalLampiran
 	if r.TanggalTandaTerima != nil && !r.TanggalTandaTerima.IsZero() {
@@ -143,7 +143,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		sppdParagraph("Telah dibayar sejumlah", false),
 		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
 		sppdParagraph("Bendahara pengeluaran,", false),
-		{ExactLine: 560},
+		{ExactLine: perjalananSignSpace},
 		sppdParagraph(strings.TrimSpace(r.BendaharaNama), true),
 	}
 	if nip := strings.TrimSpace(r.BendaharaNIP); nip != "" {
@@ -162,7 +162,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		sppdParagraph("Telah menerima jumlah uang sebesar", false),
 		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
 		sppdParagraph("yang menerima,", false),
-		docgen.Paragraph{ExactLine: 560},
+		docgen.Paragraph{ExactLine: perjalananSignSpace},
 		sppdParagraph(strings.TrimSpace(r.PenerimaNama), true),
 		sppdParagraph(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false),
 	)
@@ -175,6 +175,14 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 			},
 		}},
 		Border: "none", CellPadding: 40, CellPaddingV: 10,
+	})
+
+	doc.AddParagraph(docgen.Paragraph{
+		SpaceBefore:      200,
+		SpaceAfter:       200,
+		ExactLine:        20,
+		BottomBorderThin: true,
+		BorderSpace:      -1,
 	})
 
 	uangSemulaText := "-"
@@ -193,7 +201,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 	}
 	paLines := []docgen.Paragraph{
 		sppdParagraph("Pengguna anggaran,", false),
-		{ExactLine: 560},
+		{ExactLine: perjalananSignSpace},
 		sppdParagraph(strings.TrimSpace(r.PANama), true),
 	}
 	if nip := strings.TrimSpace(r.PANIP); nip != "" {

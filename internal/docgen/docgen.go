@@ -23,19 +23,20 @@ type Margins struct {
 }
 
 type Paragraph struct {
-	Runs         []Run
-	Align        string
-	SpaceBefore  int
-	SpaceAfter   int
-	Line         int // 240 = single
-	ExactLine    int // twips, lineRule="exact"
-	IndentLeft   int
-	FirstLine    int
-	Hanging      int
-	KeepNext     bool
-	BottomBorder bool
-	BorderSpace  int // jarak teks ke border bawah (pt); default 4
-	Shading      string
+	Runs             []Run
+	Align            string
+	SpaceBefore      int
+	SpaceAfter       int
+	Line             int // 240 = single
+	ExactLine        int // twips, lineRule="exact"
+	IndentLeft       int
+	FirstLine        int
+	Hanging          int
+	KeepNext         bool
+	BottomBorder     bool
+	BottomBorderThin bool
+	BorderSpace      int // jarak teks ke border bawah (pt); default 4
+	Shading          string
 }
 
 type Run struct {
@@ -228,14 +229,20 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 	if p.KeepNext {
 		b.WriteString("<w:keepNext/>")
 	}
-	if p.BottomBorder {
+	if p.BottomBorder || p.BottomBorderThin {
 		space := p.BorderSpace
 		if space == 0 {
 			space = 4
 		} else if space < 0 {
 			space = 0
 		}
-		fmt.Fprintf(&b, `<w:pBdr><w:bottom w:val="double" w:sz="6" w:space="%d" w:color="000000"/></w:pBdr>`, space)
+		val := "double"
+		size := 6
+		if p.BottomBorderThin {
+			val = "single"
+			size = 4
+		}
+		fmt.Fprintf(&b, `<w:pBdr><w:bottom w:val="%s" w:sz="%d" w:space="%d" w:color="000000"/></w:pBdr>`, val, size, space)
 	}
 	if p.Shading != "" {
 		fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(p.Shading))
