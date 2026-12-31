@@ -76,6 +76,7 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "Sisa kurang/lebih")
 	require.Contains(t, xml, "Perhitungan SPD rampung")
 	require.Contains(t, xml, "Pengguna anggaran")
+	require.Contains(t, xml, `<w:bottom w:val="single" w:sz="4"`)
 
 	k := &entity.Kwitansi{
 		ID: 1, TahunAnggaran: 2026, KodeRekening: "5.1.02.01", KodeSubKegiatan: "1.01.02",
@@ -156,7 +157,7 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "Budi")
 	require.Contains(t, xml, "Siti")
 	require.Contains(t, xml, "Yang membuat laporan:")
-	require.Contains(t, xml, "(   )")
+	require.Contains(t, xml, "(               )")
 	require.NotContains(t, xml, "Analis")
 	require.NotContains(t, xml, "NIP. 199001012020011001")
 	require.Contains(t, xml, "LAMPIRAN FOTO DOKUMENTASI")
@@ -166,3 +167,9 @@ func TestRenderDokumenTahap4(t *testing.T) {
 }
 
 func intPtrDok(v int) *int { return &v }
+
+func TestIdentitasPegawaiLineNIPBertitik(t *testing.T) {
+	require.Equal(t, "NIP. 19900101 202001 1 001", identitasPegawaiLine("NIP", "199001012020011001"))
+	require.Equal(t, "NIP. 19900101 202001 1 001", identitasPegawaiLine("NIP.", "199001012020011001"))
+	require.Equal(t, "NI PPPK Paruh Waktu 19900101 202001 1 001", identitasPegawaiLine("NI PPPK Paruh Waktu", "199001012020011001"))
+}

@@ -265,7 +265,7 @@ func addKopSPT(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo [
 	})
 	doc.AddParagraph(docgen.Paragraph{
 		SpaceBefore:  60,
-		SpaceAfter:   280,
+		SpaceAfter:   140,
 		ExactLine:    20,
 		BottomBorder: true,
 		BorderSpace:  -1,

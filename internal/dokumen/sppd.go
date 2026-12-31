@@ -14,8 +14,8 @@ const (
 	sppdMarginSide  = 1417 // 25 mm
 	sppdMarginTB    = 794
 	sppdTableWidth  = 9072
-	sppdRowNoWidth  = 680
-	sppdRowLblWidth = 3650
+	sppdRowNoWidth  = 560
+	sppdRowLblWidth = 3600
 	sppdRowValWidth = sppdTableWidth - sppdRowNoWidth - sppdRowLblWidth
 	sppdFontSize    = 18
 )
@@ -180,44 +180,35 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 
 	// Pojok kanan atas: Lembar Ke / Kode No. / Nomor.
 	topRows := []docgen.Row{
-		{
-			Cells: []docgen.Cell{
-				sppdCell(sppdParagraph("Lembar Ke", false)),
-				sppdCell(sppdParagraph(":", false)),
-				sppdCell(sppdParagraph(strings.TrimSpace(s.LembarKe), false)),
-			},
-		},
-		{
-			Cells: []docgen.Cell{
-				sppdCell(sppdParagraph("Kode No.", false)),
-				sppdCell(sppdParagraph(":", false)),
-				sppdCell(sppdParagraph(strings.TrimSpace(s.KodeKlasifikasi), false)),
-			},
-		},
-		{
-			Cells: []docgen.Cell{
-				sppdCell(sppdParagraph("Nomor", false)),
-				sppdCell(sppdParagraph(":", false)),
-				sppdCell(sppdParagraph(strings.TrimSpace(s.NomorLengkap), false)),
-			},
-		},
+		{Cells: []docgen.Cell{
+			sppdCell(sppdParagraph("Lembar Ke :", false)),
+			sppdCell(sppdParagraph(strings.TrimSpace(s.LembarKe), false)),
+		}},
+		{Cells: []docgen.Cell{
+			sppdCell(sppdParagraph("Kode No. :", false)),
+			sppdCell(sppdParagraph(strings.TrimSpace(s.KodeKlasifikasi), false)),
+		}},
+		{Cells: []docgen.Cell{
+			sppdCell(sppdParagraph("Nomor :", false)),
+			sppdCell(sppdParagraph(strings.TrimSpace(s.NomorLengkap), false)),
+		}},
 	}
 	doc.AddTable(docgen.Table{
 		Width:        3900,
-		Columns:      []int{1000, 160, 2740},
+		Columns:      []int{1500, 2400},
 		Rows:         topRows,
 		Border:       "none",
 		Align:        "right",
 		CellPadding:  20,
-		CellPaddingV: 10,
+		CellPaddingV: 15,
 	})
 
 	judul := judulSppd(instansi)
 	doc.AddParagraph(docgen.Paragraph{
 		Runs:        []docgen.Run{{Text: judul, Bold: true, Size: 24, Font: sppdFont}},
 		Align:       "center",
-		SpaceBefore: 80,
-		SpaceAfter:  160,
+		SpaceBefore: 200,
+		SpaceAfter:  200,
 	})
 
 	// Butir 1
@@ -332,7 +323,7 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		labelTTD = "Pengguna Anggaran"
 	}
 	signature = append(signature, sppdParagraph(labelTTD+",", false))
-	signature = append(signature, docgen.Paragraph{ExactLine: 560})
+	signature = append(signature, docgen.Paragraph{ExactLine: perjalananSignSpace})
 	signature = append(signature, docgen.Paragraph{
 		Runs: []docgen.Run{{
 			Text: strings.TrimSpace(s.PenandatanganNama), Bold: true, Size: sppdFontSize, Font: sppdFont,
@@ -351,6 +342,7 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 
 	blankCell := docgen.Cell{Borderless: true}
 	signCell := docgen.Cell{Borderless: true, VAlign: "top", Paragraphs: signature}
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 240})
 	doc.AddTable(docgen.Table{
 		Width:        sppdTableWidth,
 		Columns:      []int{4600, sppdTableWidth - 4600},

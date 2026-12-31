@@ -97,8 +97,9 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 	require.Contains(t, xml, "PEMERINTAH PROVINSI CONTOH")
 	require.Contains(t, xml, "DINAS CONTOH")
 	require.Contains(t, xml, "SURAT PERINTAH PERJALANAN DINAS (SPD)")
-	require.Contains(t, xml, "Lembar Ke")
-	require.Contains(t, xml, "Kode No.")
+	require.Contains(t, xml, "Lembar Ke :")
+	require.Contains(t, xml, "Kode No. :")
+	require.Contains(t, xml, "Nomor :")
 	require.Contains(t, xml, "000.1.2.3/1970/Dispar/2026")
 	require.NotContains(t, xml, "/SPPD/")
 
