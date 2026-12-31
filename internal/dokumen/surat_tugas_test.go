@@ -118,8 +118,11 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 	if penutup == "" {
 		t.Fatal("paragraf penutup tidak ditemukan")
 	}
-	if !strings.Contains(penutup, `w:left="0"`) || !strings.Contains(penutup, `w:firstLine="2040"`) {
-		t.Fatal("penutup harus memakai left=0 dan firstLine=2040 (36 mm)")
+	if !strings.Contains(penutup, `w:left="0"`) || !strings.Contains(penutup, `w:firstLine="720"`) {
+		t.Fatal("penutup harus memakai left=0 dan firstLine=720 (12,7 mm)")
+	}
+	if !strings.Contains(penutup, `<w:jc w:val="left"/>`) || strings.Contains(penutup, `<w:jc w:val="both"/>`) {
+		t.Fatal("alignment penutup harus left")
 	}
 	if !strings.Contains(penutup, `w:before="300"`) || !strings.Contains(penutup, `w:after="380"`) {
 		t.Fatal("spacing penutup harus before=300 dan after=380")
