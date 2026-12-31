@@ -56,6 +56,7 @@ const suratTugasSelect = `
 		s.perihal,
 		s.dasar,
 		s.untuk,
+		s.untuk_items,
 		s.tujuan_daerah,
 		s.tempat_tujuan,
 		s.tanggal_mulai,
@@ -78,9 +79,10 @@ const suratTugasSelect = `
 
 func scanSuratTugas(row pgx.Row) (*entity.SuratTugas, error) {
 	var (
-		st       entity.SuratTugas
-		dasarRaw []byte
-		parafRaw []byte
+		st            entity.SuratTugas
+		dasarRaw      []byte
+		untukItemsRaw []byte
+		parafRaw      []byte
 	)
 	err := row.Scan(
 		&st.ID,
@@ -92,6 +94,7 @@ func scanSuratTugas(row pgx.Row) (*entity.SuratTugas, error) {
 		&st.Perihal,
 		&dasarRaw,
 		&st.Untuk,
+		&untukItemsRaw,
 		&st.TujuanDaerah,
 		&st.TempatTujuan,
 		&st.TanggalMulai,
@@ -120,6 +123,21 @@ func scanSuratTugas(row pgx.Row) (*entity.SuratTugas, error) {
 	}
 	if st.Dasar == nil {
 		st.Dasar = []string{}
+	}
+	if len(untukItemsRaw) > 0 {
+		if err := json.Unmarshal(untukItemsRaw, &st.UntukItems); err != nil {
+			return nil, fmt.Errorf("gagal membaca poin untuk surat tugas: %w", err)
+		}
+	}
+	if st.UntukItems == nil {
+		st.UntukItems = []string{}
+	}
+	if len(st.UntukItems) == 0 {
+		if legacy := strings.TrimSpace(st.Untuk); legacy != "" {
+			st.UntukItems = []string{legacy}
+		}
+	} else if strings.TrimSpace(st.Untuk) == "" {
+		st.Untuk = strings.Join(st.UntukItems, "; ")
 	}
 	if len(parafRaw) > 0 {
 		if err := json.Unmarshal(parafRaw, &st.ParafHierarki); err != nil {
@@ -234,6 +252,18 @@ func marshalStringArray(value []string) ([]byte, error) {
 	return json.Marshal(value)
 }
 
+func siapkanUntukSuratTugas(surat *entity.SuratTugas) ([]byte, error) {
+	if len(surat.UntukItems) == 0 {
+		if legacy := strings.TrimSpace(surat.Untuk); legacy != "" {
+			surat.UntukItems = []string{legacy}
+		}
+	}
+	if strings.TrimSpace(surat.Untuk) == "" && len(surat.UntukItems) > 0 {
+		surat.Untuk = strings.Join(surat.UntukItems, "; ")
+	}
+	return marshalStringArray(surat.UntukItems)
+}
+
 func insertSuratTugasPeserta(ctx context.Context, tx pgx.Tx, suratID int64, peserta []entity.SuratTugasPeserta) error {
 	for i := range peserta {
 		p := &peserta[i]
@@ -269,28 +299,32 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 	if err != nil {
 		return err
 	}
+	untukItemsRaw, err := siapkanUntukSuratTugas(surat)
+	if err != nil {
+		return err
+	}
 	parafRaw, err := marshalStringArray(surat.ParafHierarki)
 	if err != nil {
 		return err
 	}
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO surat_tugas (
-			tahun_surat, kode_klasifikasi_spt, nomor_urut, nomor_surat, tanggal_surat, perihal, dasar, untuk,
+			tahun_surat, kode_klasifikasi_spt, nomor_urut, nomor_surat, tanggal_surat, perihal, dasar, untuk, untuk_items,
 			tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai,
 			pengaju_pegawai_id, pengaju_nama, pengaju_nip,
 			ditetapkan_di, penandatangan_label, penandatangan_nama, penandatangan_pangkat,
 			penandatangan_nip, paraf_hierarki, created_by, updated_by
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8,
-			$9, $10, $11, $12,
-			$13, $14, $15,
-			$16, $17, $18, $19,
-			$20, $21, $22, $22
+			$1, $2, $3, $4, $5, $6, $7, $8, $9,
+			$10, $11, $12, $13,
+			$14, $15, $16,
+			$17, $18, $19, $20,
+			$21, $22, $23, $23
 		)
 		RETURNING id, created_at, updated_at
 	`,
 		surat.TahunSurat, surat.KodeKlasifikasiSPT, surat.NomorUrut, surat.NomorSurat, surat.TanggalSurat, surat.Perihal,
-		dasarRaw, surat.Untuk, surat.TujuanDaerah, surat.TempatTujuan, surat.TanggalMulai,
+		dasarRaw, surat.Untuk, untukItemsRaw, surat.TujuanDaerah, surat.TempatTujuan, surat.TanggalMulai,
 		surat.TanggalSelesai, surat.PengajuPegawaiID, surat.PengajuNama, surat.PengajuNIP,
 		surat.DitetapkanDi, surat.PenandatanganLabel,
 		surat.PenandatanganNama, surat.PenandatanganPangkat, surat.PenandatanganNIP, parafRaw,
@@ -318,6 +352,10 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 	if err != nil {
 		return err
 	}
+	untukItemsRaw, err := siapkanUntukSuratTugas(surat)
+	if err != nil {
+		return err
+	}
 	parafRaw, err := marshalStringArray(surat.ParafHierarki)
 	if err != nil {
 		return err
@@ -332,25 +370,26 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 			perihal = $6,
 			dasar = $7,
 			untuk = $8,
-			tujuan_daerah = $9,
-			tempat_tujuan = $10,
-			tanggal_mulai = $11,
-			tanggal_selesai = $12,
-			pengaju_pegawai_id = $13,
-			pengaju_nama = $14,
-			pengaju_nip = $15,
-			ditetapkan_di = $16,
-			penandatangan_label = $17,
-			penandatangan_nama = $18,
-			penandatangan_pangkat = $19,
-			penandatangan_nip = $20,
-			paraf_hierarki = $21,
-			updated_by = $22,
+			untuk_items = $9,
+			tujuan_daerah = $10,
+			tempat_tujuan = $11,
+			tanggal_mulai = $12,
+			tanggal_selesai = $13,
+			pengaju_pegawai_id = $14,
+			pengaju_nama = $15,
+			pengaju_nip = $16,
+			ditetapkan_di = $17,
+			penandatangan_label = $18,
+			penandatangan_nama = $19,
+			penandatangan_pangkat = $20,
+			penandatangan_nip = $21,
+			paraf_hierarki = $22,
+			updated_by = $23,
 			updated_at = NOW()
-		WHERE id = $23 AND deleted_at IS NULL
+		WHERE id = $24 AND deleted_at IS NULL
 	`,
 		surat.TahunSurat, surat.KodeKlasifikasiSPT, surat.NomorUrut, surat.NomorSurat, surat.TanggalSurat, surat.Perihal,
-		dasarRaw, surat.Untuk, surat.TujuanDaerah, surat.TempatTujuan, surat.TanggalMulai,
+		dasarRaw, surat.Untuk, untukItemsRaw, surat.TujuanDaerah, surat.TempatTujuan, surat.TanggalMulai,
 		surat.TanggalSelesai, surat.PengajuPegawaiID, surat.PengajuNama, surat.PengajuNIP,
 		surat.DitetapkanDi, surat.PenandatanganLabel,
 		surat.PenandatanganNama, surat.PenandatanganPangkat, surat.PenandatanganNIP, parafRaw,

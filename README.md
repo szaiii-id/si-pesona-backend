@@ -107,6 +107,7 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 
 - Migrasi `000029_surat_tugas`: tabel `surat_tugas`, `surat_tugas_peserta`, serta field default SPT di `pengaturan_instansi` (`kode_klasifikasi_spt`, `spt_nomor_awal`, `spt_ditetapkan_di`, `spt_penandatangan_label`, `spt_penandatangan_nama`, `spt_penandatangan_pangkat`, `spt_penandatangan_nip`).
 - Migrasi `000030_surat_tugas_klasifikasi_pengaju`: snapshot `kode_klasifikasi_spt`, relasi & snapshot NIP pengaju/penanggung jawab pegawai.
+- Migrasi `000032_surat_tugas_untuk_items`: uraian `Untuk` mendukung banyak poin (`untuk_items` JSONB array, maks 50 poin); field legacy `untuk` tetap diisi ringkasan dan didukung sebagai fallback payload lama. Dokumen mencetak multi-poin bernomor `1.`, `2.`, `3.`, dst.
 - Endpoint:
   - `GET /api/v1/surat-tugas` — filter tahun/pencarian nomor, perihal, tujuan, peserta, pengaju + pagination; role `pegawai` hanya mendapat SPT yang mencantumkan dirinya.
   - `GET /api/v1/surat-tugas/next-nomor?tanggal=YYYY-MM-DD` — preview nomor berikutnya (admin/operator).
@@ -118,7 +119,7 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 - Pengaju/penanggung jawab dipilih dari master pegawai dan disimpan sebagai snapshot nama/NIP; penandatangan & paraf hierarki dihitung otomatis (form tidak meminta input manual).
 - Snapshot disimpan untuk peserta, penandatangan, penetapan, pengaju, dan paraf hierarki agar cetak ulang tidak berubah saat master berubah. Default paraf mengikuti hierarki satuan kerja peserta pertama dengan opsi override manual.
 - Hak akses ditegakkan di backend: `admin`/`operator` penuh; `pegawai` hanya baca/cetak/export SPT miliknya dan seluruh mutasi ditolak `403`.
-- Dokumen Word mengikuti tata letak resmi (kop dinamis, judul bergaris bawah, nomor tebal miring, Dasar, MEMERINTAHKAN, Kepada bernomor, Untuk satu paragraf, paraf hierarki, blok tanda tangan) dan PDF memakai Gotenberg dari DOCX yang sama.
+- Dokumen Word mengikuti tata letak resmi (kop dinamis, judul bergaris bawah, nomor tebal miring, Dasar, MEMERINTAHKAN, Kepada bernomor, Untuk satu paragraf atau multi-poin bernomor, paraf hierarki, blok tanda tangan) dan PDF memakai Gotenberg dari DOCX yang sama.
 
 ## Penandatangan Dokumen Cuti
 

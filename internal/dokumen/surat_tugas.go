@@ -84,25 +84,55 @@ func FormatRentangTanggalIndo(mulai, selesai time.Time) string {
 		cuti.FormatTanggalIndo(mulai), cuti.FormatTanggalIndo(selesai))
 }
 
-// SusunParagrafUntuk menyusun satu paragraf "Untuk" dari uraian tugas, tempat,
-// dan rentang tanggal tanpa menggandakan bagian yang sudah tertulis di uraian.
-func SusunParagrafUntuk(st *entity.SuratTugas) string {
-	base := strings.TrimSpace(st.Untuk)
-	base = strings.TrimRight(base, ". ")
-	if base == "" {
-		base = "Melaksanakan tugas"
+func bersihkanUntukItem(value string) string {
+	return strings.TrimRight(strings.TrimSpace(value), ". ")
+}
+
+// SusunDaftarUntuk menyusun daftar poin "Untuk" dari data baru (untuk_items)
+// dengan fallback ke field legacy (untuk). Tempat dan rentang tanggal
+// ditambahkan ke poin terakhir tanpa menggandakan bagian yang sudah tertulis.
+func SusunDaftarUntuk(st *entity.SuratTugas) []string {
+	items := make([]string, 0, len(st.UntukItems)+1)
+	for _, item := range st.UntukItems {
+		if v := bersihkanUntukItem(item); v != "" {
+			items = append(items, v)
+		}
 	}
-	lowerBase := strings.ToLower(base)
+	if len(items) == 0 {
+		if v := bersihkanUntukItem(st.Untuk); v != "" {
+			items = append(items, v)
+		}
+	}
+	if len(items) == 0 {
+		items = append(items, "Melaksanakan tugas")
+	}
+	lowerAll := strings.ToLower(strings.Join(items, " "))
 	suffix := ""
 	rangeText := FormatRentangTanggalIndo(st.TanggalMulai, st.TanggalSelesai)
-	if rangeText != "" && !strings.Contains(lowerBase, strings.ToLower(rangeText)) {
+	if rangeText != "" && !strings.Contains(lowerAll, strings.ToLower(rangeText)) {
 		suffix += " pada Tanggal " + rangeText
 	}
-	tempat := strings.TrimSpace(st.TempatTujuan)
-	if tempat != "" && !strings.Contains(lowerBase, strings.ToLower(tempat)) {
-		suffix += " di " + strings.TrimRight(tempat, ". ")
+	tempat := strings.TrimRight(strings.TrimSpace(st.TempatTujuan), ". ")
+	if tempat != "" && !strings.Contains(lowerAll, strings.ToLower(tempat)) {
+		suffix += " di " + tempat
 	}
-	return base + suffix + "."
+	items[len(items)-1] += suffix
+	for i := range items {
+		if !strings.HasSuffix(items[i], ".") {
+			items[i] += "."
+		}
+	}
+	return items
+}
+
+// SusunParagrafUntuk menyusun paragraf "Untuk" untuk kompatibilitas tampilan
+// satu uraian. Untuk multi-poin gunakan SusunDaftarUntuk.
+func SusunParagrafUntuk(st *entity.SuratTugas) string {
+	items := SusunDaftarUntuk(st)
+	if len(items) == 1 {
+		return items[0]
+	}
+	return strings.Join(items, " ")
 }
 
 // FormatNIPIndo menormalkan NIP 18 digit menjadi format 8-6-1-3.
@@ -430,32 +460,80 @@ func RenderSuratTugas(st *entity.SuratTugas, instansi *entity.PengaturanInstansi
 		CellPaddingV: 10,
 	})
 
-	// Bagian Untuk: [Untuk 18mm | : 4mm | isi 138mm].
+	// Bagian Untuk: satu uraian [Untuk 18mm | : 4mm | isi 138mm];
+	// multi-poin [Untuk 18mm | : 4mm | 1. 6mm | isi 132mm].
+	untukItems := SusunDaftarUntuk(st)
 	untukContentWidth := total - sptLabelWidth - sptColonWidth
-	untukLabel := sptLeft("Untuk")
-	untukLabel.SpaceBefore = 300
-	untukColon := sptLeft(":")
-	untukColon.SpaceBefore = 300
-	doc.AddTable(docgen.Table{
-		Width:   total,
-		Columns: []int{sptLabelWidth, sptColonWidth, untukContentWidth},
-		Rows: []docgen.Row{{
-			Cells: []docgen.Cell{
-				cellParagraphs(untukLabel),
-				cellParagraphs(untukColon),
-				cellParagraphs(docgen.Paragraph{
-					Runs:        []docgen.Run{{Text: SusunParagrafUntuk(st), Size: 22, Font: sptFont}},
-					Align:       "both",
-					IndentLeft:  110,
-					Line:        264,
-					SpaceBefore: 300,
-				}),
-			},
-		}},
-		Border:       "none",
-		CellPadding:  20,
-		CellPaddingV: 40,
-	})
+	if len(untukItems) == 1 {
+		untukLabel := sptLeft("Untuk")
+		untukLabel.SpaceBefore = 300
+		untukColon := sptLeft(":")
+		untukColon.SpaceBefore = 300
+		doc.AddTable(docgen.Table{
+			Width:   total,
+			Columns: []int{sptLabelWidth, sptColonWidth, untukContentWidth},
+			Rows: []docgen.Row{{
+				Cells: []docgen.Cell{
+					cellParagraphs(untukLabel),
+					cellParagraphs(untukColon),
+					cellParagraphs(docgen.Paragraph{
+						Runs:        []docgen.Run{{Text: untukItems[0], Size: 22, Font: sptFont}},
+						Align:       "both",
+						IndentLeft:  110,
+						Line:        264,
+						SpaceBefore: 300,
+					}),
+				},
+			}},
+			Border:       "none",
+			CellPadding:  20,
+			CellPaddingV: 40,
+		})
+	} else {
+		isiWidth := total - sptLabelWidth - sptColonWidth - sptNoWidth
+		rows := make([]docgen.Row, 0, len(untukItems))
+		for i, item := range untukItems {
+			label := ""
+			colon := ""
+			if i == 0 {
+				label = "Untuk"
+				colon = ":"
+			}
+			labelPara := sptLeft(label)
+			colonPara := sptLeft(colon)
+			nomorPara := sptLeft(fmt.Sprintf("%d.", i+1))
+			contentPara := docgen.Paragraph{
+				Runs:  []docgen.Run{{Text: item, Size: 22, Font: sptFont}},
+				Align: "both",
+				Line:  264,
+			}
+			if i == 0 {
+				labelPara.SpaceBefore = 300
+				colonPara.SpaceBefore = 300
+				nomorPara.SpaceBefore = 300
+				contentPara.SpaceBefore = 300
+			}
+			if i < len(untukItems)-1 {
+				contentPara.SpaceAfter = 120
+			}
+			rows = append(rows, docgen.Row{
+				Cells: []docgen.Cell{
+					cellParagraphs(labelPara),
+					cellParagraphs(colonPara),
+					cellParagraphs(nomorPara),
+					cellParagraphs(contentPara),
+				},
+			})
+		}
+		doc.AddTable(docgen.Table{
+			Width:        total,
+			Columns:      []int{sptLabelWidth, sptColonWidth, sptNoWidth, isiWidth},
+			Rows:         rows,
+			Border:       "none",
+			CellPadding:  20,
+			CellPaddingV: 40,
+		})
+	}
 
 	doc.AddParagraph(docgen.Paragraph{
 		Runs: []docgen.Run{{
