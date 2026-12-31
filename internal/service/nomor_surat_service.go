@@ -40,12 +40,17 @@ type nomorSuratService struct {
 	instansi       InstansiProvider
 	uploadDir      string
 	suratTugasRepo repository.SuratTugasRepository
+	sppdRepo       repository.SppdRepository
 }
 
 type NomorSuratOption func(*nomorSuratService)
 
 func WithSuratTugasRepository(repo repository.SuratTugasRepository) NomorSuratOption {
 	return func(s *nomorSuratService) { s.suratTugasRepo = repo }
+}
+
+func WithSppdRepository(repo repository.SppdRepository) NomorSuratOption {
+	return func(s *nomorSuratService) { s.sppdRepo = repo }
 }
 
 func NewNomorSuratService(
@@ -125,7 +130,7 @@ func toNomorSuratResponse(ns *entity.NomorSurat) dto.NomorSuratResponse {
 
 func (s *nomorSuratService) resolveJenisInternal(ctx context.Context, jenisKode string, allowSPT bool) (*entity.JenisSurat, error) {
 	jenisKode = strings.ToLower(strings.TrimSpace(jenisKode))
-	if !isBukuMandiri(jenisKode) && !(allowSPT && jenisKode == "spt") {
+	if !isBukuMandiri(jenisKode) && !(allowSPT && (jenisKode == "spt" || jenisKode == "sppd")) {
 		return nil, apperror.NewBadRequest("jenis surat tidak valid untuk buku mandiri")
 	}
 	jenis, err := s.jenisRepo.FindByKode(ctx, jenisKode)
@@ -607,6 +612,13 @@ func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun 
 		}
 		return f, fmt.Sprintf("SPT_%d.xlsx", tahun), nil
 	}
+	if jenis.Kode == "sppd" {
+		f, err := s.exportSPPD(ctx, jenis, tahun, includeBatal)
+		if err != nil {
+			return nil, "", err
+		}
+		return f, fmt.Sprintf("SPPD_%d.xlsx", tahun), nil
+	}
 	list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
 		JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,
 	})
@@ -618,6 +630,39 @@ func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun 
 		return nil, "", err
 	}
 	return f, excelutil.NomorSuratExportFilename(jenis.Kode, tahun), nil
+}
+
+func (s *nomorSuratService) exportSPPD(ctx context.Context, jenis *entity.JenisSurat, tahun int, includeBatal bool) (*excelize.File, error) {
+	if s.sppdRepo != nil {
+		list, err := s.sppdRepo.FindAllForExport(ctx, repository.SppdFilter{
+			Tahun: &tahun, IncludeBatal: includeBatal,
+		})
+		if err != nil {
+			return nil, mapNomorSuratError(err)
+		}
+		return excelutil.BuildSppdExportFile(tahun, list)
+	}
+	list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
+		JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,
+	})
+	if err != nil {
+		return nil, mapNomorSuratError(err)
+	}
+	rows := make([]*entity.Sppd, 0, len(list))
+	for _, ns := range list {
+		rows = append(rows, &entity.Sppd{
+			ID:                 ns.ID,
+			TahunSurat:         ns.Tahun,
+			TanggalDikeluarkan: ns.TanggalSurat,
+			Perihal:            ns.Perihal,
+			PegawaiNama:        ns.PengajuNama,
+			KeteranganLain:     ns.Keterangan,
+			Status:             ns.Status,
+			NomorUrut:          ns.NomorUrut,
+			NomorLengkap:       ns.NomorLengkap,
+		})
+	}
+	return excelutil.BuildSppdExportFile(tahun, rows)
 }
 
 func (s *nomorSuratService) exportSPT(ctx context.Context, jenis *entity.JenisSurat, tahun int, includeBatal bool) (*excelize.File, error) {

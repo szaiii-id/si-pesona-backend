@@ -53,7 +53,11 @@ var nomorSuratBooks = map[string]nomorSuratBookConfig{
 }
 
 func NomorSuratExportFilename(jenisKode string, tahun int) string {
-	cfg, ok := nomorSuratBooks[strings.ToLower(strings.TrimSpace(jenisKode))]
+	kode := strings.ToLower(strings.TrimSpace(jenisKode))
+	if kode == "sppd" {
+		return fmt.Sprintf("SPPD_%d.xlsx", tahun)
+	}
+	cfg, ok := nomorSuratBooks[kode]
 	if !ok {
 		return fmt.Sprintf("%s_%d.xlsx", strings.TrimSpace(jenisKode), tahun)
 	}

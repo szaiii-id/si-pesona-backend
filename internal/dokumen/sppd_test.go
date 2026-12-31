@@ -1,0 +1,130 @@
+package dokumen
+
+import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"testing"
+	"time"
+
+	"si-pesona-backend/internal/entity"
+
+	"github.com/stretchr/testify/require"
+)
+
+func bacaDocumentXML(t *testing.T, data []byte) string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	require.NoError(t, err)
+	var xml string
+	for _, f := range zr.File {
+		if f.Name == "word/document.xml" {
+			rc, err := f.Open()
+			require.NoError(t, err)
+			b, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			_ = rc.Close()
+			xml = string(b)
+		}
+	}
+	require.NotEmpty(t, xml)
+	return xml
+}
+
+func contohSppdDokumen() *entity.Sppd {
+	return &entity.Sppd{
+		ID:                     1,
+		NomorLengkap:           "000.1.2.3/1970/Dispar/2026",
+		KodeKlasifikasi:        "000.1.2.3",
+		LembarKe:               "1",
+		TanggalDikeluarkan:     time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC),
+		TempatDikeluarkan:      "Banjarbaru",
+		PegawaiNama:            "Budi Santoso, S.E",
+		PegawaiLabelIdentitas:  "NI PPPK Paruh Waktu",
+		PegawaiNomorIdentitas:  "199210142025211102",
+		PegawaiPangkatGolongan: nil,
+		PegawaiJabatan:         "Analis",
+		PegawaiSatuanKerja:     "Dinas Contoh",
+		PengajuNama:            "Pengaju",
+		PALabel:                "Pengguna Anggaran",
+		PemberiPerintah:        "Kepala Dinas Contoh",
+		TingkatBiaya:           "Tingkat III",
+		Perihal:                "Koordinasi",
+		Maksud:                 "Koordinasi Program",
+		AlatAngkut:             "Pesawat Udara",
+		TempatBerangkat:        "Banjarbaru",
+		TempatTujuan:           "Jakarta",
+		LokasiTujuanLengkap:    "Kantor Kementerian",
+		TanggalBerangkat:       time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC),
+		TanggalKembali:         time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC),
+		LamaHari:               3,
+		Pengikut:               []entity.SppdPengikut{},
+		PembebananSKPD:         "Dinas Contoh",
+		KodeSubKegiatan:        "1.01.02",
+		NamaSubKegiatan:        "Koordinasi",
+		KodeRekening:           "5.1.02.01.001.00024",
+		KeteranganLain:         "Catatan lain",
+		PenandatanganLabel:     "Pengguna Anggaran",
+		PenandatanganNama:      "Pejabat Anggaran",
+		PenandatanganPangkat:   stringPtrDokumen("Pembina"),
+		PenandatanganNIP:       "197001011990031001",
+		Status:                 "terbit",
+	}
+}
+
+func stringPtrDokumen(v string) *string { return &v }
+
+func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
+	inst := &entity.PengaturanInstansi{
+		Pemprov:           "PEMERINTAH PROVINSI CONTOH",
+		Dinas:             "DINAS CONTOH",
+		Alamat:            "Jalan Contoh",
+		Kota:              "Banjarbaru",
+		JudulSPPD:         "SURAT PERINTAH PERJALANAN DINAS (SPD)",
+		TeksPerhatianSPPD: "Perhatikan jadwal perjalanan.",
+		PALabel:           "Pengguna Anggaran",
+	}
+	data, err := RenderSppd(contohSppdDokumen(), inst, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+
+	require.Contains(t, xml, `w:w="11906"`)
+	require.Contains(t, xml, `w:h="16838"`)
+	require.Contains(t, xml, `w:left="1417"`)
+	require.Contains(t, xml, `w:right="1417"`)
+	require.NotContains(t, xml, `w:type="page"`)
+
+	require.Contains(t, xml, "PEMERINTAH PROVINSI CONTOH")
+	require.Contains(t, xml, "DINAS CONTOH")
+	require.Contains(t, xml, "SURAT PERINTAH PERJALANAN DINAS (SPD)")
+	require.Contains(t, xml, "Lembar Ke")
+	require.Contains(t, xml, "Kode No.")
+	require.Contains(t, xml, "000.1.2.3/1970/Dispar/2026")
+	require.NotContains(t, xml, "/SPPD/")
+
+	require.Contains(t, xml, "BUDI SANTOSO, S.E")
+	require.Contains(t, xml, "NI PPPK Paruh Waktu 19921014 202521 1 102")
+	require.Contains(t, xml, "a. Pangkat dan Golongan")
+	require.Contains(t, xml, "b. Jabatan")
+	require.Contains(t, xml, "c. Tingkat Biaya Perjalanan Dinas")
+	require.Contains(t, xml, "3 (Tiga) hari")
+	require.Contains(t, xml, "10 Maret 2026")
+	require.Contains(t, xml, "12 Maret 2026")
+	require.Contains(t, xml, "Pengikut:")
+	require.Contains(t, xml, "Tanggal Lahir")
+	require.Contains(t, xml, "(1.01.02) (5.1.02.01.001.00024)")
+	require.Contains(t, xml, "Catatan lain")
+	require.Contains(t, xml, "Dikeluarkan di : Banjarbaru")
+	require.Contains(t, xml, "pada tanggal : 5 Maret 2026")
+	require.Contains(t, xml, "Pejabat Anggaran")
+	require.Contains(t, xml, "NIP. 19700101 199003 1 001")
+	require.NotContains(t, xml, " / ")
+	// Pangkat PA hanya tampil bila flag pengaturan aktif.
+	require.NotContains(t, xml, "Pembina")
+
+	inst.TampilkanPangkatPASPPD = true
+	data, err = RenderSppd(contohSppdDokumen(), inst, nil)
+	require.NoError(t, err)
+	xml = bacaDocumentXML(t, data)
+	require.Contains(t, xml, "Pembina")
+}
