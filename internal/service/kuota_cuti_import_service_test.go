@@ -675,6 +675,9 @@ func TestKuotaCutiImportService_Preview(t *testing.T) {
 func TestKuotaCutiImportService_Commit(t *testing.T) {
 	ctx := context.Background()
 	const createdBy = 7
+	tahunN := time.Now().Year()
+	tahunN1 := tahunN - 1
+	tahunN2 := tahunN - 2
 
 	t.Run("Happy Path - 1 pegawai (3 baris)", func(t *testing.T) {
 		mockKuotaRepo := new(MockKuotaCutiRepoForImport)
@@ -702,12 +705,12 @@ func TestKuotaCutiImportService_Commit(t *testing.T) {
 
 		mockKuotaRepo.On("CreateBatch", ctx, mock.MatchedBy(func(list []*entity.KuotaCuti) bool {
 			return len(list) == 3 &&
-				list[0].Tahun == 2024 &&
+				list[0].Tahun == tahunN2 &&
 				list[0].KuotaAwal == 12 &&
 				list[0].Terpakai == 5 &&
-				list[1].Tahun == 2025 &&
+				list[1].Tahun == tahunN1 &&
 				list[1].Terpakai == 8 &&
-				list[2].Tahun == 2026 &&
+				list[2].Tahun == tahunN &&
 				list[2].CarryOverN1 == 4 && // sisa 2025 = 12 - 8 = 4
 				list[2].CarryOverN2 == 6 // sisa 2024 = 12 - 5 = 7, clamp 6
 		})).Return(nil).Once()
@@ -744,13 +747,13 @@ func TestKuotaCutiImportService_Commit(t *testing.T) {
 		}, nil).Once()
 
 		// resolveTerpakai → ambil dari DB
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, 2024).Return(&entity.KuotaCuti{
+		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, tahunN2).Return(&entity.KuotaCuti{
 			Terpakai: 3,
 		}, nil).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, 2025).Return(&entity.KuotaCuti{
+		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, tahunN1).Return(&entity.KuotaCuti{
 			Terpakai: 7,
 		}, nil).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, 2026).Return(&entity.KuotaCuti{
+		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 1, tahunN).Return(&entity.KuotaCuti{
 			Terpakai: 2,
 		}, nil).Once()
 
