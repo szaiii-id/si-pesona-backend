@@ -148,12 +148,24 @@ func nomorSurat(instansi *entity.PengaturanInstansi, nomorUrut string, tahun int
 	if nomor == "" {
 		nomor = "..........."
 	}
-	return fmt.Sprintf("%s/ %s/%s/%d",
-		strings.TrimSpace(instansi.KodeKlasifikasiSurat),
-		nomor,
-		strings.TrimSpace(instansi.KodeInstansiSurat),
-		tahun,
-	)
+	parts := make([]string, 0, 4)
+	if v := strings.TrimSpace(instansi.KodeKlasifikasiSurat); v != "" {
+		parts = append(parts, v)
+	}
+	parts = append(parts, nomor)
+	if v := strings.TrimSpace(instansi.KodeInstansiSurat); v != "" {
+		parts = append(parts, v)
+	}
+	parts = append(parts, fmt.Sprintf("%d", tahun))
+	return strings.Join(parts, "/")
+}
+
+func tanggalDenganKota(kota, tanggal string) string {
+	kota = strings.TrimSpace(kota)
+	if kota == "" {
+		return tanggal
+	}
+	return kota + ", " + tanggal
 }
 
 func kategoriPegawaiText(data *Data) string {

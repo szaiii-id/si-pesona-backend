@@ -72,6 +72,10 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 
 	kuotaCutiHandler := NewKuotaCutiHandler(kuotaCutiService, kuotaCutiExportService, kuotaCutiImportService, validate)
 
+	instansiRepo := repository.NewInstansiRepository(db)
+	instansiService := service.NewInstansiService(instansiRepo, cfg.UploadDir)
+	instansiHandler := NewInstansiHandler(instansiService, validate)
+
 	pengajuanCutiRepo := repository.NewPengajuanCutiRepository(db)
 	hariLiburRepo := repository.NewHariLiburRepository(db)
 	lampiranCutiRepo := repository.NewLampiranCutiRepository(db)
@@ -79,6 +83,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 		pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo, userRepo,
 		service.WithHariLiburRepository(hariLiburRepo),
 		service.WithLampiranSupport(lampiranCutiRepo, cfg.UploadDir),
+		service.WithInstansiProvider(instansiService),
 	)
 	pengajuanCutiHandler := NewPengajuanCutiHandler(pengajuanCutiService, validate)
 	cutiAturanService := service.NewCutiAturanService(jenisCutiRepo, hariLiburRepo)
@@ -92,10 +97,6 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config) *chi.Mux {
 			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
 		))
 	}
-	instansiRepo := repository.NewInstansiRepository(db)
-	instansiService := service.NewInstansiService(instansiRepo, cfg.UploadDir)
-	instansiHandler := NewInstansiHandler(instansiService, validate)
-
 	cutiCetakService := service.NewCutiCetakService(
 		pengajuanCutiRepo, pegawaiRepo, jenisCutiRepo, kuotaCutiRepo,
 		instansiService, cetakOpts...,

@@ -242,10 +242,10 @@ func TestBuildTemplateFile_ContohRow(t *testing.T) {
 
 	// Baris 2 = contoh
 	contoh := sheetRows[1]
-	assert.Equal(t, "196812251998031004", contoh[0], "contoh NIP")
-	assert.Equal(t, "Iwan Fitriady", contoh[1], "contoh Nama")
+	assert.Equal(t, "199001012020011001", contoh[0], "contoh NIP")
+	assert.Equal(t, "Contoh Pegawai", contoh[1], "contoh Nama")
 	assert.Equal(t, "Aktif", contoh[5], "contoh Status")
-	assert.Equal(t, "IV/d", contoh[7], "contoh Golongan")
+	assert.Equal(t, "III/a", contoh[7], "contoh Golongan")
 }
 
 func TestBuildTemplateFile_EmptyReferensi(t *testing.T) {
@@ -374,10 +374,10 @@ func TestBuildTemplateFile_ParseableByParser(t *testing.T) {
 	require.Len(t, parsed, 1, "1 baris contoh")
 
 	r := parsed[0]
-	assert.Equal(t, "196812251998031004", r.NIP)
-	assert.Equal(t, "Iwan Fitriady", r.Nama)
+	assert.Equal(t, "199001012020011001", r.NIP)
+	assert.Equal(t, "Contoh Pegawai", r.Nama)
 	assert.Equal(t, "Aktif", r.StatusPegawai)
-	assert.Equal(t, "IV/d", r.Golongan)
+	assert.Equal(t, "III/a", r.Golongan)
 }
 
 func TestBuildExportFile_ParseableByParser(t *testing.T) {

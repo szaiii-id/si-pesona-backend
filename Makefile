@@ -3,7 +3,7 @@ ifneq (,$(wildcard ./.env))
     export
 endif
 
-.PHONY: dev build test test-repo fmt vet migrate-up migrate-down seed-admin seed-all docker-up docker-down docker-seed
+.PHONY: dev build test test-repo fmt vet migrate-up migrate-down seed-minimal seed-demo seed-admin seed-all docker-up docker-down docker-seed
 
 dev:
 	go run ./cmd/api
@@ -29,6 +29,12 @@ migrate-up:
 
 migrate-down:
 	migrate -path migrations -database "$(DATABASE_URL)" down 1
+
+seed-minimal:
+	SEED_MODE=minimal go run ./cmd/seed
+
+seed-demo:
+	SEED_MODE=demo go run ./cmd/seed
 
 seed-admin:
 	SEED_MODE=admin go run ./cmd/seed

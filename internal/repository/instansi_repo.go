@@ -29,6 +29,7 @@ const instansiSelect = `
 	SELECT id, pemprov, dinas, alamat, telepon, website, email, kota,
 	       kode_klasifikasi_surat, kode_instansi_surat,
 	       pejabat_atas_jabatan, pejabat_atas_nama, pejabat_atas_nip,
+	       formulir_kepada, formulir_cq, formulir_kota_tujuan,
 	       logo_path, logo_mime, logo_updated_at, updated_by, updated_at
 	FROM pengaturan_instansi
 	WHERE id = 1
@@ -40,6 +41,7 @@ func scanInstansi(row pgx.Row) (*entity.PengaturanInstansi, error) {
 		&i.ID, &i.Pemprov, &i.Dinas, &i.Alamat, &i.Telepon, &i.Website, &i.Email, &i.Kota,
 		&i.KodeKlasifikasiSurat, &i.KodeInstansiSurat,
 		&i.PejabatAtasJabatan, &i.PejabatAtasNama, &i.PejabatAtasNIP,
+		&i.FormulirKepada, &i.FormulirCq, &i.FormulirKotaTujuan,
 		&i.LogoPath, &i.LogoMime, &i.LogoUpdatedAt, &i.UpdatedBy, &i.UpdatedAt,
 	)
 	if err != nil {
@@ -71,12 +73,16 @@ func (r *instansiRepository) Update(ctx context.Context, i *entity.PengaturanIns
 			pejabat_atas_jabatan = $10,
 			pejabat_atas_nama = $11,
 			pejabat_atas_nip = $12,
-			updated_by = $13,
+			formulir_kepada = $13,
+			formulir_cq = $14,
+			formulir_kota_tujuan = $15,
+			updated_by = $16,
 			updated_at = NOW()
 		WHERE id = 1
 	`, i.Pemprov, i.Dinas, i.Alamat, i.Telepon, i.Website, i.Email, i.Kota,
 		i.KodeKlasifikasiSurat, i.KodeInstansiSurat,
-		i.PejabatAtasJabatan, i.PejabatAtasNama, i.PejabatAtasNIP, updatedBy)
+		i.PejabatAtasJabatan, i.PejabatAtasNama, i.PejabatAtasNIP,
+		i.FormulirKepada, i.FormulirCq, i.FormulirKotaTujuan, updatedBy)
 	if err != nil {
 		return fmt.Errorf("gagal update pengaturan instansi: %w", err)
 	}
