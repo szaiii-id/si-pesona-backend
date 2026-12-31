@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -699,7 +700,13 @@ func TestKuotaCutiExportService_Export(t *testing.T) {
 		require.NoError(t, err)
 		defer f.Close()
 
-		expectedHeaders := []string{"nip", "nama", "kuota_2024", "terpakai_2024", "kuota_2025", "terpakai_2025", "kuota_2026", "terpakai_2026"}
+		tahun := time.Now().Year()
+		expectedHeaders := []string{
+			"nip", "nama",
+			fmt.Sprintf("kuota_%d", tahun-2), fmt.Sprintf("terpakai_%d", tahun-2),
+			fmt.Sprintf("kuota_%d", tahun-1), fmt.Sprintf("terpakai_%d", tahun-1),
+			fmt.Sprintf("kuota_%d", tahun), fmt.Sprintf("terpakai_%d", tahun),
+		}
 		for colIdx, expected := range expectedHeaders {
 			cell, _ := excelize.CoordinatesToCellName(colIdx+1, 1)
 			val, _ := f.GetCellValue("Kuota Cuti", cell)
