@@ -131,7 +131,7 @@ func (s *instansiService) Update(ctx context.Context, req *dto.UpdateInstansiReq
 	i.Email = strings.TrimSpace(req.Email)
 	i.Kota = strings.TrimSpace(req.Kota)
 	i.KodeKlasifikasiSurat = strings.TrimSpace(req.KodeKlasifikasiSurat)
-	i.KodeInstansiSurat = strings.TrimSpace(req.KodeInstansiSurat)
+	i.KodeInstansiSurat = strings.ToUpper(strings.TrimSpace(req.KodeInstansiSurat))
 	i.PejabatAtasJabatan = strings.TrimSpace(req.PejabatAtasJabatan)
 	i.PejabatAtasNama = strings.TrimSpace(req.PejabatAtasNama)
 	i.PejabatAtasNIP = strings.TrimSpace(req.PejabatAtasNIP)

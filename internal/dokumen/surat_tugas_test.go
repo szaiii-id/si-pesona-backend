@@ -35,8 +35,8 @@ func contohSuratTugas() *entity.SuratTugas {
 		PenandatanganNIP:     nip,
 		ParafHierarki:        []string{"Kepala Bidang Pengembangan Destinasi", "Kasi Pembinaan Usaha Pariwisata"},
 		Peserta: []entity.SuratTugasPeserta{
-			{ID: 1, PegawaiID: intPtr(1), Nama: "Rizaldy Firdaus, S.Pd", NIP: "199210142025211102", Jabatan: "Penata Layanan Operasional", Urutan: 1},
-			{ID: 2, PegawaiID: intPtr(2), Nama: "Pegawai Kedua", NIP: "199001012020011001", Jabatan: "Analis Pariwisata", Urutan: 2},
+			{ID: 1, PegawaiID: intPtr(1), Nama: "Rizaldy Firdaus, S.Pd", NIP: "19921014 202521 1 102", Jabatan: "Penata Layanan Operasional", Urutan: 1},
+			{ID: 2, PegawaiID: intPtr(2), Nama: "Pegawai Kedua", NIP: "19900101 202001 1 001", Jabatan: "Analis Pariwisata", Urutan: 2},
 		},
 	}
 }
@@ -70,14 +70,14 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 		"Nomor : 000.1.2.3/1015/DISPARCONTOH/2026",
 		"DPA-SKPD Dinas Pariwisata Nomor 123 Tahun 2026",
 		"MEMERINTAHKAN :",
-		"Kepada:",
+		">Kepada<",
 		"Rizaldy Firdaus, S.Pd",
-		"199210142025211102",
+		"19921014 202521 1 102",
 		"Penata Layanan Operasional",
 		"Pegawai Kedua",
-		"Untuk       :",
+		">Untuk<",
 		"8 s.d. 10 Oktober 2026",
-		"Demikian Surat Perintah Tugas Ini dibuat untuk dilaksanakan sebagaimana mestinya.",
+		"Demikian Surat Perintah Tugas ini dibuat untuk dilaksanakan sebagaimana mestinya.",
 		"Paraf Hierarki",
 		"Kepala Bidang Pengembangan Destinasi",
 		"Kasi Pembinaan Usaha Pariwisata",
@@ -86,7 +86,7 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 		"PENGGUNA ANGGARAN,",
 		"Iwan Fitriady, S.H., M.H",
 		"Pembina Utama Madya/IV.d",
-		"NIP. 196812251998031004",
+		"NIP. 19681225 199803 1 004",
 		"w:cantSplit",
 		`w:u w:val="single"`,
 	} {
@@ -96,6 +96,40 @@ func TestRenderSuratTugas_FormatResmiDanWhiteLabel(t *testing.T) {
 	}
 	if strings.Contains(xml, "<w:drawing") {
 		t.Fatal("logo kosong tidak boleh menghasilkan gambar/fallback logo")
+	}
+	// Tipografi dan margin A4 baru.
+	if !strings.Contains(xml, `w:ascii="Arial" w:hAnsi="Arial"`) {
+		t.Fatal("font utama harus Arial")
+	}
+	if !strings.Contains(xml, `<w:pgMar w:top="794" w:right="1417" w:bottom="907" w:left="1417"`) {
+		t.Fatal("margin A4 harus 794/1417/907/1417 dxa")
+	}
+	nomorPara := paragrafDengan(xml, "Nomor : ")
+	if nomorPara == "" {
+		t.Fatal("paragraf Nomor tidak ditemukan")
+	}
+	if !strings.Contains(nomorPara, `<w:jc w:val="center"/>`) || !strings.Contains(nomorPara, `<w:b/>`) {
+		t.Fatalf("Nomor harus center dan bold: %s", nomorPara)
+	}
+	if strings.Contains(nomorPara, `<w:i/>`) || strings.Contains(xml, `<w:i/>`) {
+		t.Fatal("Nomor tidak boleh italic; tidak boleh ada w:i pada dokumen")
+	}
+	penutup := paragrafDengan(xml, "Demikian Surat Perintah Tugas ini dibuat")
+	if penutup == "" {
+		t.Fatal("paragraf penutup tidak ditemukan")
+	}
+	if !strings.Contains(penutup, `w:firstLine="720"`) || strings.Contains(penutup, `w:left="1050"`) {
+		t.Fatal("penutup harus memakai firstLine 720 tanpa left indent penuh")
+	}
+	if strings.Contains(xml, "Surat Perintah Tugas Ini") {
+		t.Fatal("kata ini pada kalimat penutup harus huruf kecil")
+	}
+	if !strings.Contains(xml, `<w:gridCol w:w="3855"/><w:gridCol w:w="1020"/><w:gridCol w:w="4196"/>`) {
+		t.Fatal("kolom paraf | gap 18mm | tanda tangan tidak sesuai")
+	}
+	// Titik dua terpisah di kolom sendiri, bukan spasi manual.
+	if strings.Contains(xml, "Dasar  ") || strings.Contains(xml, "Untuk  ") {
+		t.Fatal("label tidak boleh memakai spasi manual")
 	}
 	// Paragraf Untuk tidak boleh menggandakan tempat/tanggal.
 	if strings.Count(xml, "8 s.d. 10 Oktober 2026") != 1 {
@@ -169,3 +203,49 @@ func TestRenderSuratTugas_DasarMultiBarisDanLabelKosong(t *testing.T) {
 		t.Fatal("label penandatangan kosong tidak boleh menyisakan koma liar")
 	}
 }
+func paragrafDengan(xml, text string) string {
+	start := strings.Index(xml, "<w:p>")
+	for start >= 0 {
+		end := strings.Index(xml[start:], "</w:p>")
+		if end < 0 {
+			return ""
+		}
+		para := xml[start : start+end+len("</w:p>")]
+		if strings.Contains(para, text) {
+			return para
+		}
+		next := strings.Index(xml[start+len("</w:p>"):], "<w:p>")
+		if next < 0 {
+			return ""
+		}
+		start = start + len("</w:p>") + next
+	}
+	return ""
+}
+
+func TestFormatNIPIndoDanNomorLamaKapital(t *testing.T) {
+	if got := FormatNIPIndo("199210142025211102"); got != "19921014 202521 1 102" {
+		t.Fatalf("format NIP salah: %q", got)
+	}
+	if got := FormatNIPIndo("19921014 202521 1 102"); got != "19921014 202521 1 102" {
+		t.Fatalf("format NIP ber-spasi salah: %q", got)
+	}
+	if got := FormatNIPIndo("12345"); got != "12345" {
+		t.Fatalf("NIP non-18 digit harus dipertahankan: %q", got)
+	}
+	if got := normalizeNomorTampil("000.1.2.3/1015/Dispar/2026"); got != "000.1.2.3/1015/DISPAR/2026" {
+		t.Fatalf("kode instansi nomor lama harus kapital: %q", got)
+	}
+	st := contohSuratTugas()
+	st.NomorSurat = strPtrTest("000.1.2.3/1015/Dispar/2026")
+	docx, err := RenderSuratTugas(st, &entity.PengaturanInstansi{Dinas: "DINAS CONTOH"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	xml := extractDocumentXML(t, docx)
+	if !strings.Contains(xml, "Nomor : 000.1.2.3/1015/DISPAR/2026") {
+		t.Fatal("nomor lama dengan kode instansi huruf kecil harus ditampilkan kapital")
+	}
+}
+
+func strPtrTest(v string) *string { return &v }

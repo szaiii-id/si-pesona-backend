@@ -380,6 +380,15 @@ func TestSuratTugasService_OverridePenandatanganParafDanNomor(t *testing.T) {
 	require.Equal(t, manual, res.NomorSurat)
 	require.Equal(t, 77, *res.NomorUrut)
 
+	// Nomor manual dengan kode instansi huruf kecil dinormalkan kapital saat disimpan.
+	reqManualLower := sptRequestContoh()
+	reqManualLower.NomorUrut = nil
+	manualLower := "800/78/Kustom/2026"
+	reqManualLower.NomorSurat = &manualLower
+	resManualLower, err := svc.Create(ctx, reqManualLower, actor)
+	require.NoError(t, err)
+	require.Equal(t, "800/78/KUSTOM/2026", resManualLower.NomorSurat)
+
 	// Nomor boleh dikosongkan eksplisit.
 	req3 := sptRequestContoh()
 	req3.NomorUrut = nil
@@ -392,11 +401,25 @@ func TestSuratTugasService_OverridePenandatanganParafDanNomor(t *testing.T) {
 	require.False(t, repo.lastCreate.AutoNomor)
 
 	// Next-nomor memakai format pengaturan instansi.
-	next, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC))
+	next, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 0)
 	require.NoError(t, err)
 	require.Equal(t, 2027, next.Tahun)
 	require.Equal(t, repo.nextNomor, next.NomorUrut)
 	require.Contains(t, next.NomorSurat, "/DISPENDIK/2027")
+
+	// Tahun surat dapat diinput manual dan dipakai untuk penomoran.
+	tahunInput := 2030
+	reqTahun := sptRequestContoh()
+	reqTahun.TahunSurat = &tahunInput
+	resTahun, err := svc.Create(ctx, reqTahun, actor)
+	require.NoError(t, err)
+	require.Equal(t, 2030, resTahun.TahunSurat)
+	require.Equal(t, "000.1.2.3/1015/DISPENDIK/2030", resTahun.NomorSurat)
+
+	nextDenganTahun, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 2030)
+	require.NoError(t, err)
+	require.Equal(t, 2030, nextDenganTahun.Tahun)
+	require.Contains(t, nextDenganTahun.NomorSurat, "/DISPENDIK/2030")
 }
 
 func TestSuratTugasService_ValidationAndConflictMapping(t *testing.T) {
@@ -488,7 +511,7 @@ func TestSuratTugasService_RBACAccessAndExportFilter(t *testing.T) {
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 	err = svc.Delete(ctx, created.ID, pegawaiSendiri)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
-	_, err = svc.NextNomor(ctx, time.Now())
+	_, err = svc.NextNomor(ctx, time.Now(), 0)
 	require.NoError(t, err) // NextNomor tidak menerima actor; dijaga di handler.
 
 	// Export role pegawai juga dibatasi peserta.
@@ -581,3 +604,55 @@ func TestSuratTugasService_ExportExcel(t *testing.T) {
 var _ repository.SuratTugasRepository = (*fakeSuratTugasRepo)(nil)
 var _ repository.PegawaiRepository = (*fakePegawaiSPT)(nil)
 var _ InstansiProvider = (*fakeInstansiSPT)(nil)
+
+func TestSuratTugasService_ParafMempertahankanPesertaPengajuDanMengecualikanPenandatangan(t *testing.T) {
+	repo := newFakeSuratTugasRepo()
+	pegawai, _ := sptPegawaiContoh()
+	kabid := &entity.PegawaiLengkap{
+		ID: 13, NIP: "197508222010011005", Nama: "Ahmadin, SE",
+		JabatanNama:   "Kepala Bidang Pemasaran Pariwisata",
+		EselonTingkat: 2, SatuanKerjaID: 200,
+	}
+	kepalaDinas := &entity.PegawaiLengkap{
+		ID: 23, NIP: "196812251998031004", Nama: "Iwan Fitriady, S.H., M.H",
+		JabatanNama: "Kepala Dinas Pariwisata",
+	}
+	pegawai.lengkap[13] = kabid
+	pegawai.lengkap[23] = kepalaDinas
+	pegawai.pejabatByKey["300:1"] = 23
+	pegawai.satkerRoot[200] = 300
+
+	instansi := sptInstansiContoh()
+	instansi.SPTPenandatanganNIP = "196812251998031004"
+	instansi.SPTPenandatanganNama = "Iwan Fitriady, S.H., M.H"
+	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: instansi})
+	ctx := context.Background()
+	actor := SuratTugasActor{UserID: 1, Role: "operator"}
+
+	req := sptRequestContoh()
+	req.Peserta = []dto.SuratTugasPesertaRequest{{PegawaiID: 13}}
+	res, err := svc.Create(ctx, req, actor)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Kepala Bidang Pemasaran Pariwisata"}, res.ParafHierarki,
+		"jabatan peserta yang merupakan unit pengaju harus dipertahankan, penandatangan tidak diduplikasi")
+	defaults, err := svc.Defaults(ctx, 13)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Kepala Bidang Pemasaran Pariwisata"}, defaults.ParafHierarki)
+
+	// Jika pejabat dinas bukan penandatangan, hierarki atasan tetap masuk di atas unit pengaju.
+	instansiLain := sptInstansiContoh()
+	instansiLain.SPTPenandatanganNIP = "199999999999999999"
+	instansiLain.SPTPenandatanganNama = "Pejabat Lain"
+	svcLain := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: instansiLain})
+	resLain, err := svcLain.Create(ctx, req, actor)
+	require.NoError(t, err)
+	require.Equal(t, []string{"Kepala Dinas Pariwisata", "Kepala Bidang Pemasaran Pariwisata"}, resLain.ParafHierarki)
+
+	// Override manual tetap bekerja.
+	manual := []string{"Pejabat Manual Satu", "Pejabat Manual Dua"}
+	reqManual := *req
+	reqManual.ParafHierarki = &manual
+	resManual, err := svc.Create(ctx, &reqManual, actor)
+	require.NoError(t, err)
+	require.Equal(t, manual, resManual.ParafHierarki)
+}
