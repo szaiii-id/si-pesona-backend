@@ -26,6 +26,17 @@ type PengaturanInstansi struct {
 	SPTPenandatanganNama    string     `json:"spt_penandatangan_nama"`
 	SPTPenandatanganPangkat string     `json:"spt_penandatangan_pangkat"`
 	SPTPenandatanganNIP     string     `json:"spt_penandatangan_nip"`
+	JudulSPPD               string     `json:"judul_sppd"`
+	TampilkanPangkatPASPPD  bool       `json:"tampilkan_pangkat_pa_sppd"`
+	TeksPerhatianSPPD       string     `json:"teks_perhatian_sppd"`
+	PALabel                 string     `json:"pa_label"`
+	PPKLabel                string     `json:"ppk_label"`
+	BendaharaPegawaiID      *int       `json:"bendahara_pegawai_id"`
+	BendaharaNama           string     `json:"bendahara_nama"`
+	BendaharaNIP            string     `json:"bendahara_nip"`
+	PPTKPegawaiID           *int       `json:"pptk_pegawai_id"`
+	PPTKNama                string     `json:"pptk_nama"`
+	PPTKNIP                 string     `json:"pptk_nip"`
 	LogoPath                string     `json:"-"`
 	LogoMime                string     `json:"-"`
 	LogoUpdatedAt           *time.Time `json:"logo_updated_at,omitempty"`
