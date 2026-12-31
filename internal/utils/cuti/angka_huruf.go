@@ -5,80 +5,84 @@ import (
 	"strings"
 )
 
-// ==========================================
-// AngkaKeHuruf — konversi angka ke huruf Bahasa Indonesia
-// ==========================================
-//
-// Contoh:
-//
-//	1       -> "SATU"
-//	12      -> "DUA BELAS"
-//	21      -> "DUA PULUH SATU"
-//	100     -> "SERATUS"
-//	125     -> "SERATUS DUA PULUH LIMA"
-//	1000    -> "SERIBU"
-//	1095    -> "SERIBU SEMBILAN PULUH LIMA"
+var satuanAngka = []string{
+	"", "SATU", "DUA", "TIGA", "EMPAT", "LIMA",
+	"ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
+	"SEBELAS",
+}
+
+// AngkaKeHuruf mengonversi angka ke huruf Bahasa Indonesia (0–999.999.999).
 func AngkaKeHuruf(n int) string {
+	if n < 0 {
+		return "NOL"
+	}
+	return AngkaKeHurufInt64(int64(n))
+}
+
+// AngkaKeHurufInt64 mengonversi angka int64 ke huruf Bahasa Indonesia.
+func AngkaKeHurufInt64(n int64) string {
 	if n < 0 {
 		return "NOL"
 	}
 	if n == 0 {
 		return "NOL"
 	}
-	if n > 999_999_999 {
-		return strconv.Itoa(n)
+	if n > 999_999_999_999_999 {
+		return strconv.FormatInt(n, 10)
 	}
-	return angkaKeHuruf(n)
+	return angkaKeHurufInt64(n)
 }
 
-func angkaKeHuruf(n int) string {
-	satuan := []string{
-		"", "SATU", "DUA", "TIGA", "EMPAT", "LIMA",
-		"ENAM", "TUJUH", "DELAPAN", "SEMBILAN", "SEPULUH",
-		"SEBELAS",
-	}
-
+func angkaKeHurufInt64(n int64) string {
 	switch {
 	case n < 12:
-		return satuan[n]
+		return satuanAngka[n]
 	case n < 20:
-		return satuan[n-10] + " BELAS"
+		return satuanAngka[n-10] + " BELAS"
 	case n < 100:
 		puluhan := n / 10
 		sisa := n % 10
-		hasil := satuan[puluhan] + " PULUH"
+		hasil := satuanAngka[puluhan] + " PULUH"
 		if sisa > 0 {
-			hasil += " " + satuan[sisa]
+			hasil += " " + satuanAngka[sisa]
 		}
 		return hasil
 	case n < 200:
-		return joinAngka("SERATUS", angkaKeHuruf(n-100))
+		return joinAngka("SERATUS", angkaKeHurufInt64(n-100))
 	case n < 1000:
 		ratusan := n / 100
 		sisa := n % 100
-		return joinAngka(satuan[ratusan]+" RATUS", angkaKeHuruf(sisa))
+		return joinAngka(satuanAngka[ratusan]+" RATUS", angkaKeHurufInt64(sisa))
 	case n < 2000:
-		return joinAngka("SERIBU", angkaKeHuruf(n-1000))
+		return joinAngka("SERIBU", angkaKeHurufInt64(n-1000))
 	case n < 1_000_000:
 		ribuan := n / 1000
 		sisa := n % 1000
-		prefix := angkaKeHuruf(ribuan) + " RIBU"
+		prefix := angkaKeHurufInt64(ribuan) + " RIBU"
 		if ribuan == 1 {
 			prefix = "SERIBU"
 		}
-		return joinAngka(prefix, angkaKeHuruf(sisa))
+		return joinAngka(prefix, angkaKeHurufInt64(sisa))
 	case n < 1_000_000_000:
 		jutaan := n / 1_000_000
 		sisa := n % 1_000_000
-		satuanJuta := ""
-		if jutaan == 1 {
-			satuanJuta = "SEJUTA"
-		} else {
-			satuanJuta = angkaKeHuruf(jutaan) + " JUTA"
+		prefix := "SEJUTA"
+		if jutaan != 1 {
+			prefix = angkaKeHurufInt64(jutaan) + " JUTA"
 		}
-		return joinAngka(satuanJuta, angkaKeHuruf(sisa))
+		return joinAngka(prefix, angkaKeHurufInt64(sisa))
+	case n < 1_000_000_000_000:
+		miliaran := n / 1_000_000_000
+		sisa := n % 1_000_000_000
+		prefix := angkaKeHurufInt64(miliaran) + " MILIAR"
+		return joinAngka(prefix, angkaKeHurufInt64(sisa))
+	case n < 1_000_000_000_000_000:
+		triliunan := n / 1_000_000_000_000
+		sisa := n % 1_000_000_000_000
+		prefix := angkaKeHurufInt64(triliunan) + " TRILIUN"
+		return joinAngka(prefix, angkaKeHurufInt64(sisa))
 	default:
-		return strconv.Itoa(n)
+		return strconv.FormatInt(n, 10)
 	}
 }
 
@@ -89,26 +93,61 @@ func joinAngka(prefix, suffix string) string {
 	return strings.TrimSpace(prefix + " " + suffix)
 }
 
-// ==========================================
-// AngkaKeHurufTitleCase — konversi ke Title Case
-// ==========================================
-//
-// Contoh:
-//
-//	3 → "Tiga"
-//	12 → "Dua Belas"
+// AngkaKeHurufTitleCase mengonversi ke Title Case.
 func AngkaKeHurufTitleCase(n int) string {
-	upper := AngkaKeHuruf(n)
+	return titleCase(angkaKeHurufInt64(int64(n)))
+}
+
+func titleCase(upper string) string {
 	if upper == "" {
 		return ""
 	}
-
 	words := strings.Split(upper, " ")
 	for i, w := range words {
 		if len(w) > 0 {
 			words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
 		}
 	}
-
 	return strings.Join(words, " ")
+}
+
+// TerbilangRupiah mengonversi nominal rupiah ke terbilang Title Case.
+func TerbilangRupiah(n int64) string {
+	if n == 0 {
+		return "Nol Rupiah"
+	}
+	if n < 0 {
+		return "Minus " + TerbilangRupiah(-n)
+	}
+	return titleCase(angkaKeHurufInt64(n)) + " Rupiah"
+}
+
+// FormatRupiah memformat nominal menjadi "Rp 1.234.567".
+func FormatRupiah(n int64) string {
+	if n < 0 {
+		return "-Rp " + formatRibuan(-n)
+	}
+	return "Rp " + formatRibuan(n)
+}
+
+func formatRibuan(n int64) string {
+	raw := strconv.FormatInt(n, 10)
+	if len(raw) <= 3 {
+		return raw
+	}
+	var b strings.Builder
+	first := len(raw) % 3
+	if first > 0 {
+		b.WriteString(raw[:first])
+		if len(raw) > first {
+			b.WriteByte('.')
+		}
+	}
+	for i := first; i < len(raw); i += 3 {
+		if i > first {
+			b.WriteByte('.')
+		}
+		b.WriteString(raw[i : i+3])
+	}
+	return b.String()
 }

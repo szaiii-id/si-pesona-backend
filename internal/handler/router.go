@@ -158,6 +158,42 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 		sppdRepo, suratTugasRepo, pegawaiRepo, instansiService, sppdOpts...,
 	)
 	sppdHandler := NewSppdHandler(sppdService, validate)
+
+	rincianRepo := repository.NewRincianBiayaRepository(db)
+	var rincianOpts []service.RincianBiayaOption
+	if cfg.GotenbergURL != "" {
+		rincianOpts = append(rincianOpts, service.WithRincianBiayaConverter(
+			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
+		))
+	}
+	rincianService := service.NewRincianBiayaService(rincianRepo, sppdRepo, instansiService, rincianOpts...)
+	rincianHandler := NewRincianBiayaHandler(rincianService, validate)
+
+	buktiRepo := repository.NewBuktiPerjalananRepository(db)
+	buktiService := service.NewBuktiPerjalananService(buktiRepo, sppdRepo, cfg.UploadDir)
+	buktiHandler := NewBuktiPerjalananHandler(buktiService, validate)
+
+	kwitansiRepo := repository.NewKwitansiRepository(db)
+	var kwitansiOpts []service.KwitansiOption
+	if cfg.GotenbergURL != "" {
+		kwitansiOpts = append(kwitansiOpts, service.WithKwitansiConverter(
+			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
+		))
+	}
+	kwitansiService := service.NewKwitansiService(
+		kwitansiRepo, rincianRepo, sppdRepo, instansiService, kwitansiOpts...,
+	)
+	kwitansiHandler := NewKwitansiHandler(kwitansiService, validate)
+
+	laporanRepo := repository.NewLaporanPDRepository(db)
+	var laporanOpts []service.LaporanPDOption
+	if cfg.GotenbergURL != "" {
+		laporanOpts = append(laporanOpts, service.WithLaporanPDConverter(
+			converter.NewGotenberg(cfg.GotenbergURL, cfg.GotenbergTimeout),
+		))
+	}
+	laporanService := service.NewLaporanPDService(laporanRepo, suratTugasRepo, instansiService, cfg.UploadDir, laporanOpts...)
+	laporanHandler := NewLaporanPDHandler(laporanService, validate)
 	nomorSuratService := service.NewNomorSuratService(
 		jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir,
 		service.WithSuratTugasRepository(suratTugasRepo),
@@ -240,11 +276,19 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 					jenisSuratHandler.MountReadRoutes(r)
 					nomorSuratHandler.MountReadRoutes(r)
 					sppdHandler.MountReadRoutes(r)
+					rincianHandler.MountReadRoutes(r)
+					buktiHandler.MountReadRoutes(r)
+					kwitansiHandler.MountReadRoutes(r)
+					laporanHandler.MountReadRoutes(r)
 					r.Group(func(r chi.Router) {
 						r.Use(RequireRole("admin", "operator"))
 						jenisSuratHandler.MountMutationRoutes(r)
 						nomorSuratHandler.MountMutationRoutes(r)
 						sppdHandler.MountMutationRoutes(r)
+						rincianHandler.MountMutationRoutes(r)
+						buktiHandler.MountMutationRoutes(r)
+						kwitansiHandler.MountMutationRoutes(r)
+						laporanHandler.MountMutationRoutes(r)
 					})
 				})
 
