@@ -289,6 +289,110 @@ paths:
         '200': { description: Ringkasan import }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /informasi:
+    get:
+      summary: Daftar informasi (pengumuman/perpustakaan)
+      parameters:
+        - { name: kategori, in: query, schema: { type: string, enum: [pengumuman, perpustakaan] } }
+        - { name: search, in: query, schema: { type: string }, description: 'Cari di judul, deskripsi, dan catatan' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: Daftar informasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: integer }
+                  message: { type: string }
+                  data: { $ref: '#/components/schemas/InformasiListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      summary: Tambah informasi (admin/operator)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInformasiRequest' }
+      responses:
+        '201': { description: Informasi dibuat }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /informasi/{id}:
+    get:
+      summary: Detail informasi beserta lampiran
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Detail informasi }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      summary: Ubah informasi (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateInformasiRequest' }
+      responses:
+        '200': { description: Informasi diperbarui }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus informasi (soft delete, admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200': { description: Informasi dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /informasi/{id}/lampiran:
+    post:
+      summary: Unggah lampiran informasi (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  maxItems: 10
+                  items: { type: string, format: binary }
+      responses:
+        '201': { description: Lampiran diunggah }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /informasi/{id}/lampiran/{lampiran_id}:
+    get:
+      summary: Unduh atau pratinjau lampiran informasi
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - { name: lampiran_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+        - { name: preview, in: query, schema: { type: string, enum: ['1'] }, description: 'Inline untuk PDF/JPG/PNG' }
+      responses:
+        '200':
+          description: File lampiran
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: Hapus lampiran informasi (admin/operator)
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - { name: lampiran_id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200': { description: Lampiran dihapus }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /cuti/kalender:
     get:
       summary: Kalender cuti pegawai (semua user terautentikasi, data dipetakan sesuai role)
@@ -397,6 +501,52 @@ components:
     TooManyRequests:
       description: Rate limit terlampaui
   schemas:
+    CreateInformasiRequest:
+      type: object
+      required: [kategori, judul]
+      properties:
+        kategori: { type: string, enum: [pengumuman, perpustakaan] }
+        judul: { type: string, minLength: 3, maxLength: 200 }
+        deskripsi: { type: string, maxLength: 5000 }
+        catatan: { type: string, maxLength: 1000 }
+    InformasiLampiran:
+      type: object
+      properties:
+        id: { type: integer }
+        informasi_id: { type: integer }
+        nama_asli: { type: string }
+        mime_type: { type: string }
+        ukuran: { type: integer }
+        created_at: { type: string }
+    Informasi:
+      type: object
+      properties:
+        id: { type: integer }
+        kategori: { type: string, enum: [pengumuman, perpustakaan] }
+        judul: { type: string }
+        deskripsi: { type: string }
+        catatan: { type: string }
+        created_by: { type: integer, nullable: true }
+        updated_by: { type: integer, nullable: true }
+        pembuat: { type: string }
+        created_at: { type: string }
+        updated_at: { type: string }
+        lampiran:
+          type: array
+          items: { $ref: '#/components/schemas/InformasiLampiran' }
+    InformasiListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Informasi' }
+        pagination:
+          type: object
+          properties:
+            page: { type: integer }
+            limit: { type: integer }
+            total: { type: integer }
+            total_pages: { type: integer }
     CutiKalenderResponse:
       type: object
       properties:

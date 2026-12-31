@@ -127,6 +127,10 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	riwayatJabatanService := service.NewRiwayatJabatanService(riwayatJabatanRepo, pegawaiRepo)
 	riwayatJabatanHandler := NewRiwayatJabatanHandler(riwayatJabatanService, validate)
 
+	informasiRepo := repository.NewInformasiRepository(db)
+	informasiService := service.NewInformasiService(informasiRepo, cfg.UploadDir)
+	informasiHandler := NewInformasiHandler(informasiService, validate)
+
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
 	r.Use(RequestLogger)
@@ -183,6 +187,13 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 				r.Group(func(r chi.Router) {
 					r.Use(RequireRole("admin", "operator"))
 					hariLiburHandler.RegisterMutationRoutes(r)
+				})
+
+				// Informasi: baca semua user, mutasi admin/operator.
+				informasiHandler.RegisterReadRoutes(r)
+				r.Group(func(r chi.Router) {
+					r.Use(RequireRole("admin", "operator"))
+					informasiHandler.RegisterMutationRoutes(r)
 				})
 
 				// User management: admin & operator.
