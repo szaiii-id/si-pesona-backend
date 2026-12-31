@@ -7,6 +7,7 @@ import "time"
 // ulang dokumen lama tidak berubah saat data master diperbarui.
 type SuratTugas struct {
 	ID                 int64     `json:"id"`
+	NomorSuratID       *int64    `json:"nomor_surat_id"`
 	TahunSurat         int       `json:"tahun_surat"`
 	KodeKlasifikasiSPT string    `json:"kode_klasifikasi_spt"`
 	NomorUrut          *int      `json:"nomor_urut"`

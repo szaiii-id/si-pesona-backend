@@ -73,7 +73,8 @@ type PengajuanCutiLiburRequest struct {
 
 // PengajuanCutiResponse — response 1 pengajuan cuti
 type PengajuanCutiResponse struct {
-	ID int `json:"id"`
+	ID           int    `json:"id"`
+	NomorSuratID *int64 `json:"nomor_surat_id,omitempty"`
 
 	// Data pegawai (dari join)
 	PegawaiID       int    `json:"pegawai_id"`

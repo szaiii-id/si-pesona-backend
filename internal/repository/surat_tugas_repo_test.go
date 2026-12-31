@@ -15,7 +15,12 @@ import (
 
 func cleanSuratTugasTables(t *testing.T) {
 	t.Helper()
-	_, err := testDB.Exec(context.Background(), "TRUNCATE TABLE surat_tugas_peserta, surat_tugas RESTART IDENTITY CASCADE")
+	_, err := testDB.Exec(context.Background(), `
+		TRUNCATE TABLE surat_tugas_peserta, surat_tugas RESTART IDENTITY CASCADE;
+		DELETE FROM nomor_surat WHERE source_type = 'surat_tugas';
+		INSERT INTO jenis_surat (kode, nama_label) VALUES ('spt', 'Surat Perintah Tugas')
+		ON CONFLICT (kode) DO NOTHING;
+	`)
 	require.NoError(t, err)
 }
 
@@ -53,10 +58,12 @@ func baseSuratTugasRepo(tahun int, tanggal time.Time, nomorUrut *int, nomorSurat
 func ensurePegawaiRepoTest(t *testing.T, nip, nama string) int {
 	t.Helper()
 	ctx := context.Background()
-	_, err := testDB.Exec(ctx, `INSERT INTO status_pegawai (nama_status) VALUES ('SPT Test') ON CONFLICT (nama_status) DO NOTHING`)
+	_, err := testDB.Exec(ctx, `INSERT INTO status_pegawai (id, nama_status) VALUES (990002, 'SPT Test') ON CONFLICT DO NOTHING`)
 	require.NoError(t, err)
 	var statusID int
 	require.NoError(t, testDB.QueryRow(ctx, `SELECT id FROM status_pegawai WHERE nama_status = 'SPT Test'`).Scan(&statusID))
+	_, err = testDB.Exec(ctx, `SELECT setval(pg_get_serial_sequence('pegawai','id'), COALESCE((SELECT MAX(id) FROM pegawai), 0) + 1, false)`)
+	require.NoError(t, err)
 	var id int
 	err = testDB.QueryRow(ctx, `
 		INSERT INTO pegawai (nip, nama, status_pegawai_id)

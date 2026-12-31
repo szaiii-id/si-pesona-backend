@@ -137,6 +137,7 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 	paraf := append([]string{}, st.ParafHierarki...)
 	return &dto.SuratTugasResponse{
 		ID:                   st.ID,
+		NomorSuratID:         st.NomorSuratID,
 		TahunSurat:           st.TahunSurat,
 		KodeKlasifikasiSPT:   st.KodeKlasifikasiSPT,
 		NomorUrut:            st.NomorUrut,
@@ -769,7 +770,12 @@ func (s *suratTugasService) buildEntity(
 		kodeKlasifikasi = strings.TrimSpace(*req.KodeKlasifikasiSPT)
 	}
 
+	var nomorSuratID *int64
+	if existing != nil {
+		nomorSuratID = existing.NomorSuratID
+	}
 	st := &entity.SuratTugas{
+		NomorSuratID:         nomorSuratID,
 		TahunSurat:           tahun,
 		KodeKlasifikasiSPT:   kodeKlasifikasi,
 		TanggalSurat:         tanggalSurat,
@@ -797,6 +803,8 @@ func (s *suratTugasService) buildEntity(
 		FormatNomor: func(urut, thn int) string {
 			return formatNomorSPTDenganKlasifikasi(inst, kodeKlasifikasi, urut, thn)
 		},
+		IntegrasiNomorSurat: true,
+		KodeInstansi:        strings.ToUpper(strings.TrimSpace(inst.KodeInstansiSurat)),
 	}
 	if existing == nil || existing.NomorUrut == nil {
 		// Nomor urut selalu otomatis; tidak ada input manual.
@@ -1024,5 +1032,5 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 	if filter.Tahun != nil {
 		suffix = strconv.Itoa(*filter.Tahun)
 	}
-	return f, "register_spt_" + suffix + ".xlsx", nil
+	return f, "SPT_" + suffix + ".xlsx", nil
 }

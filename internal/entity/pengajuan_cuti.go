@@ -6,9 +6,10 @@ import "time"
 // PengajuanCuti — transaksi pengajuan cuti pegawai
 // ==========================================
 type PengajuanCuti struct {
-	ID          int `json:"id"`
-	PegawaiID   int `json:"pegawai_id"`
-	JenisCutiID int `json:"jenis_cuti_id"`
+	ID           int    `json:"id"`
+	NomorSuratID *int64 `json:"nomor_surat_id,omitempty"`
+	PegawaiID    int    `json:"pegawai_id"`
+	JenisCutiID  int    `json:"jenis_cuti_id"`
 
 	// Detail cuti
 	Alasan            string            `json:"alasan"`

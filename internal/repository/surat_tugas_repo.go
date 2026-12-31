@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -21,10 +22,12 @@ type SuratTugasFilter struct {
 }
 
 type SuratTugasCreateOptions struct {
-	AutoNomor   bool
-	NomorAwal   int
-	FormatNomor func(nomorUrut int, tahun int) string
-	ExcludeID   int64
+	AutoNomor           bool
+	NomorAwal           int
+	FormatNomor         func(nomorUrut int, tahun int) string
+	ExcludeID           int64
+	IntegrasiNomorSurat bool
+	KodeInstansi        string
 }
 
 type SuratTugasRepository interface {
@@ -48,6 +51,7 @@ func NewSuratTugasRepository(db *pgxpool.Pool) SuratTugasRepository {
 const suratTugasSelect = `
 	SELECT
 		s.id,
+		s.nomor_surat_id,
 		s.tahun_surat,
 		COALESCE(s.kode_klasifikasi_spt, ''),
 		s.nomor_urut,
@@ -86,6 +90,7 @@ func scanSuratTugas(row pgx.Row) (*entity.SuratTugas, error) {
 	)
 	err := row.Scan(
 		&st.ID,
+		&st.NomorSuratID,
 		&st.TahunSurat,
 		&st.KodeKlasifikasiSPT,
 		&st.NomorUrut,
@@ -189,6 +194,13 @@ func (r *suratTugasRepository) NextNomorUrut(ctx context.Context, tahun, nomorAw
 	if nomorAwal < 1 {
 		nomorAwal = 1
 	}
+	jenis, err := findJenisSuratTx(ctx, r.db, "spt")
+	if err == nil {
+		return peekNextNomor(ctx, r.db, jenis.ID, tahun, "", effectiveNomorAwal(jenis, nomorAwal))
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
 	var count, maxNomor int
 	if err := r.db.QueryRow(ctx, `
 		SELECT COUNT(*), COALESCE(MAX(nomor_urut), 0)
@@ -201,48 +213,6 @@ func (r *suratTugasRepository) NextNomorUrut(ctx context.Context, tahun, nomorAw
 		return nomorAwal, nil
 	}
 	return maxNomor + 1, nil
-}
-
-func (r *suratTugasRepository) nextNomorUrutTx(ctx context.Context, tx pgx.Tx, tahun, nomorAwal int, excludeID int64) (int, error) {
-	if nomorAwal < 1 {
-		nomorAwal = 1
-	}
-	var count, maxNomor int
-	if err := tx.QueryRow(ctx, `
-		SELECT COUNT(*), COALESCE(MAX(nomor_urut), 0)
-		FROM surat_tugas
-		WHERE tahun_surat = $1
-		  AND deleted_at IS NULL
-		  AND nomor_urut IS NOT NULL
-		  AND ($2 = 0 OR id <> $2)
-	`, tahun, excludeID).Scan(&count, &maxNomor); err != nil {
-		return 0, err
-	}
-	if count == 0 {
-		return nomorAwal, nil
-	}
-	return maxNomor + 1, nil
-}
-
-func prepareAutoNomor(ctx context.Context, tx pgx.Tx, surat *entity.SuratTugas, opts SuratTugasCreateOptions, repo *suratTugasRepository) error {
-	if !opts.AutoNomor {
-		return nil
-	}
-	// Kunci advisory transaksi per tahun agar dua operator tidak memperoleh
-	// nomor urut yang sama saat menyimpan bersamaan.
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(424242, $1)`, surat.TahunSurat); err != nil {
-		return fmt.Errorf("gagal mengunci nomor surat tugas: %w", err)
-	}
-	urut, err := repo.nextNomorUrutTx(ctx, tx, surat.TahunSurat, opts.NomorAwal, opts.ExcludeID)
-	if err != nil {
-		return err
-	}
-	surat.NomorUrut = &urut
-	if opts.FormatNomor != nil {
-		nomor := opts.FormatNomor(urut, surat.TahunSurat)
-		surat.NomorSurat = &nomor
-	}
-	return nil
 }
 
 func marshalStringArray(value []string) ([]byte, error) {
@@ -292,8 +262,13 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := prepareAutoNomor(ctx, tx, surat, opts, r); err != nil {
-		return err
+	var plan *sptNomorPlan
+	if opts.AutoNomor {
+		var err error
+		plan, err = allocateNomorSptTx(ctx, tx, surat, opts)
+		if err != nil {
+			return err
+		}
 	}
 	dasarRaw, err := marshalStringArray(surat.Dasar)
 	if err != nil {
@@ -335,6 +310,11 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 	if err := insertSuratTugasPeserta(ctx, tx, surat.ID, surat.Peserta); err != nil {
 		return err
 	}
+	if plan != nil {
+		if _, err := insertNomorSuratSptTx(ctx, tx, surat, plan); err != nil {
+			return err
+		}
+	}
 	return tx.Commit(ctx)
 }
 
@@ -345,8 +325,13 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := prepareAutoNomor(ctx, tx, surat, opts, r); err != nil {
-		return err
+	var plan *sptNomorPlan
+	if opts.AutoNomor {
+		var err error
+		plan, err = allocateNomorSptTx(ctx, tx, surat, opts)
+		if err != nil {
+			return err
+		}
 	}
 	dasarRaw, err := marshalStringArray(surat.Dasar)
 	if err != nil {
@@ -406,6 +391,11 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 	}
 	if err := insertSuratTugasPeserta(ctx, tx, surat.ID, surat.Peserta); err != nil {
 		return err
+	}
+	if opts.IntegrasiNomorSurat || opts.AutoNomor || surat.NomorSuratID != nil {
+		if err := syncNomorSuratSptTx(ctx, tx, surat, opts, plan); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -517,19 +507,27 @@ func (r *suratTugasRepository) FindAllForExport(ctx context.Context, filter Sura
 }
 
 func (r *suratTugasRepository) SoftDelete(ctx context.Context, id int64, deletedBy int) error {
-	tag, err := r.db.Exec(ctx, `
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var nsID *int64
+	err = tx.QueryRow(ctx, `
 		UPDATE surat_tugas SET
 			deleted_at = NOW(),
 			deleted_by = NULLIF($2, 0),
 			updated_by = NULLIF($2, 0),
 			updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL
-	`, id, deletedBy)
+		RETURNING nomor_surat_id
+	`, id, deletedBy).Scan(&nsID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	if err := cancelNomorSuratSumberTx(ctx, tx, nsID, "surat_tugas", id, "Surat tugas dihapus", deletedBy); err != nil {
+		return err
 	}
-	return nil
+	return tx.Commit(ctx)
 }

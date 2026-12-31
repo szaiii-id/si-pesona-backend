@@ -11,12 +11,12 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-var namaBulanRegister = []string{
+var namaBulanSPT = []string{
 	"Januari", "Februari", "Maret", "April", "Mei", "Juni",
 	"Juli", "Agustus", "September", "Oktober", "November", "Desember",
 }
 
-var headerRegisterSPT = []string{
+var headerSPT = []string{
 	"NO SPT",
 	"PERIHAL",
 	"TANGGAL PEMBUATAN SPT",
@@ -26,22 +26,22 @@ var headerRegisterSPT = []string{
 	"KETERANGAN (PENGAJU / PENANGGUNG JAWAB)",
 }
 
-// BuildSuratTugasExportFile membuat register SPT 12 sheet bulanan.
+// BuildSuratTugasExportFile membuat daftar SPT 12 sheet bulanan.
 // Pengelompokan memakai bulan tanggal_surat, sedangkan nomor urut diambil
 // langsung dari data tahunan agar tetap kontinu lintas bulan.
 func BuildSuratTugasExportFile(rows []dto.SuratTugasExportRow) (*excelize.File, error) {
 	f := excelize.NewFile()
 	defaultSheet := f.GetSheetName(0)
-	if err := f.SetSheetName(defaultSheet, namaBulanRegister[0]); err != nil {
+	if err := f.SetSheetName(defaultSheet, namaBulanSPT[0]); err != nil {
 		return nil, fmt.Errorf("gagal mengganti nama sheet: %w", err)
 	}
-	for _, name := range namaBulanRegister[1:] {
+	for _, name := range namaBulanSPT[1:] {
 		if _, err := f.NewSheet(name); err != nil {
 			return nil, fmt.Errorf("gagal membuat sheet %s: %w", name, err)
 		}
 	}
 
-	styles, err := buildRegisterStyles(f)
+	styles, err := buildSPTStyles(f)
 	if err != nil {
 		return nil, err
 	}
@@ -77,17 +77,17 @@ func BuildSuratTugasExportFile(rows []dto.SuratTugasExportRow) (*excelize.File, 
 	}
 
 	for month := 0; month < 12; month++ {
-		if err := fillRegisterSheet(f, namaBulanRegister[month], byMonth[month], styles); err != nil {
+		if err := fillSPTSheet(f, namaBulanSPT[month], byMonth[month], styles); err != nil {
 			return nil, err
 		}
 	}
-	if idx, err := f.GetSheetIndex(namaBulanRegister[0]); err == nil {
+	if idx, err := f.GetSheetIndex(namaBulanSPT[0]); err == nil {
 		f.SetActiveSheet(idx)
 	}
 	return f, nil
 }
 
-type registerStyles struct {
+type sptStyles struct {
 	title       int
 	header      int
 	data        int
@@ -98,7 +98,7 @@ type registerStyles struct {
 	numberZebra int
 }
 
-func buildRegisterStyles(f *excelize.File) (*registerStyles, error) {
+func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 	thinBorder := []excelize.Border{
 		{Type: "left", Color: "000000", Style: 1},
 		{Type: "right", Color: "000000", Style: 1},
@@ -163,7 +163,7 @@ func buildRegisterStyles(f *excelize.File) (*registerStyles, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &registerStyles{
+	return &sptStyles{
 		title: title, header: header, data: data, dataZebra: dataZebra,
 		date: date, dateZebra: dateZebra, number: number, numberZebra: numberZebra,
 	}, nil
@@ -173,7 +173,7 @@ func normalizeSheetDate(t time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-func fillRegisterSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow, st *registerStyles) error {
+func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow, st *sptStyles) error {
 	const lastCol = "G"
 	if err := f.SetCellValue(sheet, "A1", "SURAT PERINTAH TUGAS"); err != nil {
 		return err
@@ -190,7 +190,7 @@ func fillRegisterSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExpo
 	if err := f.SetRowHeight(sheet, 2, 6); err != nil {
 		return err
 	}
-	for colIdx, header := range headerRegisterSPT {
+	for colIdx, header := range headerSPT {
 		cell, _ := excelize.CoordinatesToCellName(colIdx+1, 3)
 		if err := f.SetCellValue(sheet, cell, header); err != nil {
 			return err
@@ -223,22 +223,22 @@ func fillRegisterSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExpo
 		}
 		peserta := ""
 		if len(row.Peserta) == 1 {
-			peserta = row.Peserta[0]
+			peserta = SanitizeExcelString(strings.TrimSpace(row.Peserta[0]))
 		} else if len(row.Peserta) > 1 {
 			lines := make([]string, 0, len(row.Peserta))
 			for i, nama := range row.Peserta {
-				lines = append(lines, fmt.Sprintf("%d. %s", i+1, nama))
+				lines = append(lines, fmt.Sprintf("%d. %s", i+1, SanitizeExcelString(strings.TrimSpace(nama))))
 			}
 			peserta = strings.Join(lines, "\n")
 		}
 		values := []any{
 			nil, // A diisi terpisah agar tetap angka
-			row.Perihal,
+			SanitizeExcelString(strings.TrimSpace(row.Perihal)),
 			normalizeSheetDate(row.TanggalSurat),
-			row.TujuanDaerah,
+			SanitizeExcelString(strings.TrimSpace(row.TujuanDaerah)),
 			normalizeSheetDate(row.TanggalMulai),
 			peserta,
-			row.PengajuNama,
+			SanitizeExcelString(strings.TrimSpace(row.PengajuNama)),
 		}
 		for colIdx, val := range values {
 			if colIdx == 0 {
