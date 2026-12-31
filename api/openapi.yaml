@@ -758,9 +758,7 @@ components:
       properties:
         tanggal_surat: { type: string, format: date }
         tahun_surat: { type: integer, minimum: 1900, maximum: 2200, description: 'Tahun penomoran SPT (input; default tahun berjalan di form / tahun tanggal_surat bila dikosongkan API)' }
-        nomor_urut: { type: integer, nullable: true, minimum: 1, description: 'Kosongkan dan kirim nomor_surat="" untuk SPT tanpa nomor; hilangkan keduanya/auto_nomor=true untuk nomor otomatis' }
-        nomor_surat: { type: string, nullable: true, description: 'Nomor lengkap; boleh diedit manual atau dikosongkan' }
-        auto_nomor: { type: boolean, default: false, description: 'true = generate nomor urut berikutnya dengan penguncian transaksi' }
+        kode_klasifikasi_spt: { type: string, maxLength: 100, description: 'Kode klasifikasi SPT; default dari Pengaturan Instansi. Nomor urut & nomor lengkap selalu otomatis oleh backend.' }
         perihal: { type: string, maxLength: 255 }
         dasar:
           type: array
@@ -770,7 +768,8 @@ components:
         tempat_tujuan: { type: string, maxLength: 500 }
         tanggal_mulai: { type: string, format: date }
         tanggal_selesai: { type: string, format: date, description: 'Harus >= tanggal_mulai; tanggal_surat boleh lebih awal' }
-        pengaju_nama: { type: string, maxLength: 200 }
+        pengaju_pegawai_id: { type: integer, nullable: true, minimum: 1, description: 'Pegawai yang menjadi pengaju/penanggung jawab; backend menyimpan snapshot nama & NIP' }
+        pengaju_nama: { type: string, maxLength: 200, description: 'Fallback snapshot lama; utamakan pengaju_pegawai_id' }
         ditetapkan_di: { type: string, maxLength: 200 }
         penandatangan_label: { type: string, maxLength: 200 }
         penandatangan_nama: { type: string, maxLength: 200 }
@@ -801,6 +800,7 @@ components:
       properties:
         id: { type: integer }
         tahun_surat: { type: integer }
+        kode_klasifikasi_spt: { type: string }
         nomor_urut: { type: integer, nullable: true }
         nomor_surat: { type: string }
         tanggal_surat: { type: string, format: date }
@@ -811,7 +811,9 @@ components:
         tempat_tujuan: { type: string }
         tanggal_mulai: { type: string, format: date }
         tanggal_selesai: { type: string, format: date }
+        pengaju_pegawai_id: { type: integer, nullable: true }
         pengaju_nama: { type: string }
+        pengaju_nip: { type: string }
         ditetapkan_di: { type: string }
         penandatangan_label: { type: string }
         penandatangan_nama: { type: string }

@@ -276,10 +276,8 @@ func sptPegawaiContoh() (*fakePegawaiSPT, map[int]*entity.PegawaiLengkap) {
 }
 
 func sptRequestContoh() *dto.SuratTugasRequest {
-	urut := 1015
 	return &dto.SuratTugasRequest{
 		TanggalSurat:   "2026-10-02",
-		NomorUrut:      &urut,
 		Perihal:        "Koordinasi Sertifikasi",
 		Dasar:          []string{"Dasar pertama", "  Dasar kedua  "},
 		Untuk:          "Dalam Rangka Koordinasi",
@@ -287,7 +285,7 @@ func sptRequestContoh() *dto.SuratTugasRequest {
 		TempatTujuan:   "Dinas Pariwisata Provinsi Jawa Timur",
 		TanggalMulai:   "2026-10-08",
 		TanggalSelesai: "2026-10-10",
-		PengajuNama:    "Kepala Bidang",
+		PengajuNama:    ptrStrService("Kepala Bidang"),
 		Peserta:        []dto.SuratTugasPesertaRequest{{PegawaiID: 11}, {PegawaiID: 12}},
 	}
 }
@@ -303,8 +301,10 @@ func TestSuratTugasService_CreateSnapshotDefaultsAndParaf(t *testing.T) {
 	req := sptRequestContoh()
 	res, err := svc.Create(ctx, req, actor)
 	require.NoError(t, err)
-	require.Equal(t, "000.1.2.3/1015/DISPENDIK/2026", res.NomorSurat)
-	require.Equal(t, 1015, *res.NomorUrut)
+	require.True(t, repo.lastCreate.AutoNomor)
+	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", res.NomorSurat)
+	require.Equal(t, 1000, *res.NomorUrut)
+	require.Equal(t, "000.1.2.3", res.KodeKlasifikasiSPT)
 	require.Equal(t, "2026-10-02", res.TanggalSurat)
 	require.Equal(t, []string{"Dasar pertama", "Dasar kedua"}, res.Dasar)
 	// Default penandatangan dari Pengaturan Instansi.
@@ -335,16 +335,100 @@ func TestSuratTugasService_CreateSnapshotDefaultsAndParaf(t *testing.T) {
 	require.Equal(t, "Kepala Bidang", res2.PengajuNama)
 }
 
-func TestSuratTugasService_OverridePenandatanganParafDanNomor(t *testing.T) {
+func TestSuratTugasService_AutoNumberAndKlasifikasiInput(t *testing.T) {
 	repo := newFakeSuratTugasRepo()
 	pegawai, _ := sptPegawaiContoh()
+	instansi := sptInstansiContoh()
+	instansi.KodeInstansiSurat = "Dispendik"
+	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: instansi})
+	ctx := context.Background()
+	actor := SuratTugasActor{UserID: 1, Role: "operator"}
+
+	// Nomor urut selalu otomatis (tidak ada input manual).
+	first, err := svc.Create(ctx, sptRequestContoh(), actor)
+	require.NoError(t, err)
+	require.True(t, repo.lastCreate.AutoNomor)
+	require.Equal(t, 1000, repo.lastCreate.NomorAwal)
+	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", first.NomorSurat)
+	require.Equal(t, 1000, *first.NomorUrut)
+
+	// Kode klasifikasi per SPT dapat diinput dan dipakai pada nomor otomatis berikutnya.
+	reqKlas := sptRequestContoh()
+	reqKlas.KodeKlasifikasiSPT = ptrStrService(" 800.1.2.3 ")
+	second, err := svc.Create(ctx, reqKlas, actor)
+	require.NoError(t, err)
+	require.Equal(t, "800.1.2.3", second.KodeKlasifikasiSPT)
+	require.Equal(t, "800.1.2.3/1001/DISPENDIK/2026", second.NomorSurat)
+	require.Equal(t, 1001, *second.NomorUrut)
+
+	// Tahun surat input dipakai pada penomoran.
+	tahunInput := 2030
+	reqTahun := sptRequestContoh()
+	reqTahun.TahunSurat = &tahunInput
+	resTahun, err := svc.Create(ctx, reqTahun, actor)
+	require.NoError(t, err)
+	require.Equal(t, 2030, resTahun.TahunSurat)
+	require.Equal(t, "000.1.2.3/1002/DISPENDIK/2030", resTahun.NomorSurat)
+
+	// Edit tidak mengubah nomor urut; nomor lengkap dihitung ulang dari klasifikasi/tahun.
+	reqEdit := sptRequestContoh()
+	reqEdit.KodeKlasifikasiSPT = ptrStrService("900.1")
+	reqEdit.Perihal = "Koordinasi Revisi"
+	edited, err := svc.Update(ctx, first.ID, reqEdit, actor)
+	require.NoError(t, err)
+	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", first.NomorSurat)
+	require.Equal(t, 1000, *edited.NomorUrut)
+	require.Equal(t, "900.1/1000/DISPENDIK/2026", edited.NomorSurat)
+	require.Equal(t, "900.1", edited.KodeKlasifikasiSPT)
+	require.False(t, repo.lastCreate.AutoNomor)
+
+	// Next-nomor tetap memakai klasifikasi default pengaturan instansi.
+	next, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 0)
+	require.NoError(t, err)
+	require.Equal(t, 2027, next.Tahun)
+	require.Contains(t, next.NomorSurat, "/DISPENDIK/2027")
+	nextDenganTahun, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 2030)
+	require.NoError(t, err)
+	require.Equal(t, 2030, nextDenganTahun.Tahun)
+	require.Contains(t, nextDenganTahun.NomorSurat, "/DISPENDIK/2030")
+}
+
+func TestSuratTugasService_PengajuPegawaiSnapshot(t *testing.T) {
+	repo := newFakeSuratTugasRepo()
+	pegawai, lengkap := sptPegawaiContoh()
+	lengkap[31] = &entity.PegawaiLengkap{
+		ID: 31, NIP: "198501012010011001", Nama: "Kepala Bidang",
+		GelarBelakang: "S.E", JabatanNama: "Kepala Bidang Pemasaran Pariwisata",
+	}
 	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: sptInstansiContoh()})
 	ctx := context.Background()
 	actor := SuratTugasActor{UserID: 1, Role: "operator"}
 
 	req := sptRequestContoh()
-	req.NomorUrut = nil
-	req.NomorSurat = nil
+	req.PengajuPegawaiID = ptrIntService(31)
+	req.PengajuNama = nil
+	res, err := svc.Create(ctx, req, actor)
+	require.NoError(t, err)
+	require.NotNil(t, res.PengajuPegawaiID)
+	require.Equal(t, 31, *res.PengajuPegawaiID)
+	require.Equal(t, "Kepala Bidang S.E", res.PengajuNama)
+	require.Equal(t, "198501012010011001", res.PengajuNIP)
+
+	reqInvalid := sptRequestContoh()
+	reqInvalid.PengajuPegawaiID = ptrIntService(999)
+	_, err = svc.Create(ctx, reqInvalid, actor)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
+}
+
+func TestSuratTugasService_OverridePenandatanganParafDanPreserveOnEdit(t *testing.T) {
+	repo := newFakeSuratTugasRepo()
+	pegawai, _ := sptPegawaiContoh()
+	instansi := sptInstansiContoh()
+	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: instansi})
+	ctx := context.Background()
+	actor := SuratTugasActor{UserID: 1, Role: "operator"}
+
+	req := sptRequestContoh()
 	req.PenandatanganLabel = ptrStrService("Plt. KEPALA DINAS")
 	req.PenandatanganNama = ptrStrService("Pejabat Override")
 	req.PenandatanganPangkat = nil
@@ -353,14 +437,11 @@ func TestSuratTugasService_OverridePenandatanganParafDanNomor(t *testing.T) {
 	req.ParafHierarki = &[]string{"Jabatan Manual Satu", "  ", "Jabatan Manual Dua"}
 	res, err := svc.Create(ctx, req, actor)
 	require.NoError(t, err)
-	require.True(t, repo.lastCreate.AutoNomor)
-	require.Equal(t, 1000, repo.lastCreate.NomorAwal)
-	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", res.NomorSurat)
 	require.Equal(t, "Plt. KEPALA DINAS", res.PenandatanganLabel)
 	require.Equal(t, "Pejabat Override", res.PenandatanganNama)
-	// Pangkat kosong -> fallback default instansi.
 	require.Equal(t, "Pembina Utama", res.PenandatanganPangkat)
 	require.Equal(t, "Kota Lain", res.DitetapkanDi)
+	require.Equal(t, []string{"Jabatan Manual Satu", "Jabatan Manual Dua"}, res.ParafHierarki)
 
 	// Override eksplisit string kosong harus dihormati (mis. pangkat dikosongkan).
 	reqClear := sptRequestContoh()
@@ -368,58 +449,25 @@ func TestSuratTugasService_OverridePenandatanganParafDanNomor(t *testing.T) {
 	resClear, err := svc.Create(ctx, reqClear, actor)
 	require.NoError(t, err)
 	require.Empty(t, resClear.PenandatanganPangkat)
-	require.Equal(t, []string{"Jabatan Manual Satu", "Jabatan Manual Dua"}, res.ParafHierarki)
 
-	// Nomor manual penuh + nomor urut diparse dari segmen kedua.
-	req2 := sptRequestContoh()
-	req2.NomorUrut = nil
-	manual := "800/77/KUSTOM/2026"
-	req2.NomorSurat = &manual
-	res, err = svc.Create(ctx, req2, actor)
+	// Perubahan pengaturan setelah simpan tidak mengubah snapshot saat edit tanpa override.
+	instansi.SPTPenandatanganNama = "Pejabat Baru"
+	instansi.SPTPenandatanganNIP = "199999999999999999"
+	reqEdit := sptRequestContoh()
+	reqEdit.Perihal = "Revisi Perihal"
+	reqEdit.PenandatanganLabel = nil
+	reqEdit.PenandatanganNama = nil
+	reqEdit.PenandatanganNIP = nil
+	reqEdit.PenandatanganPangkat = nil
+	reqEdit.DitetapkanDi = nil
+	reqEdit.ParafHierarki = nil
+	edited, err := svc.Update(ctx, res.ID, reqEdit, actor)
 	require.NoError(t, err)
-	require.Equal(t, manual, res.NomorSurat)
-	require.Equal(t, 77, *res.NomorUrut)
-
-	// Nomor manual dengan kode instansi huruf kecil dinormalkan kapital saat disimpan.
-	reqManualLower := sptRequestContoh()
-	reqManualLower.NomorUrut = nil
-	manualLower := "800/78/Kustom/2026"
-	reqManualLower.NomorSurat = &manualLower
-	resManualLower, err := svc.Create(ctx, reqManualLower, actor)
-	require.NoError(t, err)
-	require.Equal(t, "800/78/KUSTOM/2026", resManualLower.NomorSurat)
-
-	// Nomor boleh dikosongkan eksplisit.
-	req3 := sptRequestContoh()
-	req3.NomorUrut = nil
-	kosong := ""
-	req3.NomorSurat = &kosong
-	res, err = svc.Create(ctx, req3, actor)
-	require.NoError(t, err)
-	require.Nil(t, res.NomorUrut)
-	require.Empty(t, res.NomorSurat)
-	require.False(t, repo.lastCreate.AutoNomor)
-
-	// Next-nomor memakai format pengaturan instansi.
-	next, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 0)
-	require.NoError(t, err)
-	require.Equal(t, 2027, next.Tahun)
-	require.Equal(t, repo.nextNomor, next.NomorUrut)
-	require.Contains(t, next.NomorSurat, "/DISPENDIK/2027")
-
-	// Tahun surat dapat diinput manual dan dipakai untuk penomoran.
-	tahunInput := 2030
-	reqTahun := sptRequestContoh()
-	reqTahun.TahunSurat = &tahunInput
-	resTahun, err := svc.Create(ctx, reqTahun, actor)
-	require.NoError(t, err)
-	require.Equal(t, 2030, resTahun.TahunSurat)
-	require.Equal(t, "000.1.2.3/1015/DISPENDIK/2030", resTahun.NomorSurat)
-
-	nextDenganTahun, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 2030)
-	require.NoError(t, err)
-	require.Equal(t, 2030, nextDenganTahun.Tahun)
-	require.Contains(t, nextDenganTahun.NomorSurat, "/DISPENDIK/2030")
+	require.Equal(t, "Pejabat Override", edited.PenandatanganNama)
+	require.Equal(t, "123", edited.PenandatanganNIP)
+	require.Equal(t, "Kota Lain", edited.DitetapkanDi)
+	require.Equal(t, []string{"Jabatan Manual Satu", "Jabatan Manual Dua"}, edited.ParafHierarki)
+	require.Equal(t, "Revisi Perihal", edited.Perihal)
 }
 
 func TestSuratTugasService_ValidationAndConflictMapping(t *testing.T) {
@@ -545,7 +593,7 @@ func TestSuratTugasService_CetakWordDanPDF(t *testing.T) {
 
 	docx, filename, err := svc.Cetak(ctx, created.ID, "docx", actor)
 	require.NoError(t, err)
-	require.Equal(t, "surat_perintah_tugas_1015.docx", filename)
+	require.Equal(t, "surat_perintah_tugas_1000.docx", filename)
 	zr, err := zip.NewReader(bytes.NewReader(docx.Bytes()), int64(docx.Len()))
 	require.NoError(t, err)
 	var xml string
@@ -567,9 +615,9 @@ func TestSuratTugasService_CetakWordDanPDF(t *testing.T) {
 	pdf, pdfName, err := svc.Cetak(ctx, created.ID, "pdf", actor)
 	require.NoError(t, err)
 	require.True(t, conv.called)
-	require.Equal(t, "surat_perintah_tugas_1015.docx", conv.filename)
+	require.Equal(t, "surat_perintah_tugas_1000.docx", conv.filename)
 	require.NotEmpty(t, conv.docx)
-	require.Equal(t, "surat_perintah_tugas_1015.pdf", pdfName)
+	require.Equal(t, "surat_perintah_tugas_1000.pdf", pdfName)
 	require.Equal(t, "%PDF-1.7\n", pdf.String())
 
 	conv.err = errors.New("gotenberg down")

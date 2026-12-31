@@ -130,6 +130,7 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 	return &dto.SuratTugasResponse{
 		ID:                   st.ID,
 		TahunSurat:           st.TahunSurat,
+		KodeKlasifikasiSPT:   st.KodeKlasifikasiSPT,
 		NomorUrut:            st.NomorUrut,
 		NomorSurat:           nomor,
 		TanggalSurat:         suratTugasDate(st.TanggalSurat),
@@ -140,7 +141,9 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 		TempatTujuan:         st.TempatTujuan,
 		TanggalMulai:         suratTugasDate(st.TanggalMulai),
 		TanggalSelesai:       suratTugasDate(st.TanggalSelesai),
+		PengajuPegawaiID:     st.PengajuPegawaiID,
 		PengajuNama:          pengaju,
+		PengajuNIP:           st.PengajuNIP,
 		DitetapkanDi:         st.DitetapkanDi,
 		PenandatanganLabel:   st.PenandatanganLabel,
 		PenandatanganNama:    st.PenandatanganNama,
@@ -179,14 +182,20 @@ func sptNomorAwal(inst *entity.PengaturanInstansi) int {
 	return 1
 }
 
-func formatNomorSPT(inst *entity.PengaturanInstansi, urut, tahun int) string {
-	klas := ""
+func formatNomorSPTDenganKlasifikasi(inst *entity.PengaturanInstansi, klasifikasi string, urut, tahun int) string {
 	instansiKode := ""
 	if inst != nil {
-		klas = strings.TrimSpace(inst.KodeKlasifikasiSPT)
 		instansiKode = strings.ToUpper(strings.TrimSpace(inst.KodeInstansiSurat))
 	}
-	return formatNomorSuratDariKode(klas, instansiKode, strconv.Itoa(urut), tahun)
+	return formatNomorSuratDariKode(strings.TrimSpace(klasifikasi), instansiKode, strconv.Itoa(urut), tahun)
+}
+
+func formatNomorSPT(inst *entity.PengaturanInstansi, urut, tahun int) string {
+	klas := ""
+	if inst != nil {
+		klas = strings.TrimSpace(inst.KodeKlasifikasiSPT)
+	}
+	return formatNomorSPTDenganKlasifikasi(inst, klas, urut, tahun)
 }
 
 func parseTanggalWajib(value, label string) (time.Time, error) {
@@ -558,51 +567,34 @@ func normalizeNomorSPT(nomor string) string {
 	return strings.TrimSpace(nomor)
 }
 
-func parseNomorUrutDariNomorSurat(nomor string) *int {
-	parts := strings.Split(nomor, "/")
-	if len(parts) < 2 {
-		return nil
-	}
-	v, err := strconv.Atoi(strings.TrimSpace(parts[1]))
-	if err != nil || v <= 0 {
-		return nil
-	}
-	return &v
+func formatNamaPegawaiPengaju(p *entity.PegawaiLengkap) string {
+	return formatNamaPegawaiLengkap(p)
 }
 
-type nomorResolution struct {
-	auto       bool
-	nomorUrut  *int
-	nomorSurat *string
+func firstPesertaID(peserta []entity.SuratTugasPeserta) *int {
+	if len(peserta) == 0 || peserta[0].PegawaiID == nil {
+		return nil
+	}
+	id := *peserta[0].PegawaiID
+	return &id
 }
 
-func resolveNomorRequest(req *dto.SuratTugasRequest, inst *entity.PengaturanInstansi, tahun int) nomorResolution {
-	if req.AutoNomor {
-		return nomorResolution{auto: true}
+func pesertaPertamaBerubah(lama, baru []entity.SuratTugasPeserta) bool {
+	if len(lama) == 0 && len(baru) > 0 {
+		return true
 	}
-	if req.NomorUrut != nil {
-		urut := *req.NomorUrut
-		var nomor string
-		if req.NomorSurat != nil && strings.TrimSpace(*req.NomorSurat) != "" {
-			nomor = normalizeNomorSPT(*req.NomorSurat)
-		} else {
-			nomor = formatNomorSPT(inst, urut, tahun)
-		}
-		return nomorResolution{nomorUrut: &urut, nomorSurat: &nomor}
+	if len(lama) > 0 && len(baru) == 0 {
+		return true
 	}
-	if req.NomorSurat != nil {
-		nomor := strings.TrimSpace(*req.NomorSurat)
-		if nomor == "" {
-			return nomorResolution{}
+	idLama := firstPesertaID(lama)
+	idBaru := firstPesertaID(baru)
+	if idLama == nil || idBaru == nil {
+		if idLama == nil && idBaru == nil && len(lama) > 0 && len(baru) > 0 {
+			return strings.TrimSpace(lama[0].NIP) != strings.TrimSpace(baru[0].NIP)
 		}
-		nomor = normalizeNomorSPT(nomor)
-		return nomorResolution{
-			nomorUrut:  parseNomorUrutDariNomorSurat(nomor),
-			nomorSurat: &nomor,
-		}
+		return idLama != idBaru
 	}
-	// Tidak ada field nomor yang dikirim: generate otomatis.
-	return nomorResolution{auto: true}
+	return *idLama != *idBaru
 }
 
 func (s *suratTugasService) buildEntity(
@@ -610,6 +602,7 @@ func (s *suratTugasService) buildEntity(
 	req *dto.SuratTugasRequest,
 	inst *entity.PengaturanInstansi,
 	actor SuratTugasActor,
+	existing *entity.SuratTugas,
 ) (*entity.SuratTugas, repository.SuratTugasCreateOptions, error) {
 	if !actor.CanManage() {
 		return nil, repository.SuratTugasCreateOptions{}, apperror.ErrForbidden
@@ -627,17 +620,55 @@ func (s *suratTugasService) buildEntity(
 		peserta = append(peserta, p.peserta)
 	}
 
+	// Data penandatangan/paraf otomatis; pada edit, snapshot lama dipertahankan
+	// kecuali peserta pertama berubah (paraf dihitung ulang) atau override API diberikan.
+	var ditetapkanDi, label, nama, nip string
+	var pangkatPtr *string
 	valueOrDefault := func(v *string, def string) string {
 		if v == nil {
 			return strings.TrimSpace(def)
 		}
 		return strings.TrimSpace(*v)
 	}
-	ditetapkanDi := valueOrDefault(req.DitetapkanDi, inst.SPTDitetapkanDi)
-	label := valueOrDefault(req.PenandatanganLabel, inst.SPTPenandatanganLabel)
-	nama := valueOrDefault(req.PenandatanganNama, inst.SPTPenandatanganNama)
-	pangkat := valueOrDefault(req.PenandatanganPangkat, inst.SPTPenandatanganPangkat)
-	nip := valueOrDefault(req.PenandatanganNIP, inst.SPTPenandatanganNIP)
+	if existing != nil {
+		ditetapkanDi = existing.DitetapkanDi
+		label = existing.PenandatanganLabel
+		nama = existing.PenandatanganNama
+		nip = existing.PenandatanganNIP
+		if existing.PenandatanganPangkat != nil {
+			v := *existing.PenandatanganPangkat
+			pangkatPtr = &v
+		}
+		if req.DitetapkanDi != nil {
+			ditetapkanDi = strings.TrimSpace(*req.DitetapkanDi)
+		}
+		if req.PenandatanganLabel != nil {
+			label = strings.TrimSpace(*req.PenandatanganLabel)
+		}
+		if req.PenandatanganNama != nil {
+			nama = strings.TrimSpace(*req.PenandatanganNama)
+		}
+		if req.PenandatanganNIP != nil {
+			nip = strings.TrimSpace(*req.PenandatanganNIP)
+		}
+		if req.PenandatanganPangkat != nil {
+			v := strings.TrimSpace(*req.PenandatanganPangkat)
+			if v != "" {
+				pangkatPtr = &v
+			} else {
+				pangkatPtr = nil
+			}
+		}
+	} else {
+		ditetapkanDi = valueOrDefault(req.DitetapkanDi, inst.SPTDitetapkanDi)
+		label = valueOrDefault(req.PenandatanganLabel, inst.SPTPenandatanganLabel)
+		nama = valueOrDefault(req.PenandatanganNama, inst.SPTPenandatanganNama)
+		nip = valueOrDefault(req.PenandatanganNIP, inst.SPTPenandatanganNIP)
+		pangkat := valueOrDefault(req.PenandatanganPangkat, inst.SPTPenandatanganPangkat)
+		if pangkat != "" {
+			pangkatPtr = &pangkat
+		}
+	}
 
 	paraf := []string{}
 	if req.ParafHierarki != nil {
@@ -645,18 +676,43 @@ func (s *suratTugasService) buildEntity(
 		if err != nil {
 			return nil, repository.SuratTugasCreateOptions{}, err
 		}
+	} else if existing != nil && !pesertaPertamaBerubah(existing.Peserta, peserta) {
+		paraf = append([]string{}, existing.ParafHierarki...)
 	} else {
 		paraf = s.resolveParafHierarkiDefault(ctx, pesertaRaw[0].lengkap, nip, nama)
 	}
 
-	var pangkatPtr *string
-	if pangkat != "" {
-		pangkatPtr = &pangkat
-	}
-	pengaju := strings.TrimSpace(req.PengajuNama)
-	var pengajuPtr *string
-	if pengaju != "" {
-		pengajuPtr = &pengaju
+	// Pengaju / penanggung jawab: snapshot pegawai terpilih; fallback nama lama untuk data legacy.
+	var pengajuID *int
+	var pengajuNama *string
+	pengajuNIP := ""
+	if req.PengajuPegawaiID != nil {
+		lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, *req.PengajuPegawaiID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil, repository.SuratTugasCreateOptions{}, apperror.NewBadRequest("pegawai pengaju/penanggung jawab tidak ditemukan")
+			}
+			return nil, repository.SuratTugasCreateOptions{}, err
+		}
+		id := *req.PengajuPegawaiID
+		pengajuID = &id
+		n := formatNamaPegawaiPengaju(lengkap)
+		pengajuNama = &n
+		pengajuNIP = strings.TrimSpace(lengkap.NIP)
+	} else if req.PengajuNama != nil {
+		if v := strings.TrimSpace(*req.PengajuNama); v != "" {
+			pengajuNama = &v
+		}
+	} else if existing != nil {
+		if existing.PengajuPegawaiID != nil {
+			id := *existing.PengajuPegawaiID
+			pengajuID = &id
+		}
+		if existing.PengajuNama != nil {
+			v := *existing.PengajuNama
+			pengajuNama = &v
+		}
+		pengajuNIP = existing.PengajuNIP
 	}
 
 	tahun := tanggalSurat.Year()
@@ -666,11 +722,18 @@ func (s *suratTugasService) buildEntity(
 	if tahun < 1900 || tahun > 2200 {
 		return nil, repository.SuratTugasCreateOptions{}, apperror.NewBadRequest("tahun surat harus antara 1900 dan 2200")
 	}
-	nomor := resolveNomorRequest(req, inst, tahun)
+
+	kodeKlasifikasi := strings.TrimSpace(inst.KodeKlasifikasiSPT)
+	if existing != nil {
+		kodeKlasifikasi = existing.KodeKlasifikasiSPT
+	}
+	if req.KodeKlasifikasiSPT != nil {
+		kodeKlasifikasi = strings.TrimSpace(*req.KodeKlasifikasiSPT)
+	}
+
 	st := &entity.SuratTugas{
 		TahunSurat:           tahun,
-		NomorUrut:            nomor.nomorUrut,
-		NomorSurat:           nomor.nomorSurat,
+		KodeKlasifikasiSPT:   kodeKlasifikasi,
 		TanggalSurat:         tanggalSurat,
 		Perihal:              strings.TrimSpace(req.Perihal),
 		Dasar:                dasar,
@@ -679,7 +742,9 @@ func (s *suratTugasService) buildEntity(
 		TempatTujuan:         strings.TrimSpace(req.TempatTujuan),
 		TanggalMulai:         tanggalMulai,
 		TanggalSelesai:       tanggalSelesai,
-		PengajuNama:          pengajuPtr,
+		PengajuPegawaiID:     pengajuID,
+		PengajuNama:          pengajuNama,
+		PengajuNIP:           pengajuNIP,
 		DitetapkanDi:         ditetapkanDi,
 		PenandatanganLabel:   label,
 		PenandatanganNama:    nama,
@@ -689,11 +754,22 @@ func (s *suratTugasService) buildEntity(
 		Peserta:              peserta,
 	}
 	opts := repository.SuratTugasCreateOptions{
-		AutoNomor: nomor.auto,
 		NomorAwal: sptNomorAwal(inst),
 		FormatNomor: func(urut, thn int) string {
-			return formatNomorSPT(inst, urut, thn)
+			return formatNomorSPTDenganKlasifikasi(inst, kodeKlasifikasi, urut, thn)
 		},
+	}
+	if existing == nil || existing.NomorUrut == nil {
+		// Nomor urut selalu otomatis; tidak ada input manual.
+		opts.AutoNomor = true
+		if existing != nil {
+			opts.ExcludeID = existing.ID
+		}
+	} else {
+		urut := *existing.NomorUrut
+		nomor := formatNomorSPTDenganKlasifikasi(inst, kodeKlasifikasi, urut, tahun)
+		st.NomorUrut = &urut
+		st.NomorSurat = &nomor
 	}
 	return st, opts, nil
 }
@@ -706,7 +782,7 @@ func (s *suratTugasService) Create(ctx context.Context, req *dto.SuratTugasReque
 	if err != nil {
 		return nil, err
 	}
-	st, opts, err := s.buildEntity(ctx, req, inst, actor)
+	st, opts, err := s.buildEntity(ctx, req, inst, actor, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -722,14 +798,15 @@ func (s *suratTugasService) Update(ctx context.Context, id int64, req *dto.Surat
 	if !actor.CanManage() {
 		return nil, apperror.ErrForbidden
 	}
-	if _, err := s.repo.FindByID(ctx, id); err != nil {
+	existing, err := s.repo.FindByID(ctx, id)
+	if err != nil {
 		return nil, mapSuratTugasError(err)
 	}
 	inst, err := s.getInstansi(ctx)
 	if err != nil {
 		return nil, err
 	}
-	st, opts, err := s.buildEntity(ctx, req, inst, actor)
+	st, opts, err := s.buildEntity(ctx, req, inst, actor, existing)
 	if err != nil {
 		return nil, err
 	}

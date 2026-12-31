@@ -97,6 +97,7 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
 ## Surat Perintah Tugas (SPT)
 
 - Migrasi `000029_surat_tugas`: tabel `surat_tugas`, `surat_tugas_peserta`, serta field default SPT di `pengaturan_instansi` (`kode_klasifikasi_spt`, `spt_nomor_awal`, `spt_ditetapkan_di`, `spt_penandatangan_label`, `spt_penandatangan_nama`, `spt_penandatangan_pangkat`, `spt_penandatangan_nip`).
+- Migrasi `000030_surat_tugas_klasifikasi_pengaju`: snapshot `kode_klasifikasi_spt`, relasi & snapshot NIP pengaju/penanggung jawab pegawai.
 - Endpoint:
   - `GET /api/v1/surat-tugas` — filter tahun/pencarian nomor, perihal, tujuan, peserta, pengaju + pagination; role `pegawai` hanya mendapat SPT yang mencantumkan dirinya.
   - `GET /api/v1/surat-tugas/next-nomor?tanggal=YYYY-MM-DD` — preview nomor berikutnya (admin/operator).
@@ -104,7 +105,8 @@ Logo disimpan di `UPLOAD_DIR` (default `uploads`).
   - `GET /api/v1/surat-tugas/export?format=xlsx&tahun=...&q=...` — export register 12 sheet bulanan (Januari–Desember), dikelompokkan berdasarkan tanggal surat; `NO SPT` memakai `nomor_urut` tahunan kontinu.
   - `GET /api/v1/surat-tugas/{id}` dan `GET /api/v1/surat-tugas/{id}/cetak?format=docx|pdf`.
   - `POST/PUT/DELETE /api/v1/surat-tugas` — khusus `admin`/`operator` (soft delete).
-- Penomoran tahunan kontinu lintas bulan (`{kode_klasifikasi_spt}/{nomor_urut}/{KODE_INSTANSI}/{tahun}`; kode klasifikasi, kode instansi, dan tahun dapat diinput, tahun default tahun berjalan, segmen kode instansi selalu kapital), dapat diedit atau dikosongkan; auto-generate memakai advisory lock transaksi dan `nomor_urut` unik parsial per tahun.
+- Penomoran tahunan kontinu lintas bulan (`{kode_klasifikasi_spt}/{nomor_urut}/{KODE_INSTANSI}/{tahun}`): nomor urut selalu otomatis (tidak ada input manual), kode klasifikasi dan tahun dapat diinput (default dari Pengaturan Instansi/tahun berjalan), segmen kode instansi selalu kapital; auto-generate memakai advisory lock transaksi dan `nomor_urut` unik parsial per tahun. Pada edit, nomor urut yang sudah terbit dipertahankan.
+- Pengaju/penanggung jawab dipilih dari master pegawai dan disimpan sebagai snapshot nama/NIP; penandatangan & paraf hierarki dihitung otomatis (form tidak meminta input manual).
 - Snapshot disimpan untuk peserta, penandatangan, penetapan, pengaju, dan paraf hierarki agar cetak ulang tidak berubah saat master berubah. Default paraf mengikuti hierarki satuan kerja peserta pertama dengan opsi override manual.
 - Hak akses ditegakkan di backend: `admin`/`operator` penuh; `pegawai` hanya baca/cetak/export SPT miliknya dan seluruh mutasi ditolak `403`.
 - Dokumen Word mengikuti tata letak resmi (kop dinamis, judul bergaris bawah, nomor tebal miring, Dasar, MEMERINTAHKAN, Kepada bernomor, Untuk satu paragraf, paraf hierarki, blok tanda tangan) dan PDF memakai Gotenberg dari DOCX yang sama.
