@@ -17,13 +17,13 @@ var namaBulanSPT = []string{
 }
 
 var headerSPT = []string{
+	"TANGGAL",
+	"KETERANGAN",
 	"NO SPT",
 	"PERIHAL",
-	"TANGGAL PEMBUATAN SPT",
 	"TUJUAN",
 	"TANGGAL BERANGKAT",
 	"NAMA PESERTA",
-	"KETERANGAN (PENGAJU / PENANGGUNG JAWAB)",
 }
 
 // BuildSuratTugasExportFile membuat daftar SPT 12 sheet bulanan.
@@ -215,12 +215,6 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 			styleNumber = st.numberZebra
 		}
 
-		if row.NomorUrut != nil {
-			cell := fmt.Sprintf("A%d", excelRow)
-			if err := f.SetCellValue(sheet, cell, *row.NomorUrut); err != nil {
-				return err
-			}
-		}
 		peserta := ""
 		if len(row.Peserta) == 1 {
 			peserta = SanitizeExcelString(strings.TrimSpace(row.Peserta[0]))
@@ -232,16 +226,16 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 			peserta = strings.Join(lines, "\n")
 		}
 		values := []any{
-			nil, // A diisi terpisah agar tetap angka
-			SanitizeExcelString(strings.TrimSpace(row.Perihal)),
 			normalizeSheetDate(row.TanggalSurat),
+			SanitizeExcelString(strings.TrimSpace(row.PengajuNama)),
+			nil, // C diisi terpisah agar nomor SPT tetap angka
+			SanitizeExcelString(strings.TrimSpace(row.Perihal)),
 			SanitizeExcelString(strings.TrimSpace(row.TujuanDaerah)),
 			normalizeSheetDate(row.TanggalMulai),
 			peserta,
-			SanitizeExcelString(strings.TrimSpace(row.PengajuNama)),
 		}
 		for colIdx, val := range values {
-			if colIdx == 0 {
+			if colIdx == 2 {
 				continue
 			}
 			cell, _ := excelize.CoordinatesToCellName(colIdx+1, excelRow)
@@ -249,23 +243,29 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 				return err
 			}
 		}
+		if row.NomorUrut != nil {
+			cell := fmt.Sprintf("C%d", excelRow)
+			if err := f.SetCellValue(sheet, cell, *row.NomorUrut); err != nil {
+				return err
+			}
+		}
 		cellA := fmt.Sprintf("A%d", excelRow)
-		if err := f.SetCellStyle(sheet, cellA, cellA, styleNumber); err != nil {
+		if err := f.SetCellStyle(sheet, cellA, cellA, styleDate); err != nil {
 			return err
 		}
 		if err := f.SetCellStyle(sheet, fmt.Sprintf("B%d", excelRow), fmt.Sprintf("B%d", excelRow), styleText); err != nil {
 			return err
 		}
-		if err := f.SetCellStyle(sheet, fmt.Sprintf("C%d", excelRow), fmt.Sprintf("C%d", excelRow), styleDate); err != nil {
+		if err := f.SetCellStyle(sheet, fmt.Sprintf("C%d", excelRow), fmt.Sprintf("C%d", excelRow), styleNumber); err != nil {
 			return err
 		}
 		if err := f.SetCellStyle(sheet, fmt.Sprintf("D%d", excelRow), fmt.Sprintf("E%d", excelRow), styleText); err != nil {
 			return err
 		}
-		if err := f.SetCellStyle(sheet, fmt.Sprintf("E%d", excelRow), fmt.Sprintf("E%d", excelRow), styleDate); err != nil {
+		if err := f.SetCellStyle(sheet, fmt.Sprintf("F%d", excelRow), fmt.Sprintf("F%d", excelRow), styleDate); err != nil {
 			return err
 		}
-		if err := f.SetCellStyle(sheet, fmt.Sprintf("F%d", excelRow), fmt.Sprintf("G%d", excelRow), styleText); err != nil {
+		if err := f.SetCellStyle(sheet, fmt.Sprintf("G%d", excelRow), fmt.Sprintf("G%d", excelRow), styleText); err != nil {
 			return err
 		}
 
@@ -296,7 +296,7 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 		return err
 	}
 	widths := map[string]float64{
-		"A": 10, "B": 34, "C": 20, "D": 22, "E": 19, "F": 38, "G": 34,
+		"A": 20, "B": 34, "C": 10, "D": 34, "E": 22, "F": 19, "G": 38,
 	}
 	for col, width := range widths {
 		if err := f.SetColWidth(sheet, col, col, width); err != nil {

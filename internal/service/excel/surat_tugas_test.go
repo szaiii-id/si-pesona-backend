@@ -67,9 +67,8 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	}, sheets)
 
 	expectedHeaders := []string{
-		"NO SPT", "PERIHAL", "TANGGAL PEMBUATAN SPT", "TUJUAN",
-		"TANGGAL BERANGKAT", "NAMA PESERTA",
-		"KETERANGAN (PENGAJU / PENANGGUNG JAWAB)",
+		"TANGGAL", "KETERANGAN", "NO SPT", "PERIHAL",
+		"TUJUAN", "TANGGAL BERANGKAT", "NAMA PESERTA",
 	}
 	for _, sheet := range sheets {
 		title, err := parsed.GetCellValue(sheet, "A1")
@@ -109,36 +108,40 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 
 	// Januari: nomor 1099 lebih dulu, baris tanpa nomor di bawah urut tanggal_surat.
 	janA4, _ := parsed.GetCellValue("Januari", "A4")
+	require.Equal(t, "15/01/2026", janA4)
 	janB4, _ := parsed.GetCellValue("Januari", "B4")
-	require.Equal(t, "1099", janA4)
-	require.Equal(t, "Rapat Januari", janB4)
-	janB5, _ := parsed.GetCellValue("Januari", "B5")
-	require.Equal(t, "Tanpa Nomor A", janB5)
-	janA5, _ := parsed.GetCellValue("Januari", "A5")
-	require.Empty(t, janA5)
-	janB6, _ := parsed.GetCellValue("Januari", "B6")
-	require.Equal(t, "Tanpa Nomor B", janB6)
+	require.Equal(t, "Pengaju Januari", janB4)
+	janC4, _ := parsed.GetCellValue("Januari", "C4")
+	require.Equal(t, "1099", janC4)
+	janD4, _ := parsed.GetCellValue("Januari", "D4")
+	require.Equal(t, "Rapat Januari", janD4)
+	janD5, _ := parsed.GetCellValue("Januari", "D5")
+	require.Equal(t, "Tanpa Nomor A", janD5)
+	janC5, _ := parsed.GetCellValue("Januari", "C5")
+	require.Empty(t, janC5)
+	janD6, _ := parsed.GetCellValue("Januari", "D6")
+	require.Equal(t, "Tanpa Nomor B", janD6)
 
 	// Februari melanjutkan 1100 (tidak reset per bulan).
-	febA4, _ := parsed.GetCellValue("Februari", "A4")
-	require.Equal(t, "1100", febA4)
-	febF4, _ := parsed.GetCellValue("Februari", "F4")
-	require.Equal(t, "1. Peserta Satu\n2. Peserta Dua", febF4)
+	febC4, _ := parsed.GetCellValue("Februari", "C4")
+	require.Equal(t, "1100", febC4)
 	febG4, _ := parsed.GetCellValue("Februari", "G4")
-	require.Equal(t, "Penanggung Jawab", febG4)
+	require.Equal(t, "1. Peserta Satu\n2. Peserta Dua", febG4)
+	febB4, _ := parsed.GetCellValue("Februari", "B4")
+	require.Equal(t, "Penanggung Jawab", febB4)
 
 	// SPT dibuat 30/09, berangkat 02/10 tetap di sheet September.
-	sepB4, _ := parsed.GetCellValue("September", "B4")
-	require.Equal(t, "Berangkat Oktober", sepB4)
-	sepA4, _ := parsed.GetCellValue("September", "A4")
-	require.Equal(t, "1101", sepA4)
-	oktB4, _ := parsed.GetCellValue("Oktober", "B4")
-	require.Empty(t, oktB4)
+	sepD4, _ := parsed.GetCellValue("September", "D4")
+	require.Equal(t, "Berangkat Oktober", sepD4)
+	sepC4, _ := parsed.GetCellValue("September", "C4")
+	require.Equal(t, "1101", sepC4)
+	oktD4, _ := parsed.GetCellValue("Oktober", "D4")
+	require.Empty(t, oktD4)
 
 	// Nomor SPT harus angka (bukan teks) dan format angka "0".
-	rawA4, _ := parsed.GetCellValue("Januari", "A4", excelize.Options{RawCellValue: true})
-	require.Equal(t, "1099", rawA4)
-	styleID, err := parsed.GetCellStyle("Januari", "A4")
+	rawC4, _ := parsed.GetCellValue("Januari", "C4", excelize.Options{RawCellValue: true})
+	require.Equal(t, "1099", rawC4)
+	styleID, err := parsed.GetCellStyle("Januari", "C4")
 	require.NoError(t, err)
 	style, err := parsed.GetStyle(styleID)
 	require.NoError(t, err)
@@ -147,7 +150,7 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	require.Equal(t, "0", *style.CustomNumFmt)
 
 	// Tanggal memakai format dd/mm/yyyy.
-	dateStyleID, err := parsed.GetCellStyle("Januari", "C4")
+	dateStyleID, err := parsed.GetCellStyle("Januari", "A4")
 	require.NoError(t, err)
 	dateStyle, err := parsed.GetStyle(dateStyleID)
 	require.NoError(t, err)
@@ -198,16 +201,16 @@ func TestBuildSuratTugasExportFile_SanitasiFormula(t *testing.T) {
 	require.NoError(t, err)
 	defer parsed.Close()
 
-	perihal, err := parsed.GetCellValue("Januari", "B4")
+	perihal, err := parsed.GetCellValue("Januari", "D4")
 	require.NoError(t, err)
 	require.Equal(t, "'=1+1", perihal)
-	tujuan, err := parsed.GetCellValue("Januari", "D4")
+	tujuan, err := parsed.GetCellValue("Januari", "E4")
 	require.NoError(t, err)
 	require.Equal(t, "'+cmd|' /C calc'!A0", tujuan)
-	peserta, err := parsed.GetCellValue("Januari", "F4")
+	peserta, err := parsed.GetCellValue("Januari", "G4")
 	require.NoError(t, err)
 	require.Equal(t, "'-2+3", peserta)
-	pengaju, err := parsed.GetCellValue("Januari", "G4")
+	pengaju, err := parsed.GetCellValue("Januari", "B4")
 	require.NoError(t, err)
 	require.Equal(t, "'@SUM(A1:A2)", pengaju)
 }
