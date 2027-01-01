@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -188,6 +189,12 @@ func (s *kwitansiService) validateRincianIDs(ctx context.Context, ids []int64, e
 				return nil, apperror.NewBadRequest("tahun anggaran, kode sub kegiatan, dan kode rekening rincian biaya harus sama")
 			}
 		}
+		if r.TotalBiaya < 0 {
+			return nil, apperror.NewBadRequest("total rincian biaya tidak valid")
+		}
+		if r.TotalBiaya > math.MaxInt64-meta.Total {
+			return nil, apperror.NewBadRequest("total rincian biaya melebihi batas maksimum")
+		}
 		meta.Total += r.TotalBiaya
 		meta.Rincians = append(meta.Rincians, r)
 	}
@@ -227,6 +234,9 @@ func (s *kwitansiService) buildKwitansiEntity(
 	jumlahUang := req.JumlahUang
 	if linked {
 		jumlahUang = meta.Total
+	}
+	if jumlahUang < 0 {
+		return nil, nil, apperror.NewBadRequest("jumlah_uang minimal 0")
 	}
 	if req.PPN < 0 || req.PPh < 0 {
 		return nil, nil, apperror.NewBadRequest("ppn dan pph minimal 0")

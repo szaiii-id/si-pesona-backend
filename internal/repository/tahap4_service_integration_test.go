@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -83,6 +84,43 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 
 	rincianSvc := service.NewRincianBiayaService(rincianRepo, sppdRepo, nil)
 	actor := service.SppdActor{UserID: 9001, Role: "admin"}
+
+	// Validasi nominal rincian: negatif, batas NUMERIC, dan overflow int64 harus 400.
+	spValidasi := buatSPPD(9002, time.April, "5.1.02")
+	neg := int64(-1)
+	rincianReq := func() *dto.RincianBiayaRequest {
+		return &dto.RincianBiayaRequest{
+			TanggalLampiran: spValidasi.TanggalDikeluarkan.Format("2006-01-02"),
+			Items:           []dto.RincianBiayaItemRequest{{UraianBiaya: "Tiket", Qty: 1, TarifSatuan: 100000}},
+		}
+	}
+	invalidRincian := []struct {
+		name   string
+		mutate func(*dto.RincianBiayaRequest)
+	}{
+		{"uang dibayar semula negatif", func(r *dto.RincianBiayaRequest) { r.UangDibayarSemula = -1 }},
+		{"nilai bukti riil negatif", func(r *dto.RincianBiayaRequest) { r.Items[0].NilaiBuktiRiil = &neg }},
+		{"qty melebihi batas numeric", func(r *dto.RincianBiayaRequest) { r.Items[0].Qty = 100_000_000 }},
+		{"jumlah item overflow int64", func(r *dto.RincianBiayaRequest) {
+			r.Items[0].Qty = 2
+			r.Items[0].TarifSatuan = math.MaxInt64
+		}},
+		{"total biaya overflow int64", func(r *dto.RincianBiayaRequest) {
+			r.Items = []dto.RincianBiayaItemRequest{
+				{UraianBiaya: "Tiket A", Qty: 1, TarifSatuan: 6_000_000_000_000_000_000},
+				{UraianBiaya: "Tiket B", Qty: 1, TarifSatuan: 6_000_000_000_000_000_000},
+			}
+		}},
+	}
+	for _, tc := range invalidRincian {
+		t.Run("rincian_"+tc.name, func(t *testing.T) {
+			req := rincianReq()
+			tc.mutate(req)
+			_, err := rincianSvc.Save(ctx, spValidasi.ID, req, actor)
+			require.ErrorIs(t, err, apperror.ErrInvalidInput)
+		})
+	}
+
 	buatRincian := func(sp *entity.Sppd) *entity.SppdRincianBiaya {
 		res, err := rincianSvc.Save(ctx, sp.ID, &dto.RincianBiayaRequest{
 			TanggalLampiran: sp.TanggalDikeluarkan.Format("2006-01-02"),
@@ -100,6 +138,30 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 	r3 := buatRincian(sp3)
 
 	kwitansiSvc := service.NewKwitansiService(kwitansiRepo, rincianRepo, sppdRepo, nil)
+
+	// Nominal kwitansi negatif dan overflow total rincian juga ditolak 400.
+	_, err = kwitansiSvc.Create(ctx, &dto.KwitansiRequest{
+		TahunAnggaran: 2026, JumlahUang: -1,
+	}, actor)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
+	spBesar1 := buatSPPD(9001, time.May, "5.1.02")
+	spBesar2 := buatSPPD(9002, time.June, "5.1.02")
+	buatRincianBesar := func(sp *entity.Sppd) *entity.SppdRincianBiaya {
+		res, err := rincianSvc.Save(ctx, sp.ID, &dto.RincianBiayaRequest{
+			TanggalLampiran: sp.TanggalDikeluarkan.Format("2006-01-02"),
+			Items:           []dto.RincianBiayaItemRequest{{UraianBiaya: "Paket Besar", Qty: 1, TarifSatuan: 6_000_000_000_000_000_000}},
+		}, actor)
+		require.NoError(t, err)
+		require.Equal(t, int64(6_000_000_000_000_000_000), res.TotalBiaya)
+		require.NoError(t, rincianRepo.UpdateStatus(ctx, res.ID, "disetujui", "", 9001))
+		return &entity.SppdRincianBiaya{ID: res.ID, SPPDID: sp.ID, TotalBiaya: res.TotalBiaya, Status: "disetujui"}
+	}
+	rBesar1 := buatRincianBesar(spBesar1)
+	rBesar2 := buatRincianBesar(spBesar2)
+	_, err = kwitansiSvc.Create(ctx, &dto.KwitansiRequest{
+		TahunAnggaran: 2026, RincianBiayaIDs: []int64{rBesar1.ID, rBesar2.ID},
+	}, actor)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
 
 	// Penggabungan lintas rekening ditolak 400.
 	_, err = kwitansiSvc.Create(ctx, &dto.KwitansiRequest{

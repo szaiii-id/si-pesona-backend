@@ -189,13 +189,16 @@ func neutralizeDefaultInstansi(ctx context.Context, db *pgxpool.Pool) error {
 		WHERE id = 1
 		  AND pemprov = 'PEMERINTAH PROVINSI KALIMANTAN SELATAN'
 		  AND dinas = 'DINAS PARIWISATA'
-		  AND alamat = 'Jalan Jend. Ahmad Yani KM 7,5 Kertak Hanyar Kab. Banjar 70654'
+		  AND alamat IN (
+		    'Jalan Jend. Ahmad Yani KM 7,5 Kertak Hanyar Kab. Banjar 70654',
+		    'Jalan Jenderal Ahmad Yani Km. 7,5 Kertak Hanyar, Kab. Banjar 70654'
+		  )
 		  AND telepon = '(0511) 6795599'
 		  AND website = 'http://dispar.kalselprov.go.id'
-		  AND email = 'disparkalselprov@gmail.com'
+		  AND email IN ('disparkalselprov@gmail.com', 'disparprovkalsel@gmail.com')
 		  AND kota = 'Kertak Hanyar'
 		  AND kode_klasifikasi_surat = '800.1.11.4'
-		  AND kode_instansi_surat = 'Dispar'
+		  AND kode_instansi_surat IN ('Dispar', 'DISPAR')
 		  AND pejabat_atas_jabatan = 'Gubernur Kalimantan Selatan / Sekretaris Daerah'
 		  AND pejabat_atas_nama = ''
 		  AND pejabat_atas_nip = ''
@@ -227,13 +230,13 @@ func SeedDemoInstansi(ctx context.Context, db *pgxpool.Pool) error {
 			1,
 			'PEMERINTAH PROVINSI KALIMANTAN SELATAN',
 			'DINAS PARIWISATA',
-			'Jalan Jend. Ahmad Yani KM 7,5 Kertak Hanyar Kab. Banjar 70654',
+			'Jalan Jenderal Ahmad Yani Km. 7,5 Kertak Hanyar, Kab. Banjar 70654',
 			'(0511) 6795599',
 			'http://dispar.kalselprov.go.id',
-			'disparkalselprov@gmail.com',
+			'disparprovkalsel@gmail.com',
 			'Kertak Hanyar',
 			'800.1.11.4',
-			'Dispar',
+			'DISPAR',
 			'Gubernur Kalimantan Selatan / Sekretaris Daerah',
 			'',
 			'',

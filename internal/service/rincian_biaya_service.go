@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strings"
 	"time"
 
@@ -200,6 +201,12 @@ func (s *rincianBiayaService) Save(ctx context.Context, sppdID int64, req *dto.R
 	if !actor.CanManage() {
 		return nil, apperror.ErrForbidden
 	}
+	if req == nil {
+		return nil, apperror.NewBadRequest("data rincian biaya wajib diisi")
+	}
+	if req.UangDibayarSemula < 0 {
+		return nil, apperror.NewBadRequest("uang_dibayar_semula minimal 0")
+	}
 	sp, err := s.sppdRepo.FindByID(ctx, sppdID)
 	if err != nil {
 		return nil, mapSppdError(err)
@@ -257,16 +264,32 @@ func (s *rincianBiayaService) Save(ctx context.Context, sppdID int64, req *dto.R
 	}
 	base.UpdatedBy = intPtrCopy(actor.UserID)
 	base.Items = make([]entity.SppdRincianBiayaItem, 0, len(req.Items))
+	var totalBiaya int64
 	for _, it := range req.Items {
 		if strings.TrimSpace(it.UraianBiaya) == "" {
 			return nil, apperror.NewBadRequest("uraian_biaya wajib diisi")
 		}
-		if it.Qty <= 0 {
+		if it.Qty <= 0 || math.IsNaN(it.Qty) || math.IsInf(it.Qty, 0) {
 			return nil, apperror.NewBadRequest("qty harus lebih dari 0")
+		}
+		if it.Qty > 99_999_999.99 {
+			return nil, apperror.NewBadRequest("qty melebihi batas maksimum 99999999.99")
 		}
 		if it.TarifSatuan < 0 {
 			return nil, apperror.NewBadRequest("tarif_satuan minimal 0")
 		}
+		if it.NilaiBuktiRiil != nil && *it.NilaiBuktiRiil < 0 {
+			return nil, apperror.NewBadRequest("nilai_bukti_riil minimal 0")
+		}
+		rawJumlah := it.Qty * float64(it.TarifSatuan)
+		if math.IsNaN(rawJumlah) || math.IsInf(rawJumlah, 0) || rawJumlah >= float64(math.MaxInt64) {
+			return nil, apperror.NewBadRequest("jumlah item melebihi batas maksimum")
+		}
+		jumlah := int64(math.Round(rawJumlah))
+		if jumlah > math.MaxInt64-totalBiaya {
+			return nil, apperror.NewBadRequest("total biaya melebihi batas maksimum")
+		}
+		totalBiaya += jumlah
 		base.Items = append(base.Items, entity.SppdRincianBiayaItem{
 			UraianBiaya: strings.TrimSpace(it.UraianBiaya),
 			Qty:         it.Qty, Satuan: strings.TrimSpace(it.Satuan),
