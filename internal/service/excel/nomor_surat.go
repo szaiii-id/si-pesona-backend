@@ -32,7 +32,7 @@ var nomorSuratBooks = map[string]nomorSuratBookConfig{
 	"surat_keluar": {
 		judul: "SURAT KELUAR",
 		headers: []string{
-			"NO SURAT KELUAR", "KODE KLASIFIKASI", "PERIHAL", "DIVISI (BIDANG)", "KETERANGAN",
+			"TANGGAL", "KODE KLASIFIKASI", "NO SURAT KELUAR", "PERIHAL", "BIDANG", "KETERANGAN",
 		},
 		file: "Surat_Keluar",
 	},
@@ -65,14 +65,18 @@ func NomorSuratExportFilename(jenisKode string, tahun int) string {
 }
 
 type nomorSuratStyles struct {
-	title       int
-	header      int
-	data        int
-	dataZebra   int
-	number      int
-	numberZebra int
-	batas       int
-	batasZebra  int
+	title          int
+	header         int
+	data           int
+	dataZebra      int
+	number         int
+	numberZebra    int
+	batas          int
+	batasZebra     int
+	date           int
+	dateZebra      int
+	dateBatal      int
+	dateBatalZebra int
 }
 
 func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
@@ -82,7 +86,7 @@ func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
 		{Type: "top", Color: "000000", Style: 1},
 		{Type: "bottom", Color: "000000", Style: 1},
 	}
-	makeData := func(fill, numFmt string, gray bool) (int, error) {
+	makeData := func(fill, numFmt string, gray bool, horizontal string) (int, error) {
 		font := &excelize.Font{Size: 10}
 		if gray {
 			font.Color = "808080"
@@ -91,7 +95,7 @@ func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
 		st := &excelize.Style{
 			Font:      font,
 			Border:    thin,
-			Alignment: &excelize.Alignment{Vertical: "top", WrapText: true},
+			Alignment: &excelize.Alignment{Horizontal: horizontal, Vertical: "center", WrapText: true},
 		}
 		if fill != "" {
 			st.Fill = excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{fill}}
@@ -117,34 +121,34 @@ func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := makeData("", "", false)
-	if err != nil {
-		return nil, err
+	styles := &nomorSuratStyles{title: title, header: header}
+	type styleDef struct {
+		target     *int
+		fill       string
+		numFmt     string
+		gray       bool
+		horizontal string
 	}
-	dataZebra, err := makeData("F2F7FB", "", false)
-	if err != nil {
-		return nil, err
+	defs := []styleDef{
+		{&styles.data, "", "", false, ""},
+		{&styles.dataZebra, "F2F7FB", "", false, ""},
+		{&styles.number, "", "0", false, "center"},
+		{&styles.numberZebra, "F2F7FB", "0", false, "center"},
+		{&styles.batas, "D9D9D9", "", true, ""},
+		{&styles.batasZebra, "D9D9D9", "", true, ""},
+		{&styles.date, "", "dd/mm/yyyy", false, "center"},
+		{&styles.dateZebra, "F2F7FB", "dd/mm/yyyy", false, "center"},
+		{&styles.dateBatal, "D9D9D9", "dd/mm/yyyy", true, "center"},
+		{&styles.dateBatalZebra, "D9D9D9", "dd/mm/yyyy", true, "center"},
 	}
-	number, err := makeData("", "0", false)
-	if err != nil {
-		return nil, err
+	for _, d := range defs {
+		id, err := makeData(d.fill, d.numFmt, d.gray, d.horizontal)
+		if err != nil {
+			return nil, err
+		}
+		*d.target = id
 	}
-	numberZebra, err := makeData("F2F7FB", "0", false)
-	if err != nil {
-		return nil, err
-	}
-	batas, err := makeData("D9D9D9", "", true)
-	if err != nil {
-		return nil, err
-	}
-	batasZebra, err := makeData("D9D9D9", "", true)
-	if err != nil {
-		return nil, err
-	}
-	return &nomorSuratStyles{
-		title: title, header: header, data: data, dataZebra: dataZebra,
-		number: number, numberZebra: numberZebra, batas: batas, batasZebra: batasZebra,
-	}, nil
+	return styles, nil
 }
 
 // BuildNomorSuratExportFile membuat file Excel 12 sheet bulanan untuk satu buku.
@@ -237,30 +241,21 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 		batal := row.Status == "batal"
 		styleText := st.data
 		styleNumber := st.number
+		styleDate := st.date
 		if zebra {
 			styleText = st.dataZebra
 			styleNumber = st.numberZebra
+			styleDate = st.dateZebra
 		}
 		if batal {
 			styleText = st.batas
 			styleNumber = st.batas
+			styleDate = st.dateBatal
 			if zebra {
 				styleText = st.batasZebra
 				styleNumber = st.batasZebra
+				styleDate = st.dateBatalZebra
 			}
-		}
-		nomorCell := fmt.Sprintf("A%d", excelRow)
-		if strings.TrimSpace(row.NomorLengkap) != "" {
-			if err := f.SetCellValue(sheet, nomorCell, SanitizeExcelString(strings.TrimSpace(row.NomorLengkap))); err != nil {
-				return err
-			}
-		} else if row.NomorUrut != nil {
-			if err := f.SetCellValue(sheet, nomorCell, *row.NomorUrut); err != nil {
-				return err
-			}
-		}
-		if err := f.SetCellStyle(sheet, nomorCell, nomorCell, styleNumber); err != nil {
-			return err
 		}
 
 		keterangan := SanitizeExcelString(strings.TrimSpace(row.Keterangan))
@@ -273,10 +268,25 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 		}
 		perihal := SanitizeExcelString(strings.TrimSpace(row.Perihal))
 		bidang := SanitizeExcelString(strings.TrimSpace(row.BidangNama))
+
 		if cfg.judul == "SURAT KELUAR" {
+			cellTanggal := fmt.Sprintf("A%d", excelRow)
+			if err := f.SetCellValue(sheet, cellTanggal, normalizeSheetDate(row.TanggalSurat)); err != nil {
+				return err
+			}
+			if err := f.SetCellStyle(sheet, cellTanggal, cellTanggal, styleDate); err != nil {
+				return err
+			}
+			nomor := strings.TrimSpace(row.NomorLengkap)
+			if nomor == "" && row.NomorUrut != nil {
+				nomor = fmt.Sprintf("%d", *row.NomorUrut)
+			}
 			values := []any{
 				SanitizeExcelString(strings.TrimSpace(row.KodeKlasifikasi)),
-				perihal, bidang, keterangan,
+				SanitizeExcelString(nomor),
+				perihal,
+				bidang,
+				keterangan,
 			}
 			for col, val := range values {
 				cell, _ := excelize.CoordinatesToCellName(col+2, excelRow)
@@ -285,6 +295,19 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 				}
 			}
 		} else {
+			nomorCell := fmt.Sprintf("A%d", excelRow)
+			if strings.TrimSpace(row.NomorLengkap) != "" {
+				if err := f.SetCellValue(sheet, nomorCell, SanitizeExcelString(strings.TrimSpace(row.NomorLengkap))); err != nil {
+					return err
+				}
+			} else if row.NomorUrut != nil {
+				if err := f.SetCellValue(sheet, nomorCell, *row.NomorUrut); err != nil {
+					return err
+				}
+			}
+			if err := f.SetCellStyle(sheet, nomorCell, nomorCell, styleNumber); err != nil {
+				return err
+			}
 			values := []any{perihal, bidang, keterangan}
 			for col, val := range values {
 				cell, _ := excelize.CoordinatesToCellName(col+2, excelRow)
@@ -322,8 +345,7 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 		widths[i] = 32
 	}
 	if cfg.judul == "SURAT KELUAR" {
-		widths[3] = 38
-		widths[4] = 28
+		widths = map[int]float64{1: 20, 2: 18, 3: 38, 4: 38, 5: 28, 6: 26}
 	}
 	for col, width := range widths {
 		letter, _ := excelize.ColumnNumberToName(col)

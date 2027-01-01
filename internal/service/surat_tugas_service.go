@@ -1024,6 +1024,19 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 	if err != nil {
 		return nil, "", mapSuratTugasError(err)
 	}
+	rows := buildSuratTugasExportRows(ctx, s.pegawaiRepo, list)
+	f, err := excelutil.BuildSuratTugasExportFile(rows)
+	if err != nil {
+		return nil, "", err
+	}
+	suffix := "semua"
+	if filter.Tahun != nil {
+		suffix = strconv.Itoa(*filter.Tahun)
+	}
+	return f, "SPT_" + suffix + ".xlsx", nil
+}
+
+func buildSuratTugasExportRows(ctx context.Context, pegawaiRepo repository.PegawaiRepository, list []*entity.SuratTugas) []dto.SuratTugasExportRow {
 	rows := make([]dto.SuratTugasExportRow, 0, len(list))
 	pengajuCache := map[int]string{}
 	for _, st := range list {
@@ -1039,13 +1052,13 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 		if st.PengajuNama != nil {
 			pengaju = *st.PengajuNama
 		}
-		if st.PengajuPegawaiID != nil && *st.PengajuPegawaiID > 0 {
+		if st.PengajuPegawaiID != nil && *st.PengajuPegawaiID > 0 && pegawaiRepo != nil {
 			id := *st.PengajuPegawaiID
 			if cached, ok := pengajuCache[id]; ok {
 				if cached != "" {
 					pengaju = cached
 				}
-			} else if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, id); err == nil {
+			} else if lengkap, err := pegawaiRepo.FindPegawaiLengkap(ctx, id); err == nil {
 				formatted := formatNamaPanggilanBidang(lengkap)
 				pengajuCache[id] = formatted
 				if formatted != "" {
@@ -1064,13 +1077,5 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 			PengajuNama:  pengaju,
 		})
 	}
-	f, err := excelutil.BuildSuratTugasExportFile(rows)
-	if err != nil {
-		return nil, "", err
-	}
-	suffix := "semua"
-	if filter.Tahun != nil {
-		suffix = strconv.Itoa(*filter.Tahun)
-	}
-	return f, "SPT_" + suffix + ".xlsx", nil
+	return rows
 }

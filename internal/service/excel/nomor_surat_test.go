@@ -57,7 +57,7 @@ func TestBuildNomorSuratExportFilePerBuku(t *testing.T) {
 		header []string
 	}{
 		"nota_dinas":   {"Nota_Dinas_2026.xlsx", []string{"NO NOTA DINAS", "PERIHAL", "BIDANG (DIVISI)", "KETERANGAN"}},
-		"surat_keluar": {"Surat_Keluar_2026.xlsx", []string{"NO SURAT KELUAR", "KODE KLASIFIKASI", "PERIHAL", "DIVISI (BIDANG)", "KETERANGAN"}},
+		"surat_keluar": {"Surat_Keluar_2026.xlsx", []string{"TANGGAL", "KODE KLASIFIKASI", "NO SURAT KELUAR", "PERIHAL", "BIDANG", "KETERANGAN"}},
 		"sk":           {"SK_2026.xlsx", []string{"NO SK", "PERIHAL", "BIDANG", "KETERANGAN"}},
 		"order":        {"Order_2026.xlsx", []string{"NO ORDER", "PERIHAL", "BIDANG", "KETERANGAN"}},
 	}
@@ -82,16 +82,29 @@ func TestBuildNomorSuratExportFilePerBuku(t *testing.T) {
 				require.Equal(t, h, got, "header kolom %d", i+1)
 			}
 			perihalCell := "B4"
+			keteranganCell := "D4"
 			if kode == "surat_keluar" {
-				perihalCell = "C4"
+				perihalCell = "D4"
+				keteranganCell = "F4"
+				tanggal, err := parsed.GetCellValue("Januari", "A4")
+				require.NoError(t, err)
+				require.Equal(t, "15/01/2026", tanggal)
+				nomor, err := parsed.GetCellValue("Januari", "C4")
+				require.NoError(t, err)
+				require.Equal(t, "800/1/NOTA/2026", nomor)
+				dateStyleID, err := parsed.GetCellStyle("Januari", "A4")
+				require.NoError(t, err)
+				dateStyle, err := parsed.GetStyle(dateStyleID)
+				require.NoError(t, err)
+				require.NotNil(t, dateStyle.CustomNumFmt)
+				require.Equal(t, "dd/mm/yyyy", *dateStyle.CustomNumFmt)
+				require.Equal(t, "center", dateStyle.Alignment.Horizontal)
+				require.Equal(t, "center", dateStyle.Alignment.Vertical)
 			}
 			perihal, err := parsed.GetCellValue("Januari", perihalCell)
 			require.NoError(t, err)
 			require.Equal(t, "'=BAHAYA()", perihal)
-			ket, err := parsed.GetCellValue("Februari", "D4")
-			if kode == "surat_keluar" {
-				ket, err = parsed.GetCellValue("Februari", "E4")
-			}
+			ket, err := parsed.GetCellValue("Februari", keteranganCell)
 			require.NoError(t, err)
 			require.True(t, strings.Contains(ket, "[BATAL]"), "keterangan batal harus memuat [BATAL]: %q", ket)
 		})

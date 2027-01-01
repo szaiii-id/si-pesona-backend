@@ -677,16 +677,16 @@ func (s *sppdService) Export(ctx context.Context, tahun int, includeBatal bool, 
 	if err != nil {
 		return nil, "", mapSppdError(err)
 	}
-	f, err := excelutil.BuildSppdExportFile(tahun, s.enrichExportRows(ctx, list))
+	f, err := excelutil.BuildSppdExportFile(tahun, enrichSppdExportRows(ctx, s.pegawaiRepo, list))
 	if err != nil {
 		return nil, "", err
 	}
 	return f, fmt.Sprintf("SPPD_%d.xlsx", tahun), nil
 }
 
-func (s *sppdService) enrichExportRows(ctx context.Context, list []*entity.Sppd) []*entity.Sppd {
+func enrichSppdExportRows(ctx context.Context, pegawaiRepo repository.PegawaiRepository, list []*entity.Sppd) []*entity.Sppd {
 	out := make([]*entity.Sppd, 0, len(list))
-	if s.pegawaiRepo == nil {
+	if pegawaiRepo == nil {
 		return list
 	}
 	cache := map[int]*entity.PegawaiLengkap{}
@@ -697,7 +697,7 @@ func (s *sppdService) enrichExportRows(ctx context.Context, list []*entity.Sppd)
 		if v, ok := cache[id]; ok {
 			return v
 		}
-		v, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, id)
+		v, err := pegawaiRepo.FindPegawaiLengkap(ctx, id)
 		if err != nil {
 			v = nil
 		}
