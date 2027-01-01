@@ -364,6 +364,24 @@ func formatNamaPegawaiLengkap(p *entity.PegawaiLengkap) string {
 	return strings.Join(parts, " ")
 }
 
+func formatNamaPanggilanBidang(p *entity.PegawaiLengkap) string {
+	if p == nil {
+		return ""
+	}
+	nama := strings.TrimSpace(p.NamaPanggilan)
+	if nama == "" {
+		nama = strings.TrimSpace(p.Nama)
+	}
+	bidang := strings.TrimSpace(p.SatuanKerjaAlias)
+	if bidang == "" {
+		bidang = strings.TrimSpace(p.SatuanKerjaNama)
+	}
+	if bidang != "" {
+		return nama + " (" + bidang + ")"
+	}
+	return nama
+}
+
 func gabungPangkatGolongan(p *entity.PegawaiLengkap) *string {
 	pangkat := strings.TrimSpace(p.GolonganPangkat)
 	kode := strings.TrimSpace(p.GolonganKodeRuang)
@@ -1007,6 +1025,7 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 		return nil, "", mapSuratTugasError(err)
 	}
 	rows := make([]dto.SuratTugasExportRow, 0, len(list))
+	pengajuCache := map[int]string{}
 	for _, st := range list {
 		names := make([]string, 0, len(st.Peserta))
 		for _, p := range st.Peserta {
@@ -1019,6 +1038,20 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 		pengaju := ""
 		if st.PengajuNama != nil {
 			pengaju = *st.PengajuNama
+		}
+		if st.PengajuPegawaiID != nil && *st.PengajuPegawaiID > 0 {
+			id := *st.PengajuPegawaiID
+			if cached, ok := pengajuCache[id]; ok {
+				if cached != "" {
+					pengaju = cached
+				}
+			} else if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, id); err == nil {
+				formatted := formatNamaPanggilanBidang(lengkap)
+				pengajuCache[id] = formatted
+				if formatted != "" {
+					pengaju = formatted
+				}
+			}
 		}
 		rows = append(rows, dto.SuratTugasExportRow{
 			ID:           st.ID,
