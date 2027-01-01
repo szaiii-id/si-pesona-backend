@@ -18,7 +18,10 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-type fakeSppdService struct{}
+type fakeSppdService struct {
+	lastFormat string
+	lastLembar string
+}
 
 func (f *fakeSppdService) List(context.Context, repository.SppdFilter, int, int, service.SppdActor) (*dto.SppdListResponse, error) {
 	return &dto.SppdListResponse{Data: []dto.SppdResponse{}, Pagination: dto.Pagination{Page: 1, Limit: 10}}, nil
@@ -45,8 +48,17 @@ func (f *fakeSppdService) Cancel(context.Context, int64, *dto.BatalSppdRequest, 
 func (f *fakeSppdService) Export(context.Context, int, bool, service.SppdActor) (*excelize.File, string, error) {
 	return excelize.NewFile(), "SPPD_2026.xlsx", nil
 }
-func (f *fakeSppdService) Dokumen(context.Context, int64, string, service.SppdActor) (*bytes.Buffer, string, error) {
-	return bytes.NewBufferString("docx"), "sppd_1.docx", nil
+func (f *fakeSppdService) Dokumen(_ context.Context, _ int64, format, lembar string, _ service.SppdActor) (*bytes.Buffer, string, error) {
+	f.lastFormat = format
+	f.lastLembar = lembar
+	suffix := ""
+	switch lembar {
+	case "2":
+		suffix = "-lembar-2"
+	case "all":
+		suffix = "-lengkap"
+	}
+	return bytes.NewBufferString("docx"), "sppd_1" + suffix + "." + format, nil
 }
 func (f *fakeSppdService) GenerateFromSpt(context.Context, int64, *dto.GenerateSppdFromSptRequest, service.SppdActor) (*dto.SppdBatchResponse, error) {
 	return &dto.SppdBatchResponse{Data: []dto.SppdResponse{}}, nil
@@ -107,6 +119,46 @@ func TestSppdHandler_RBAC(t *testing.T) {
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			require.Equal(t, tc.wantStatus, rec.Code, "body: %s", rec.Body.String())
+		})
+	}
+}
+
+func TestSppdHandler_DokumenLembar(t *testing.T) {
+	fake := &fakeSppdService{}
+	h := handler.NewSppdHandler(fake, validator.New())
+	router := chi.NewRouter()
+	router.Group(func(r chi.Router) {
+		r.Use(handler.RequireRole("admin", "operator", "pimpinan"))
+		h.MountReadRoutes(r)
+	})
+
+	cases := []struct {
+		name       string
+		role       string
+		path       string
+		wantStatus int
+		wantLembar string
+		wantFile   string
+	}{
+		{"default lembar 1", "admin", "/sppd/1/dokumen?format=docx", http.StatusOK, "1", "sppd_1.docx"},
+		{"lembar 1 pdf", "admin", "/sppd/1/dokumen?format=pdf&lembar=1", http.StatusOK, "1", "sppd_1.pdf"},
+		{"lembar 2 word", "pimpinan", "/sppd/1/dokumen?format=docx&lembar=2", http.StatusOK, "2", "sppd_1-lembar-2.docx"},
+		{"lembar all pdf", "operator", "/sppd/1/dokumen?format=pdf&lembar=all", http.StatusOK, "all", "sppd_1-lengkap.pdf"},
+		{"lembar invalid", "admin", "/sppd/1/dokumen?format=pdf&lembar=foo", http.StatusBadRequest, "", ""},
+		{"pegawai lembar all ditolak", "pegawai", "/sppd/1/dokumen?format=pdf&lembar=all", http.StatusForbidden, "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fake.lastFormat, fake.lastLembar = "", ""
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			req = withSuratTugasAuth(req, 1, 11, tc.role)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			require.Equal(t, tc.wantStatus, rec.Code, "body: %s", rec.Body.String())
+			require.Equal(t, tc.wantLembar, fake.lastLembar)
+			if tc.wantFile != "" {
+				require.Contains(t, rec.Header().Get("Content-Disposition"), tc.wantFile)
+			}
 		})
 	}
 }

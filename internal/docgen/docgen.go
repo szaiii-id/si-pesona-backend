@@ -27,6 +27,7 @@ type Paragraph struct {
 	Align            string
 	SpaceBefore      int
 	SpaceAfter       int
+	ZeroSpacing      bool
 	Line             int // 240 = single
 	ExactLine        int // twips, lineRule="exact"
 	IndentLeft       int
@@ -53,6 +54,7 @@ type Run struct {
 	Size      int // half-points
 	Font      string
 	Color     string
+	PageBreak bool
 	Image     *ImageData
 }
 
@@ -64,13 +66,15 @@ type ImageData struct {
 }
 
 type Table struct {
-	Width        int
-	Columns      []int
-	Rows         []Row
-	Border       string // "grid" (default) atau "none"
-	CellPadding  int
-	CellPaddingV int // padding atas/bawah dalam twips; <=0 memakai default 30
-	Align        string
+	Width           int
+	Columns         []int
+	Rows            []Row
+	Border          string // "grid" (default) atau "none"
+	CellPadding     int
+	CellPaddingHSet bool // izinkan CellPadding=0 tanpa fallback default
+	CellPaddingV    int  // padding atas/bawah dalam twips; <=0 memakai default 30
+	CellPaddingVSet bool // izinkan CellPaddingV=0 tanpa fallback default
+	Align           string
 }
 
 type Row struct {
@@ -83,6 +87,7 @@ type Row struct {
 type Cell struct {
 	Paragraphs      []Paragraph
 	Tables          []Table
+	AfterTables     []Paragraph
 	ColSpan         int
 	VAlign          string
 	Shading         string
@@ -269,13 +274,17 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 		}
 		b.WriteString(`</w:tabs>`)
 	}
-	if p.SpaceBefore > 0 || p.SpaceAfter > 0 || p.Line > 0 || p.ExactLine > 0 {
+	if p.SpaceBefore > 0 || p.SpaceAfter > 0 || p.ZeroSpacing || p.Line > 0 || p.ExactLine > 0 {
 		b.WriteString("<w:spacing")
 		if p.SpaceBefore > 0 {
 			fmt.Fprintf(&b, ` w:before="%d"`, p.SpaceBefore)
+		} else if p.ZeroSpacing {
+			b.WriteString(` w:before="0"`)
 		}
 		if p.SpaceAfter > 0 {
 			fmt.Fprintf(&b, ` w:after="%d"`, p.SpaceAfter)
+		} else if p.ZeroSpacing {
+			b.WriteString(` w:after="0"`)
 		}
 		if p.ExactLine > 0 {
 			fmt.Fprintf(&b, ` w:line="%d" w:lineRule="exact"`, p.ExactLine)
@@ -335,6 +344,9 @@ func (s *renderState) run(r Run) string {
 		b.WriteString(`<w:u w:val="single"/>`)
 	}
 	b.WriteString("</w:rPr>")
+	if r.PageBreak {
+		b.WriteString(`<w:br w:type="page"/>`)
+	}
 	if r.Text != "" {
 		lines := strings.Split(r.Text, "\n")
 		for i, line := range lines {
@@ -390,11 +402,11 @@ func (s *renderState) table(t Table) string {
 	if len(t.Columns) == 0 {
 		return ""
 	}
-	if t.CellPadding <= 0 {
+	if t.CellPadding <= 0 && !t.CellPaddingHSet {
 		t.CellPadding = 60
 	}
 	vPad := t.CellPaddingV
-	if vPad <= 0 {
+	if vPad <= 0 && !t.CellPaddingVSet {
 		vPad = 30
 	}
 	border := t.Border
@@ -491,7 +503,7 @@ func (s *renderState) table(t Table) string {
 				fmt.Fprintf(&b, `<w:vAlign w:val="%s"/>`, xmlEscape(cell.VAlign))
 			}
 			b.WriteString("</w:tcPr>")
-			if len(cell.Paragraphs) == 0 && len(cell.Tables) == 0 {
+			if len(cell.Paragraphs) == 0 && len(cell.Tables) == 0 && len(cell.AfterTables) == 0 {
 				b.WriteString("<w:p/>")
 			} else {
 				for _, p := range cell.Paragraphs {
@@ -500,7 +512,10 @@ func (s *renderState) table(t Table) string {
 				for _, nt := range cell.Tables {
 					b.WriteString(s.table(nt))
 				}
-				if len(cell.Tables) > 0 {
+				for _, p := range cell.AfterTables {
+					b.WriteString(s.paragraph(p))
+				}
+				if len(cell.Tables) > 0 && len(cell.AfterTables) == 0 {
 					b.WriteString("<w:p/>")
 				}
 			}
