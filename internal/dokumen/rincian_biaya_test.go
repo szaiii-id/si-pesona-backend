@@ -1,6 +1,7 @@
 package dokumen
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -47,10 +48,13 @@ func TestRenderRincianBiaya_TataLetakPresisi(t *testing.T) {
 	require.Contains(t, xml, `w:bottom="794"`)
 	require.Contains(t, xml, `w:sz w:val="20"`)
 	require.Contains(t, xml, `<w:gridCol w:w="560"/>`)
-	require.Contains(t, xml, `<w:gridCol w:w="2300"/>`)
+	require.Contains(t, xml, `<w:gridCol w:w="2900"/>`)
 	require.Contains(t, xml, `<w:gridCol w:w="1850"/>`)
-	require.Contains(t, xml, `<w:gridCol w:w="4996"/>`)
-	require.Contains(t, xml, `w:fill="D9D9D9"`)
+	require.Contains(t, xml, `<w:gridCol w:w="4396"/>`)
+	require.NotContains(t, xml, `<w:gridCol w:w="2300"/>`)
+	require.NotContains(t, xml, `<w:gridCol w:w="4996"/>`)
+	require.NotContains(t, xml, "<w:shd")
+	require.Contains(t, xml, `<w:tcW w:w="3460" w:type="dxa"/>`)
 	require.Contains(t, xml, "Perincian biaya")
 	require.Contains(t, xml, "DALAM RANGKA KOORDINASI PROGRAM")
 	require.Contains(t, xml, "Rp 200.000,-")
@@ -62,4 +66,33 @@ func TestRenderRincianBiaya_TataLetakPresisi(t *testing.T) {
 	require.NotContains(t, xml, `<w:i/>`)
 	require.Contains(t, xml, `<w:u w:val="single"/>`)
 	require.Contains(t, xml, `<w:bottom w:val="single" w:sz="4"`)
+	require.Contains(t, xml, `<w:br/><w:t xml:space="preserve">(Rp)</w:t>`)
+
+	// Seluruh nominal Rp 250.000,- (total dan blok tanda tangan atas) harus bold.
+	needle := `<w:t xml:space="preserve">Rp 250.000,-</w:t>`
+	idx := 0
+	boldCount := 0
+	for {
+		pos := strings.Index(xml[idx:], needle)
+		if pos < 0 {
+			break
+		}
+		pos += idx
+		start := strings.LastIndex(xml[:pos], "<w:r>")
+		require.GreaterOrEqual(t, start, 0)
+		run := xml[start:pos]
+		if strings.Contains(run, "<w:b/>") && strings.Contains(run, "<w:bCs/>") {
+			boldCount++
+		}
+		idx = pos + len(needle)
+	}
+	require.GreaterOrEqual(t, boldCount, 3)
+
+	// Nama penerima di kolom kanan harus sejajar dengan baris kanan lainnya.
+	budiPos := strings.Index(xml, `<w:t xml:space="preserve">BUDI</w:t>`)
+	require.Greater(t, budiPos, 0)
+	pStart := strings.LastIndex(xml[:budiPos], "<w:p>")
+	require.GreaterOrEqual(t, pStart, 0)
+	require.Contains(t, xml[pStart:budiPos], `<w:ind w:left="400"/>`)
+	require.GreaterOrEqual(t, strings.Count(xml, `<w:ind w:left="400"/>`), 6)
 }
