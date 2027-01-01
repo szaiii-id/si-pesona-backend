@@ -11,12 +11,34 @@ import (
 	"si-pesona-backend/internal/entity"
 )
 
+func jenisCutiCanonical() []*entity.JenisCuti {
+	return []*entity.JenisCuti{
+		{ID: 1, Kode: "TAHUNAN", Nama: "Cuti Tahunan"},
+		{ID: 2, Kode: "BESAR", Nama: "Cuti Besar"},
+		{ID: 3, Kode: "SAKIT", Nama: "Cuti Sakit"},
+		{ID: 4, Kode: "MELAHIRKAN", Nama: "Cuti Melahirkan"},
+		{ID: 5, Kode: "ALASAN_PENTING", Nama: "Cuti Karena Alasan Penting"},
+		{ID: 6, Kode: "LUAR_TANGGUNGAN", Nama: "Cuti Di Luar Tanggungan Negara"},
+	}
+}
+
 func dataDokumenUntukTest(kode, nama string, durasiNilai int, satuan string, tambahan map[string]string) *Data {
 	mulai := time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
 	selesai := time.Date(2027, 2, 3, 0, 0, 0, 0, time.UTC)
+	list := jenisCutiCanonical()
+	var selected *entity.JenisCuti
+	for _, jc := range list {
+		if strings.EqualFold(strings.TrimSpace(jc.Kode), strings.TrimSpace(kode)) {
+			selected = jc
+			break
+		}
+	}
+	if selected == nil {
+		selected = &entity.JenisCuti{ID: 99, Kode: strings.ToUpper(strings.TrimSpace(kode)), Nama: nama}
+	}
 	return &Data{
 		Pengajuan: &entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 3,
+			ID: 1, PegawaiID: 10, JenisCutiID: selected.ID,
 			Alasan:       "Keperluan keluarga",
 			TanggalMulai: mulai, TanggalSelesai: selesai,
 			JumlahHariKerja: 3, DurasiNilai: durasiNilai, SatuanDurasi: satuan,
@@ -27,8 +49,8 @@ func dataDokumenUntukTest(kode, nama string, durasiNilai int, satuan string, tam
 			SisaN2:       0, SisaN1: 0, SisaN: 9, CarryN2: 0, CarryN1: 0, SisaNRumus: "12 + 0 + 0 - 3 = 9",
 		},
 		Pegawai:                 &entity.Pegawai{ID: 10, NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom", NamaPanggilan: "Muchlis"},
-		JenisCuti:               &entity.JenisCuti{ID: 3, Kode: kode, Nama: nama},
-		JenisCutiList:           []*entity.JenisCuti{{ID: 1, Kode: "TAHUNAN", Nama: "Cuti Tahunan"}, {ID: 2, Kode: "BESAR", Nama: "Cuti Besar"}, {ID: 3, Kode: kode, Nama: nama}, {ID: 4, Kode: "MELAHIRKAN", Nama: "Cuti Melahirkan"}, {ID: 5, Kode: "ALASAN_PENTING", Nama: "Cuti Karena Alasan Penting"}, {ID: 6, Kode: "LUAR_TANGGUNGAN", Nama: "Cuti Di Luar Tanggungan Negara"}},
+		JenisCuti:               selected,
+		JenisCutiList:           list,
 		NamaLengkap:             "Muchlis Ridhani, S.Kom",
 		Jabatan:                 "Ahli Pertama - Pranata Komputer",
 		Golongan:                "III/a",

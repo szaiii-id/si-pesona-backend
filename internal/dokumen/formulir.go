@@ -13,6 +13,86 @@ import (
 // Grid mengikuti proporsi kolom template formulir resmi (19 kolom, total 11057 twips).
 var formColumns = []int{1100, 691, 425, 25, 942, 541, 556, 113, 46, 876, 65, 690, 670, 24, 44, 780, 970, 823, 1391}
 
+func normalisasiJenisCutiFormulir(input []*entity.JenisCuti) []*entity.JenisCuti {
+	out := make([]*entity.JenisCuti, 0, len(input))
+	seen := make(map[string]bool, len(input))
+	for _, jc := range input {
+		if jc == nil {
+			continue
+		}
+		kode := strings.ToUpper(strings.TrimSpace(jc.Kode))
+		key := kode
+		if key == "" {
+			key = fmt.Sprintf("#%d", jc.ID)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		cp := *jc
+		cp.Kode = strings.TrimSpace(cp.Kode)
+		cp.Nama = strings.TrimSpace(cp.Nama)
+		out = append(out, &cp)
+	}
+	return out
+}
+
+func cariIndeksJenisCutiTerpilih(list []*entity.JenisCuti, selected *entity.JenisCuti) int {
+	if selected == nil {
+		return -1
+	}
+	if selected.ID != 0 {
+		for i, jc := range list {
+			if jc.ID == selected.ID {
+				return i
+			}
+		}
+	}
+	kode := strings.ToUpper(strings.TrimSpace(selected.Kode))
+	if kode != "" {
+		for i, jc := range list {
+			if strings.EqualFold(strings.TrimSpace(jc.Kode), kode) {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
+func formulirNIPLine(raw string) string {
+	v := strings.TrimSpace(raw)
+	if v == "" {
+		return ""
+	}
+	for {
+		trimmed := strings.TrimSpace(v)
+		upper := strings.ToUpper(trimmed)
+		switch {
+		case strings.HasPrefix(upper, "NIP."):
+			v = strings.TrimSpace(trimmed[4:])
+		case strings.HasPrefix(upper, "NIP "):
+			v = strings.TrimSpace(trimmed[4:])
+		case upper == "NIP":
+			v = ""
+		default:
+			v = trimmed
+			goto done
+		}
+	}
+done:
+	if v == "" {
+		return ""
+	}
+	return "NIP. " + FormatNIPIndo(v)
+}
+
+func formulirNIPLineOrDash(raw string) string {
+	if line := formulirNIPLine(raw); line != "" {
+		return line
+	}
+	return "-"
+}
+
 func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, error) {
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{Top: 300, Right: 567, Bottom: 300, Left: 567, Header: 709, Footer: 709}
@@ -59,20 +139,30 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		SpaceAfter:  0,
 	})
 
-	jenisList := data.JenisCutiList
-	if len(jenisList) == 0 {
-		jenisList = []*entity.JenisCuti{data.JenisCuti}
+	jenisList := normalisasiJenisCutiFormulir(data.JenisCutiList)
+	if len(jenisList) == 0 && data.JenisCuti != nil {
+		jenisList = normalisasiJenisCutiFormulir([]*entity.JenisCuti{data.JenisCuti})
 	}
-	selectedID := data.JenisCuti.ID
+	selectedIdx := cariIndeksJenisCutiTerpilih(jenisList, data.JenisCuti)
+	if selectedIdx < 0 && data.JenisCuti != nil {
+		cp := *data.JenisCuti
+		cp.Kode = strings.TrimSpace(cp.Kode)
+		cp.Nama = strings.TrimSpace(cp.Nama)
+		jenisList = append(jenisList, &cp)
+		selectedIdx = len(jenisList) - 1
+	}
 	selectedKode := jenisKode(data)
+	if selectedIdx >= 0 {
+		selectedKode = strings.ToUpper(strings.TrimSpace(jenisList[selectedIdx].Kode))
+	}
 	jenisLabel := func(i int) string {
 		if i < 0 || i >= len(jenisList) {
 			return ""
 		}
 		return fmt.Sprintf("%d. %s", i+1, jenisList[i].Nama)
 	}
-	checkbox := func(jc *entity.JenisCuti) string {
-		if jc.ID == selectedID || strings.EqualFold(jc.Kode, data.JenisCuti.Kode) {
+	checkMark := func(i int) string {
+		if i == selectedIdx {
 			return "✓"
 		}
 		return ""
@@ -115,11 +205,11 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		var c1, c2, chk1, chk2 string
 		if i < len(jenisList) {
 			c1 = jenisLabel(i)
-			chk1 = checkbox(jenisList[i])
+			chk1 = checkMark(i)
 		}
 		if i+1 < len(jenisList) {
 			c2 = jenisLabel(i + 1)
-			chk2 = checkbox(jenisList[i+1])
+			chk2 = checkMark(i + 1)
 		}
 		sectionII = append(sectionII, docgen.Row{Cells: []docgen.Cell{
 			textCellSpan(5, c1, 18, false, "left"),
@@ -189,51 +279,54 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 		}
 		return strings.ToUpper(strings.TrimSpace(jenisList[i].Kode))
 	}
-	c1 := catatanKanan(kodeJenis(1))
-	c2 := catatanKanan(kodeJenis(2))
-	c3 := catatanKanan(kodeJenis(3))
-	c4 := catatanKanan(kodeJenis(4))
-	c5 := catatanKanan(kodeJenis(5))
-	addSection(
+	sectionV := []docgen.Row{
 		sectionHeaderRow("V.   CATATAN CUTI **", 19),
-		docgen.Row{Cells: []docgen.Cell{
+		{Cells: []docgen.Cell{
 			textCellSpan(11, jenisLabel(0), 18, false, "left"),
 			textCellSpan(7, jenisLabel(1), 18, false, "left"),
-			textCellSpan(1, c1, 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(1)), 18, false, "left"),
 		}},
-		docgen.Row{Cells: []docgen.Cell{
+		{Cells: []docgen.Cell{
 			textCellSpan(1, "Tahun", 18, false, "center"),
 			textCellSpan(3, "Sisa", 18, false, "center"),
 			textCellSpan(7, "Keterangan", 18, false, "center"),
 			textCellSpan(7, jenisLabel(2), 18, false, "left"),
-			textCellSpan(1, c2, 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(2)), 18, false, "left"),
 		}},
-		docgen.Row{Cells: []docgen.Cell{
+		{Cells: []docgen.Cell{
 			textCellSpan(1, "N – 2", 18, false, "left"),
 			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN2), 18, false, "left"),
 			textCellSpan(7, nilaiKeterangan(data.Pengajuan.CarryN2), 18, false, "left"),
 			textCellSpan(7, jenisLabel(3), 18, false, "left"),
-			textCellSpan(1, c3, 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(3)), 18, false, "left"),
 		}},
-		docgen.Row{Cells: []docgen.Cell{
+		{Cells: []docgen.Cell{
 			textCellSpan(1, "N – 1", 18, false, "left"),
 			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN1), 18, false, "left"),
 			textCellSpan(7, nilaiKeterangan(data.Pengajuan.CarryN1), 18, false, "left"),
 			textCellSpan(7, jenisLabel(4), 18, false, "left"),
-			textCellSpan(1, c4, 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(4)), 18, false, "left"),
 		}},
-		docgen.Row{Cells: []docgen.Cell{
+		{Cells: []docgen.Cell{
 			textCellSpan(1, "N", 18, false, "left"),
 			textCellSpan(3, nilaiSisa(data.Pengajuan.SisaN), 18, false, "left"),
 			textCellSpan(7, nKeterangan, 18, false, "center"),
 			textCellSpan(7, jenisLabel(5), 18, false, "left"),
-			textCellSpan(1, c5, 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(5)), 18, false, "left"),
 		}},
-		docgen.Row{Cells: []docgen.Cell{{
-			ColSpan:    19,
-			Paragraphs: []docgen.Paragraph{left(catatanCuti(data), 18, false)},
-		}}},
-	)
+	}
+	for i := 6; i < len(jenisList); i++ {
+		sectionV = append(sectionV, docgen.Row{Cells: []docgen.Cell{
+			textCellSpan(11, "", 18, false, "left"),
+			textCellSpan(7, jenisLabel(i), 18, false, "left"),
+			textCellSpan(1, catatanKanan(kodeJenis(i)), 18, false, "left"),
+		}})
+	}
+	sectionV = append(sectionV, docgen.Row{Cells: []docgen.Cell{{
+		ColSpan:    19,
+		Paragraphs: []docgen.Paragraph{left(catatanCuti(data, selectedKode), 18, false)},
+	}}})
+	addSection(sectionV...)
 
 	// VI. ALAMAT SELAMA CUTI + tanda tangan pegawai.
 	// Label dan isian berada pada baris tabel terpisah; kolom tanda tangan digabung vertikal.
@@ -253,7 +346,7 @@ func RenderFormulir(data *Data, instansi *entity.PengaturanInstansi) ([]byte, er
 						SpaceAfter: 1418,
 					},
 					centered(data.NamaLengkap, 18, true),
-					centered("NIP "+data.Pegawai.NIP, 18, false),
+					centered(formulirNIPLineOrDash(data.Pegawai.NIP), 18, false),
 				},
 			},
 		}},
@@ -350,11 +443,13 @@ func signatureLines(jabatan, nama, nip string, gapAfterTitle, gapAfterNIP int) [
 		paras = append(paras, centered(nama, 18, true))
 	}
 	if nip != "" {
-		paras = append(paras, docgen.Paragraph{
-			Runs:       []docgen.Run{{Text: "NIP. " + nip, Size: 18}},
-			Align:      "center",
-			SpaceAfter: gapAfterNIP,
-		})
+		if line := formulirNIPLine(nip); line != "" {
+			paras = append(paras, docgen.Paragraph{
+				Runs:       []docgen.Run{{Text: line, Size: 18}},
+				Align:      "center",
+				SpaceAfter: gapAfterNIP,
+			})
+		}
 	}
 	return paras
 }
@@ -374,8 +469,8 @@ func formulirPejabatBerwenangParagraphs(data *Data) []docgen.Paragraph {
 	if strings.TrimSpace(data.NamaPejabatBerwenang) != "" {
 		paras = append(paras, centered(data.NamaPejabatBerwenang, 18, true))
 	}
-	if strings.TrimSpace(data.NIPPejabatBerwenang) != "" {
-		paras = append(paras, centered("NIP. "+data.NIPPejabatBerwenang, 18, false))
+	if line := formulirNIPLine(data.NIPPejabatBerwenang); line != "" {
+		paras = append(paras, centered(line, 18, false))
 	}
 	return paras
 }
@@ -406,9 +501,14 @@ func emptyCellSpan(span int) docgen.Cell {
 	}
 }
 
-func catatanCuti(data *Data) string {
-	kode := jenisKode(data)
+func catatanCuti(data *Data, kode string) string {
 	switch kode {
+	case "TAHUNAN":
+		kuotaTahunan := 12
+		if data.Kuota != nil && data.Kuota.KuotaAwal > 0 {
+			kuotaTahunan = data.Kuota.KuotaAwal
+		}
+		return fmt.Sprintf("Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun", kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan))
 	case "BESAR":
 		return "Catatan : Jenis cuti ini menggunakan satuan BULAN."
 	case "SAKIT":
@@ -431,10 +531,6 @@ func catatanCuti(data *Data) string {
 		}
 		return catatan
 	default:
-		kuotaTahunan := 12
-		if data.Kuota != nil && data.Kuota.KuotaAwal > 0 {
-			kuotaTahunan = data.Kuota.KuotaAwal
-		}
-		return fmt.Sprintf("Catatan : Cuti Tahunan %d (%s) hari kerja / Tahun", kuotaTahunan, cuti.AngkaKeHuruf(kuotaTahunan))
+		return "Catatan : -"
 	}
 }
