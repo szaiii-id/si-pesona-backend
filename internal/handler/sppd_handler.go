@@ -288,9 +288,17 @@ func (h *SppdHandler) Dokumen(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperror.NewBadRequest("format harus docx atau pdf"))
 		return
 	}
+	lembar := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lembar")))
+	if lembar == "" {
+		lembar = "1"
+	}
+	if lembar != "1" && lembar != "2" && lembar != "all" {
+		response.Error(w, apperror.NewBadRequest("lembar harus 1, 2, atau all"))
+		return
+	}
 	ctx, cancel := withTimeout(r)
 	defer cancel()
-	buf, filename, err := h.service.Dokumen(ctx, id, format, sppdActor(r))
+	buf, filename, err := h.service.Dokumen(ctx, id, format, lembar, sppdActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return

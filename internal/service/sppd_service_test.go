@@ -218,3 +218,55 @@ func joinWarnings(values []string) string {
 	}
 	return out
 }
+
+func TestSppdService_DokumenLembarDanNamaFile(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeSppdRepo()
+	nomor := 7
+	repo.items[1] = &entity.Sppd{
+		ID: 1, NomorUrut: &nomor, TahunSurat: 2026,
+		TanggalDikeluarkan: time.Date(2026, 3, 5, 0, 0, 0, 0, time.UTC),
+		TanggalBerangkat:   time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC),
+		TanggalKembali:     time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC),
+		TempatBerangkat:    "Banjarbaru", TempatTujuan: "Jakarta",
+		PegawaiNama: "Budi", PegawaiLabelIdentitas: "NIP",
+		PegawaiNomorIdentitas: "199001012020011001",
+		PALabel:               "Pengguna Anggaran",
+		PenandatanganLabel:    "Pengguna Anggaran",
+		PenandatanganNama:     "Pejabat Anggaran",
+		PenandatanganNIP:      "197001011990031001",
+		Pengikut:              []entity.SppdPengikut{},
+	}
+	conv := &fakeConverterSPT{}
+	svc := NewSppdService(repo, nil, nil, &fakeInstansiSPT{instansi: sptInstansiContoh()}, WithSppdConverter(conv))
+	admin := SppdActor{UserID: 1, Role: "admin"}
+	pegawai := SppdActor{UserID: 2, Role: "pegawai"}
+
+	cases := []struct {
+		lembar   string
+		wantFile string
+	}{
+		{"", "sppd_7.docx"},
+		{"1", "sppd_7.docx"},
+		{"2", "sppd_7-lembar-2.docx"},
+		{"all", "sppd_7-lengkap.docx"},
+	}
+	for _, tc := range cases {
+		buf, filename, err := svc.Dokumen(ctx, 1, "docx", tc.lembar, admin)
+		require.NoError(t, err)
+		require.NotEmpty(t, buf.Bytes())
+		require.Equal(t, tc.wantFile, filename)
+	}
+
+	buf, filename, err := svc.Dokumen(ctx, 1, "pdf", "all", admin)
+	require.NoError(t, err)
+	require.Equal(t, "sppd_7-lengkap.pdf", filename)
+	require.Contains(t, buf.String(), "%PDF")
+	require.True(t, conv.called)
+	require.Equal(t, "sppd_7-lengkap.docx", conv.filename)
+
+	_, _, err = svc.Dokumen(ctx, 1, "pdf", "foo", admin)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
+	_, _, err = svc.Dokumen(ctx, 1, "docx", "2", pegawai)
+	require.ErrorIs(t, err, apperror.ErrForbidden)
+}

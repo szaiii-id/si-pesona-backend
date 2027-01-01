@@ -709,10 +709,14 @@ paths:
         '409': { description: SPPD sudah batal }
   /sppd/{id}/dokumen:
     get:
-      summary: Cetak dokumen SPPD 1 lembar Word atau PDF
+      summary: Cetak dokumen SPPD Lembar 1, Lembar 2 (Visum), atau lengkap Word/PDF
       parameters:
         - $ref: '#/components/parameters/Id'
         - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+        - name: lembar
+          in: query
+          description: "1 = Lembar 1 saja (default), 2 = Lembar 2 Visum, all = Lembar 1 + Lembar 2"
+          schema: { type: string, enum: ["1", "2", "all"], default: "1" }
       responses:
         '200':
           description: Dokumen SPPD

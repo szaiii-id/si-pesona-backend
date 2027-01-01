@@ -47,7 +47,7 @@ type SppdService interface {
 	Finish(ctx context.Context, id int64, actor SppdActor) (*dto.SppdResponse, error)
 	Cancel(ctx context.Context, id int64, req *dto.BatalSppdRequest, actor SppdActor) (*dto.SppdResponse, error)
 	Export(ctx context.Context, tahun int, includeBatal bool, actor SppdActor) (*excelize.File, string, error)
-	Dokumen(ctx context.Context, id int64, format string, actor SppdActor) (*bytes.Buffer, string, error)
+	Dokumen(ctx context.Context, id int64, format, lembar string, actor SppdActor) (*bytes.Buffer, string, error)
 	GenerateFromSpt(ctx context.Context, sptID int64, req *dto.GenerateSppdFromSptRequest, actor SppdActor) (*dto.SppdBatchResponse, error)
 }
 
@@ -684,7 +684,7 @@ func (s *sppdService) Export(ctx context.Context, tahun int, includeBatal bool, 
 	return f, fmt.Sprintf("SPPD_%d.xlsx", tahun), nil
 }
 
-func (s *sppdService) Dokumen(ctx context.Context, id int64, format string, actor SppdActor) (*bytes.Buffer, string, error) {
+func (s *sppdService) Dokumen(ctx context.Context, id int64, format, lembar string, actor SppdActor) (*bytes.Buffer, string, error) {
 	if !actor.CanRead() {
 		return nil, "", apperror.ErrForbidden
 	}
@@ -694,6 +694,13 @@ func (s *sppdService) Dokumen(ctx context.Context, id int64, format string, acto
 	}
 	if format != "docx" && format != "pdf" {
 		return nil, "", apperror.NewBadRequest("format harus docx atau pdf")
+	}
+	lembar = strings.ToLower(strings.TrimSpace(lembar))
+	if lembar == "" {
+		lembar = "1"
+	}
+	if lembar != "1" && lembar != "2" && lembar != "all" {
+		return nil, "", apperror.NewBadRequest("lembar harus 1, 2, atau all")
 	}
 	sp, err := s.repo.FindByID(ctx, id)
 	if err != nil {
@@ -711,7 +718,15 @@ func (s *sppdService) Dokumen(ctx context.Context, id int64, format string, acto
 			slog.Warn("gagal membaca logo instansi untuk cetak SPPD", "id", id, "error", err)
 		}
 	}
-	docxBytes, err := dokumen.RenderSppd(sp, inst, logo)
+	var docxBytes []byte
+	switch lembar {
+	case "1":
+		docxBytes, err = dokumen.RenderSppd(sp, inst, logo)
+	case "2":
+		docxBytes, err = dokumen.RenderSppdLembar2(sp, inst)
+	case "all":
+		docxBytes, err = dokumen.RenderSppdLengkap(sp, inst, logo)
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("gagal generate SPPD: %w", err)
 	}
@@ -720,6 +735,12 @@ func (s *sppdService) Dokumen(ctx context.Context, id int64, format string, acto
 		baseName += fmt.Sprintf("_%d", *sp.NomorUrut)
 	} else {
 		baseName += fmt.Sprintf("_%d", sp.ID)
+	}
+	switch lembar {
+	case "2":
+		baseName += "-lembar-2"
+	case "all":
+		baseName += "-lengkap"
 	}
 	if format == "docx" {
 		return bytes.NewBuffer(docxBytes), baseName + ".docx", nil

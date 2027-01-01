@@ -169,14 +169,7 @@ func sppdLamaHariText(lama int) string {
 	return fmt.Sprintf("%d (%s) hari", lama, angkaKeKataIndo(lama))
 }
 
-// RenderSppd merender SPPD 1 lembar A4 portrait (halaman depan saja).
-func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte) ([]byte, error) {
-	if s == nil {
-		return nil, fmt.Errorf("data SPPD kosong")
-	}
-	if instansi == nil {
-		instansi = &entity.PengaturanInstansi{}
-	}
+func newSppdDocument() *docgen.Document {
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{
 		Top: sppdMarginTop, Right: sppdMarginSide,
@@ -185,6 +178,16 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	}
 	doc.DefaultFont = sppdFont
 	doc.DefaultSize = sppdDocFontSize
+	return doc
+}
+
+func addSppdLembar1(doc *docgen.Document, s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte) error {
+	if s == nil {
+		return fmt.Errorf("data SPPD kosong")
+	}
+	if instansi == nil {
+		instansi = &entity.PengaturanInstansi{}
+	}
 
 	addKopSPT(doc, instansi, logo)
 
@@ -544,6 +547,42 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		CellPaddingV: 0,
 	})
 
+	return nil
+}
+
+// RenderSppd merender SPPD 1 lembar A4 portrait (halaman depan saja).
+func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte) ([]byte, error) {
+	doc := newSppdDocument()
+	if err := addSppdLembar1(doc, s, instansi, logo); err != nil {
+		return nil, err
+	}
+	return doc.Bytes()
+}
+
+// RenderSppdLembar2 merender halaman belakang SPPD (visum tiba-berangkat).
+func RenderSppdLembar2(s *entity.Sppd, _ *entity.PengaturanInstansi) ([]byte, error) {
+	doc := newSppdDocument()
+	if err := addSppdLembar2(doc, s); err != nil {
+		return nil, err
+	}
+	return doc.Bytes()
+}
+
+// RenderSppdLengkap merender Lembar 1 dan Lembar 2 dalam satu dokumen.
+func RenderSppdLengkap(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte) ([]byte, error) {
+	doc := newSppdDocument()
+	if err := addSppdLembar1(doc, s, instansi, logo); err != nil {
+		return nil, err
+	}
+	// Page break kecil di antara Lembar 1 dan Lembar 2 agar tidak membuat halaman kosong.
+	doc.AddParagraph(docgen.Paragraph{
+		ZeroSpacing: true,
+		ExactLine:   20,
+		Runs:        []docgen.Run{{PageBreak: true, Size: 2, Font: sppdFont}},
+	})
+	if err := addSppdLembar2(doc, s); err != nil {
+		return nil, err
+	}
 	return doc.Bytes()
 }
 
