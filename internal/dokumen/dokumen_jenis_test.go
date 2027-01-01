@@ -54,9 +54,9 @@ func dataDokumenUntukTest(kode, nama string, durasiNilai int, satuan string, tam
 func instansiTest() *entity.PengaturanInstansi {
 	return &entity.PengaturanInstansi{
 		ID: 1, Pemprov: "PEMERINTAH PROVINSI KALIMANTAN SELATAN", Dinas: "DINAS PARIWISATA",
-		Alamat:  "Jalan Jend. Ahmad Yani KM 7,5 Kertak Hanyar Kab. Banjar 70654",
-		Telepon: "(0511) 6795599", Website: "http://dispar.kalselprov.go.id", Email: "disparkalselprov@gmail.com",
-		Kota: "Kertak Hanyar", KodeKlasifikasiSurat: "800.1.11.4", KodeInstansiSurat: "Dispar",
+		Alamat:  "Jalan Jenderal Ahmad Yani Km. 7,5 Kertak Hanyar, Kab. Banjar 70654",
+		Telepon: "(0511) 6795599", Website: "http://dispar.kalselprov.go.id", Email: "disparprovkalsel@gmail.com",
+		Kota: "Kertak Hanyar", KodeKlasifikasiSurat: "800.1.11.4", KodeInstansiSurat: "DISPAR",
 	}
 }
 
@@ -175,7 +175,7 @@ func TestDokumenSakitMemuatNomorSuratDanCltnMemuatSK(t *testing.T) {
 }
 
 func TestNomorSuratCutiMemakaiSnapshotKomponen(t *testing.T) {
-	instansi := instansiTest() // 800.1.11.4 / Dispar
+	instansi := instansiTest() // 800.1.11.4 / DISPAR
 	data := dataDokumenUntukTest("TAHUNAN", "Cuti Tahunan", 3, "hari_kerja", nil)
 	data.Pengajuan.KodeKlasifikasiSurat = "800.9.9"
 	data.Pengajuan.NomorSuratKeluar = "1893"

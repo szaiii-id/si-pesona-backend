@@ -218,3 +218,29 @@ func TestTahap4Handler_RBAC(t *testing.T) {
 		})
 	}
 }
+
+func TestTahap4Handler_JSONOverflowDitolak400(t *testing.T) {
+	router := newTahap4RoleRouter()
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{"jumlah_uang overflow", http.MethodPost, "/kwitansi", `{"tahun_anggaran":2026,"jumlah_uang":9223372036854775808}`},
+		{"ppn overflow", http.MethodPost, "/kwitansi", `{"tahun_anggaran":2026,"jumlah_uang":1000,"ppn":9223372036854775808}`},
+		{"tarif_satuan overflow", http.MethodPut, "/sppd/1/rincian-biaya", `{"tanggal_lampiran":"2026-01-20","items":[{"uraian_biaya":"Tiket","qty":1,"tarif_satuan":9223372036854775808}]}`},
+		{"nilai_bukti_riil overflow", http.MethodPut, "/sppd/1/rincian-biaya", `{"tanggal_lampiran":"2026-01-20","items":[{"uraian_biaya":"Tiket","qty":1,"tarif_satuan":1000,"nilai_bukti_riil":9223372036854775808}]}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, tc.path, bytes.NewReader([]byte(tc.body)))
+			req.Header.Set("Content-Type", "application/json")
+			req = withSuratTugasAuth(req, 1, 11, "admin")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+			require.Contains(t, rec.Body.String(), "format input tidak valid")
+		})
+	}
+}
