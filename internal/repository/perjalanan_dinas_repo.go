@@ -874,7 +874,7 @@ func (r *laporanPDRepository) loadFoto(ctx context.Context, l *entity.LaporanPD)
 	rows, err := r.db.Query(ctx, `
 		SELECT id, laporan_pd_id, urutan, COALESCE(keterangan_foto, ''), storage_path,
 		       mime_type, ukuran_bytes, created_at
-		FROM laporan_pd_foto WHERE laporan_pd_id = $1 ORDER BY urutan ASC, id ASC
+		FROM laporan_pd_foto WHERE laporan_pd_id = $1 AND deleted_at IS NULL ORDER BY urutan ASC, id ASC
 	`, l.ID)
 	if err != nil {
 		return err
@@ -953,7 +953,7 @@ func (r *laporanPDRepository) Save(ctx context.Context, l *entity.LaporanPD) err
 func (r *laporanPDRepository) AddFoto(ctx context.Context, f *entity.LaporanPDFoto) error {
 	if f.Urutan <= 0 {
 		var maxUrut int
-		_ = r.db.QueryRow(ctx, `SELECT COALESCE(MAX(urutan), 0) FROM laporan_pd_foto WHERE laporan_pd_id = $1`, f.LaporanPDID).Scan(&maxUrut)
+		_ = r.db.QueryRow(ctx, `SELECT COALESCE(MAX(urutan), 0) FROM laporan_pd_foto WHERE laporan_pd_id = $1 AND deleted_at IS NULL`, f.LaporanPDID).Scan(&maxUrut)
 		f.Urutan = maxUrut + 1
 	}
 	err := r.db.QueryRow(ctx, `
@@ -968,7 +968,8 @@ func (r *laporanPDRepository) AddFoto(ctx context.Context, f *entity.LaporanPDFo
 func (r *laporanPDRepository) DeleteFoto(ctx context.Context, laporanID, fotoID int64) (*entity.LaporanPDFoto, error) {
 	var f entity.LaporanPDFoto
 	err := r.db.QueryRow(ctx, `
-		DELETE FROM laporan_pd_foto WHERE id = $1 AND laporan_pd_id = $2
+		UPDATE laporan_pd_foto SET deleted_at = NOW()
+		WHERE id = $1 AND laporan_pd_id = $2 AND deleted_at IS NULL
 		RETURNING id, laporan_pd_id, urutan, COALESCE(keterangan_foto, ''), storage_path, mime_type, ukuran_bytes, created_at
 	`, fotoID, laporanID).Scan(&f.ID, &f.LaporanPDID, &f.Urutan, &f.KeteranganFoto,
 		&f.StoragePath, &f.MimeType, &f.UkuranBytes, &f.CreatedAt)

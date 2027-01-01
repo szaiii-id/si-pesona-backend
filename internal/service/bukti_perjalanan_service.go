@@ -248,13 +248,9 @@ func (s *buktiPerjalananService) Delete(ctx context.Context, id int64, actor Spp
 	if !actor.CanManage() {
 		return apperror.ErrForbidden
 	}
-	b, err := s.repo.FindByID(ctx, id)
-	if err != nil {
-		return mapBuktiError(err)
-	}
 	if err := s.repo.SoftDelete(ctx, id); err != nil {
 		return mapBuktiError(err)
 	}
-	hapusFileBuktiPerjalanan(s.uploadDir, b.StoragePath)
+	// File fisik sengaja tidak dihapus agar arsip bukti SPJ tetap tersedia untuk audit.
 	return nil
 }

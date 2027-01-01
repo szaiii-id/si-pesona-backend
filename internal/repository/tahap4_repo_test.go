@@ -171,6 +171,12 @@ func TestTahap4Repository_RincianKwitansiBuktiLaporan(t *testing.T) {
 	deleted, err := laporanRepo.DeleteFoto(ctx, l.ID, foto.ID)
 	require.NoError(t, err)
 	require.Equal(t, "laporan_pd/1/a.png", deleted.StoragePath)
+	gotL, err = laporanRepo.FindBySuratTugasID(ctx, st.ID)
+	require.NoError(t, err)
+	require.Empty(t, gotL.Foto)
+	var deletedAt *time.Time
+	require.NoError(t, testDB.QueryRow(ctx, `SELECT deleted_at FROM laporan_pd_foto WHERE id = $1`, foto.ID).Scan(&deletedAt))
+	require.NotNil(t, deletedAt)
 }
 
 func ptrTimeRepo(t time.Time) *time.Time { return &t }
