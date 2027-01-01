@@ -184,37 +184,43 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		BorderSpace:      -1,
 	})
 
-	// 4. Band perhitungan langsung 3 kolom tanpa border, di antara dua garis tipis.
+	// 4. Band perhitungan langsung 4 kolom tanpa border, di antara dua garis tipis.
+	emptySpacer := docgen.Cell{Paragraphs: []docgen.Paragraph{{}}}
 	taxRows := []docgen.Row{
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Jumlah Uang", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahUang), true)),
+			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("PPN", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
-			kwitansiCell(kwitansiParagraph(kwitansiNilaiPajak(k.PPN), false)),
+			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPN), false)}, VAlign: "top", BottomBorder: true},
+			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Sisa", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.Sisa), false)),
+			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("PPh", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
-			kwitansiCell(kwitansiParagraph(kwitansiNilaiPajak(k.PPh), false)),
+			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPh), false)}, VAlign: "top", BottomBorder: true},
+			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Jumlah Dibayarkan", true)),
 			kwitansiCell(kwitansiParagraph(":", true)),
 			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahDibayarkan), true)),
+			emptySpacer,
 		}},
 	}
 	doc.AddTable(docgen.Table{
 		Width:        kwitansiDocWidth,
-		Columns:      []int{2200, 180, 7326},
+		Columns:      []int{2200, 180, 2200, 5126},
 		Rows:         taxRows,
 		Border:       "none",
 		CellPadding:  40,
