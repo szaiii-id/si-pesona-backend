@@ -39,15 +39,20 @@ func rincianIndented(text string, bold bool, indent int) docgen.Paragraph {
 	return p
 }
 
-func rincianNameParagraph(text, align string) docgen.Paragraph {
+func rincianNameParagraphAt(text, align string, indent int) docgen.Paragraph {
 	return docgen.Paragraph{
 		Runs: []docgen.Run{{
 			Text: strings.ToUpper(strings.TrimSpace(text)),
 			Bold: true, Underline: true, Size: rincianFontSize, Font: sppdFont,
 		}},
-		Align: align,
-		Line:  240,
+		Align:      align,
+		Line:       240,
+		IndentLeft: indent,
 	}
+}
+
+func rincianNameParagraph(text, align string) docgen.Paragraph {
+	return rincianNameParagraphAt(text, align, 0)
 }
 
 func rincianRupiah(n int64) string {
@@ -121,13 +126,12 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 	doc.AddParagraph(docgen.Paragraph{ExactLine: 180})
 
 	// Tabel utama 4 kolom: No | Perincian biaya (Rp) | Jumlah (Rp) | Keterangan.
-	cols := []int{560, 2300, 1850, 4996}
+	cols := []int{560, 2900, 1850, 4396}
 	headerTexts := []string{"No", "Perincian biaya\n(Rp)", "Jumlah (Rp)", "Keterangan"}
 	headerCells := make([]docgen.Cell, 0, len(headerTexts))
 	for _, h := range headerTexts {
 		headerCells = append(headerCells, docgen.Cell{
-			Shading: "D9D9D9",
-			VAlign:  "center",
+			VAlign: "center",
 			Paragraphs: []docgen.Paragraph{{
 				Align: "center",
 				Runs:  []docgen.Run{{Text: h, Bold: true, Size: rincianFontSize, Font: sppdFont}},
@@ -227,14 +231,14 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 	// baris 2 ruang TTD + nama + identitas agar nama kiri dan kanan sejajar.
 	leftTop := []docgen.Paragraph{
 		rincianParagraph("Telah dibayar sejumlah", false),
-		rincianParagraph(rincianRupiah(r.TotalBiaya), false),
+		rincianParagraph(rincianRupiah(r.TotalBiaya), true),
 		rincianParagraph("Bendahara pengeluaran,", false),
 	}
 	rightIndent := 400
 	rightTop := []docgen.Paragraph{
 		rincianIndented(tempatTanggal, false, rightIndent),
 		rincianIndented("Telah menerima jumlah uang sebesar", false, rightIndent),
-		rincianIndented(rincianRupiah(r.TotalBiaya), false, rightIndent),
+		rincianIndented(rincianRupiah(r.TotalBiaya), true, rightIndent),
 		rincianIndented("yang menerima,", false, rightIndent),
 	}
 	bendaharaNameParas := []docgen.Paragraph{{ExactLine: rincianSignSpace}}
@@ -243,7 +247,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		bendaharaNameParas = append(bendaharaNameParas, rincianParagraph("NIP. "+FormatNIPIndo(nip), false))
 	}
 	penerimaNameParas := []docgen.Paragraph{{ExactLine: rincianSignSpace}}
-	penerimaNameParas = append(penerimaNameParas, rincianNameParagraph(r.PenerimaNama, "left"))
+	penerimaNameParas = append(penerimaNameParas, rincianNameParagraphAt(r.PenerimaNama, "left", rightIndent))
 	if strings.TrimSpace(r.PenerimaNomorIdentitas) != "" {
 		penerimaNameParas = append(penerimaNameParas,
 			rincianIndented(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false, rightIndent))
