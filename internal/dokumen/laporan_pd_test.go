@@ -81,3 +81,68 @@ func TestRenderLaporanPD_TataLetakResmi(t *testing.T) {
 	// Dokumen hitam-putih murni.
 	require.NotContains(t, xml, "<w:shd")
 }
+
+func TestRenderLaporanPD_LampiranEmpatFotoTanpaHalamanKosong(t *testing.T) {
+	inst := &entity.PengaturanInstansi{Pemprov: "PEMERINTAH CONTOH", Dinas: "DINAS CONTOH"}
+	fotos := make([]entity.LaporanPDFoto, 0, 4)
+	for i := 1; i <= 4; i++ {
+		fotos = append(fotos, entity.LaporanPDFoto{
+			ID: int64(i), Urutan: i, MimeType: "image/png", Data: pngUji(t, 20, 10),
+			KeteranganFoto: "Foto dokumentasi " + itoaTest(i),
+		})
+	}
+	l := &entity.LaporanPD{
+		ID: 1, SuratTugasID: 10,
+		DasarItems: []string{"Dasar"}, TanggalTempat: "Banjarbaru", Keperluan: "Keperluan",
+		HasilLaporan: "Hasil", TindakLanjut: "Tindak lanjut",
+		PenandatanganPeserta: []entity.LaporanPenandatangan{{Nama: "Peserta Satu", Urutan: 1}},
+		Foto:                 fotos,
+	}
+	data, err := RenderLaporanPD(l, nil, inst, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+
+	require.Equal(t, 2, strings.Count(xml, `<w:br w:type="page"/>`))
+	require.Equal(t, 2, strings.Count(xml, "LAMPIRAN FOTO DOKUMENTASI"))
+	require.Equal(t, 4, strings.Count(xml, `<w:drawing>`))
+	require.Equal(t, 5, strings.Count(xml, `<w:keepNext/>`)) // judul tanda tangan + 4 foto
+	require.Contains(t, xml, `name="foto_4.png"`)
+	require.Contains(t, xml, "Foto dokumentasi 4")
+	// Caption foto terakhir tetap menjadi blok terakhir sebelum sectPr (tidak ada halaman kosong).
+	require.Less(t, strings.LastIndex(xml, "Foto dokumentasi 4"), strings.Index(xml, "<w:sectPr>"))
+	require.Contains(t, xml[strings.LastIndex(xml, "Foto dokumentasi 4"):], "Foto dokumentasi 4</w:t></w:r></w:p><w:sectPr>")
+	require.NotContains(t, xml[strings.LastIndex(xml, "Foto dokumentasi 4"):], "<w:p/>")
+}
+
+func TestRenderLaporanPD_HasilPanjangDanBanyakPeserta(t *testing.T) {
+	inst := &entity.PengaturanInstansi{Pemprov: "PEMERINTAH CONTOH", Dinas: "DINAS CONTOH"}
+	peserta := make([]entity.LaporanPenandatangan, 0, 5)
+	for i := 1; i <= 5; i++ {
+		peserta = append(peserta, entity.LaporanPenandatangan{
+			Nama: "Peserta " + itoaTest(i), Urutan: i,
+		})
+	}
+	hasil := strings.Repeat("Kegiatan koordinasi dan konsultasi pengembangan destinasi pariwisata daerah berjalan lancar sesuai agenda. ", 18)
+	hasil += "\nParagraf kedua hasil perjalanan dinas yang panjang untuk memastikan alur halaman."
+	l := &entity.LaporanPD{
+		ID: 1, SuratTugasID: 10,
+		DasarItems:           []string{"DPA-SKPD 2026", "Surat Tugas 800/1/DISPAR/2026"},
+		TanggalTempat:        "Surabaya, 14 s.d. 16 Desember 2026",
+		Keperluan:            "Koordinasi program",
+		HasilLaporan:         hasil,
+		TindakLanjut:         "Menyusun rencana tindak lanjut dan melaporkan hasil kunjungan kepada Kepala Dinas.",
+		PenandatanganPeserta: peserta,
+	}
+	data, err := RenderLaporanPD(l, nil, inst, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+
+	require.Contains(t, xml, "Paragraf kedua hasil perjalanan dinas yang panjang untuk memastikan alur halaman.")
+	require.Contains(t, xml, "Tindak lanjut: Menyusun rencana tindak lanjut dan melaporkan hasil kunjungan kepada Kepala Dinas.")
+	// Hanya baris tanda tangan (5 peserta) yang memakai cantSplit; baris IV. Hasil boleh mengalir antarhalaman.
+	require.Equal(t, 5, strings.Count(xml, `<w:cantSplit/>`))
+	require.Equal(t, 5, strings.Count(xml, `<w:trHeight w:val="850" w:hRule="atLeast"/>`))
+	for i := 1; i <= 5; i++ {
+		require.Contains(t, xml, "Peserta "+itoaTest(i))
+	}
+}

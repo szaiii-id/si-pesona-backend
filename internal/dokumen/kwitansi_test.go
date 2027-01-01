@@ -94,12 +94,20 @@ func TestRenderKwitansi_TataLetakPresisi(t *testing.T) {
 	require.Contains(t, xml, `<w:trHeight w:val="440" w:hRule="atLeast"/>`)
 	require.NotContains(t, xml, `<w:jc w:val="right"/>`)
 
-	// Pajak nol -> Rp.-.
+	// Pajak nol -> Rp.-, band tetap 5 baris dengan vAlign center dan 2 border nominal.
 	k.PPN = 0
 	k.PPh = 0
+	k.Sisa = k.JumlahUang
+	k.JumlahDibayarkan = k.JumlahUang
 	data, err = RenderKwitansi(k, inst)
 	require.NoError(t, err)
-	require.Equal(t, 2, strings.Count(bacaDocumentXML(t, data), "Rp.-"))
+	xmlNol := bacaDocumentXML(t, data)
+	require.Equal(t, 2, strings.Count(xmlNol, "Rp.-"))
+	require.Equal(t, 4, strings.Count(xmlNol, "Rp 1.500.000.000,-"))
+	require.Equal(t, 15, strings.Count(xmlNol, `<w:vAlign w:val="center"/>`))
+	require.Equal(t, 2, strings.Count(xmlNol, `<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>`))
+	require.NotContains(t, xmlNol, "PPK-SKPD")
+	require.NotContains(t, xmlNol, "PARAF")
 }
 
 func itoaTest(n int) string {
