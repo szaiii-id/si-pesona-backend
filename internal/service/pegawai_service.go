@@ -88,19 +88,21 @@ func toPegawaiResponse(p *entity.Pegawai) *dto.PegawaiResponse {
 	}
 
 	return &dto.PegawaiResponse{
-		ID:              p.ID,
-		NIP:             p.NIP,
-		Nama:            p.Nama,
-		GelarDepan:      p.GelarDepan,
-		GelarBelakang:   p.GelarBelakang,
-		NamaPanggilan:   p.NamaPanggilan,
-		StatusPegawaiID: p.StatusPegawaiID,
-		StatusPegawai:   p.StatusPegawai,
-		PendidikanAkhir: p.PendidikanAkhir,
-		AvatarURL:       p.AvatarURL,
-		TglBerhenti:     tglBerhenti,
-		CreatedAt:       p.CreatedAt,
-		UpdatedAt:       p.UpdatedAt,
+		ID:               p.ID,
+		NIP:              p.NIP,
+		Nama:             p.Nama,
+		GelarDepan:       p.GelarDepan,
+		GelarBelakang:    p.GelarBelakang,
+		NamaPanggilan:    p.NamaPanggilan,
+		SatuanKerjaAlias: p.SatuanKerjaAlias,
+		SatuanKerjaNama:  p.SatuanKerjaNama,
+		StatusPegawaiID:  p.StatusPegawaiID,
+		StatusPegawai:    p.StatusPegawai,
+		PendidikanAkhir:  p.PendidikanAkhir,
+		AvatarURL:        p.AvatarURL,
+		TglBerhenti:      tglBerhenti,
+		CreatedAt:        p.CreatedAt,
+		UpdatedAt:        p.UpdatedAt,
 	}
 }
 

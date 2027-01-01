@@ -8,6 +8,7 @@ import "strings"
 func NamaPanggilanOtomatis(nama string) string {
 	base := strings.TrimSpace(strings.SplitN(nama, ",", 2)[0])
 	fields := strings.Fields(base)
+	fallback := base
 	for len(fields) > 0 {
 		token := strings.TrimSpace(fields[0])
 		fields = fields[1:]
@@ -25,5 +26,5 @@ func NamaPanggilanOtomatis(nama string) string {
 		}
 		return token
 	}
-	return ""
+	return fallback
 }

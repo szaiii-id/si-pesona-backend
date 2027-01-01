@@ -104,13 +104,16 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 	peserta := make([]dto.SuratTugasPesertaResponse, 0, len(st.Peserta))
 	for _, p := range st.Peserta {
 		peserta = append(peserta, dto.SuratTugasPesertaResponse{
-			ID:              p.ID,
-			PegawaiID:       p.PegawaiID,
-			Nama:            p.Nama,
-			NIP:             p.NIP,
-			Jabatan:         p.Jabatan,
-			PangkatGolongan: p.PangkatGolongan,
-			Urutan:          p.Urutan,
+			ID:               p.ID,
+			PegawaiID:        p.PegawaiID,
+			Nama:             p.Nama,
+			NamaPanggilan:    p.NamaPanggilan,
+			SatuanKerjaAlias: p.SatuanKerjaAlias,
+			SatuanKerjaNama:  p.SatuanKerjaNama,
+			NIP:              p.NIP,
+			Jabatan:          p.Jabatan,
+			PangkatGolongan:  p.PangkatGolongan,
+			Urutan:           p.Urutan,
 		})
 	}
 	nomor := ""
@@ -1007,7 +1010,11 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 	for _, st := range list {
 		names := make([]string, 0, len(st.Peserta))
 		for _, p := range st.Peserta {
-			names = append(names, p.Nama)
+			nama := strings.TrimSpace(p.NamaPanggilan)
+			if nama == "" {
+				nama = p.Nama
+			}
+			names = append(names, nama)
 		}
 		pengaju := ""
 		if st.PengajuNama != nil {

@@ -32,13 +32,16 @@ type SuratTugasRequest struct {
 }
 
 type SuratTugasPesertaResponse struct {
-	ID              int64   `json:"id"`
-	PegawaiID       *int    `json:"pegawai_id"`
-	Nama            string  `json:"nama"`
-	NIP             string  `json:"nip"`
-	Jabatan         string  `json:"jabatan"`
-	PangkatGolongan *string `json:"pangkat_golongan"`
-	Urutan          int     `json:"urutan"`
+	ID               int64   `json:"id"`
+	PegawaiID        *int    `json:"pegawai_id"`
+	Nama             string  `json:"nama"`
+	NamaPanggilan    string  `json:"nama_panggilan"`
+	SatuanKerjaAlias string  `json:"satuan_kerja_alias"`
+	SatuanKerjaNama  string  `json:"satuan_kerja_nama"`
+	NIP              string  `json:"nip"`
+	Jabatan          string  `json:"jabatan"`
+	PangkatGolongan  *string `json:"pangkat_golongan"`
+	Urutan           int     `json:"urutan"`
 }
 
 type SuratTugasResponse struct {

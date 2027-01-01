@@ -682,11 +682,41 @@ func TestSuratTugasService_ExportExcel(t *testing.T) {
 	created, err := svc.Create(ctx, sptRequestContoh(), actor)
 	require.NoError(t, err)
 	require.NotZero(t, created.ID)
+
+	repo.items[99] = &entity.SuratTugas{
+		ID:           99,
+		TanggalSurat: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		Perihal:      "Rapat dengan nama panggilan",
+		Peserta: []entity.SuratTugasPeserta{
+			{
+				ID:            1,
+				Nama:          "Kiki Wulandari, S.Kom",
+				NamaPanggilan: "Kiki",
+				NIP:           "199001012020011001",
+			},
+			{
+				ID:   2,
+				Nama: "Tanpa Panggilan",
+				NIP:  "199001012020011002",
+			},
+		},
+	}
+
 	f, filename, err := svc.Export(ctx, repository.SuratTugasFilter{}, actor)
 	require.NoError(t, err)
 	require.Equal(t, "SPT_semua.xlsx", filename)
 	require.NotNil(t, f)
 	require.Len(t, f.GetSheetList(), 12)
+	rows, err := f.GetRows("Oktober")
+	require.NoError(t, err)
+	var pesertaValues []string
+	for _, row := range rows[3:] {
+		if len(row) >= 6 {
+			pesertaValues = append(pesertaValues, row[5])
+		}
+	}
+	require.Contains(t, pesertaValues, "1. Kiki\n2. Tanpa Panggilan")
+	require.NotContains(t, pesertaValues, "1. Kiki Wulandari, S.Kom\n2. Tanpa Panggilan")
 	_ = f.Close()
 }
 
