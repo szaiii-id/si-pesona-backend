@@ -330,14 +330,13 @@ func (s *laporanPDService) DeleteFoto(ctx context.Context, sptID, fotoID int64, 
 		}
 		return nil, err
 	}
-	f, err := s.repo.DeleteFoto(ctx, l.ID, fotoID)
-	if err != nil {
+	if _, err := s.repo.DeleteFoto(ctx, l.ID, fotoID); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, apperror.ErrNotFound
 		}
 		return nil, err
 	}
-	hapusFileBuktiPerjalanan(s.uploadDir, f.StoragePath)
+	// File fisik sengaja tidak dihapus agar arsip foto SPJ tetap tersedia untuk audit.
 	updated, err := s.repo.FindBySuratTugasID(ctx, sptID)
 	if err != nil {
 		return nil, err

@@ -1,9 +1,14 @@
 package repository_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,6 +18,7 @@ import (
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/service"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
@@ -137,7 +143,8 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 	require.Equal(t, "lunas", gotR.Status)
 
 	// Non-blocking warning bukti di luar jadwal SPPD.
-	buktiSvc := service.NewBuktiPerjalananService(buktiRepo, sppdRepo, t.TempDir())
+	uploadDirBukti := t.TempDir()
+	buktiSvc := service.NewBuktiPerjalananService(buktiRepo, sppdRepo, uploadDirBukti)
 	resBukti, err := buktiSvc.Upload(ctx, service.BuktiUploadInput{
 		KeteranganBukti: "Bukti di luar jadwal",
 		TanggalBukti:    "2026-05-01",
@@ -147,6 +154,18 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, resBukti.Warnings)
 	require.Contains(t, resBukti.Warnings[0], "di luar rentang")
+
+	// Soft delete bukti: hilang dari daftar aktif, file fisik tetap untuk arsip.
+	buktiAktif, err := buktiRepo.FindByID(ctx, resBukti.ID)
+	require.NoError(t, err)
+	buktiPath := filepath.Join(uploadDirBukti, filepath.FromSlash(buktiAktif.StoragePath))
+	_, err = os.Stat(buktiPath)
+	require.NoError(t, err)
+	require.NoError(t, buktiSvc.Delete(ctx, resBukti.ID, actor))
+	_, err = buktiRepo.FindByID(ctx, resBukti.ID)
+	require.ErrorIs(t, err, pgx.ErrNoRows)
+	_, err = os.Stat(buktiPath)
+	require.NoError(t, err)
 
 	// Laporan PD prefill dari SPT.
 	var sptID int64
@@ -172,13 +191,39 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 		VALUES ($1, 9001, 'Pegawai Uji', '900190019001900190', 'Analis', 1)
 	`, sptID)
 	require.NoError(t, err)
-	laporanSvc := service.NewLaporanPDService(laporanRepo, suratTugasRepo, nil, t.TempDir())
+	uploadDirLaporan := t.TempDir()
+	laporanSvc := service.NewLaporanPDService(laporanRepo, suratTugasRepo, nil, uploadDirLaporan)
 	laporan, err := laporanSvc.Get(ctx, sptID, service.SppdActor{UserID: 9001, Role: "pimpinan"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"Dasar A"}, laporan.DasarItems)
 	require.Equal(t, "Koordinasi SPT", laporan.Keperluan)
 	require.Len(t, laporan.PenandatanganPeserta, 1)
 	require.Equal(t, "Pegawai Uji", laporan.PenandatanganPeserta[0].Nama)
+
+	// Soft delete foto laporan: hilang dari daftar dan dokumen, file fisik tetap ada.
+	var pngBuf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{R: 10, G: 100, B: 200, A: 255})
+	require.NoError(t, png.Encode(&pngBuf, img))
+	resLap, err := laporanSvc.UploadFoto(ctx, sptID, service.LaporanFotoUploadInput{
+		KeteranganFoto: "Foto Uji", Urutan: 1, NamaAsli: "foto.png", Data: pngBuf.Bytes(),
+	}, actor)
+	require.NoError(t, err)
+	require.Len(t, resLap.Foto, 1)
+	fotoID := resLap.Foto[0].ID
+	laporanDenganFoto, err := laporanRepo.FindBySuratTugasID(ctx, sptID)
+	require.NoError(t, err)
+	require.Len(t, laporanDenganFoto.Foto, 1)
+	fotoPath := filepath.Join(uploadDirLaporan, filepath.FromSlash(laporanDenganFoto.Foto[0].StoragePath))
+	_, err = os.Stat(fotoPath)
+	require.NoError(t, err)
+	resHapusFoto, err := laporanSvc.DeleteFoto(ctx, sptID, fotoID, actor)
+	require.NoError(t, err)
+	require.Empty(t, resHapusFoto.Foto)
+	_, _, err = laporanSvc.GetFotoFile(ctx, sptID, fotoID, actor)
+	require.ErrorIs(t, err, apperror.ErrNotFound)
+	_, err = os.Stat(fotoPath)
+	require.NoError(t, err)
 
 	// RBAC: pimpinan mutasi ditolak, pegawai baca ditolak.
 	_, err = kwitansiSvc.Create(ctx, &dto.KwitansiRequest{TahunAnggaran: 2026}, service.SppdActor{UserID: 9001, Role: "pimpinan"})
