@@ -36,8 +36,14 @@ func (f *fakeSppdService) Update(context.Context, int64, *dto.SppdRequest, servi
 	return &dto.SppdResponse{ID: 1, Status: "draft"}, nil
 }
 func (f *fakeSppdService) Delete(context.Context, int64, service.SppdActor) error { return nil }
-func (f *fakeSppdService) Publish(context.Context, int64, service.SppdActor) (*dto.SppdResponse, error) {
+func (f *fakeSppdService) Publish(context.Context, int64, *dto.PublishNomorSuratRequest, service.SppdActor) (*dto.SppdResponse, error) {
 	return &dto.SppdResponse{ID: 1, Status: "terbit"}, nil
+}
+func (f *fakeSppdService) Submit(context.Context, int64, *dto.SubmitDokumenRequest, service.SppdActor) (*dto.SppdResponse, error) {
+	return &dto.SppdResponse{ID: 1, Status: "draft"}, nil
+}
+func (f *fakeSppdService) ReturnToDraft(context.Context, int64, *dto.ReturnDokumenRequest, service.SppdActor) (*dto.SppdResponse, error) {
+	return &dto.SppdResponse{ID: 1, Status: "draft"}, nil
 }
 func (f *fakeSppdService) Finish(context.Context, int64, service.SppdActor) (*dto.SppdResponse, error) {
 	return &dto.SppdResponse{ID: 1, Status: "selesai"}, nil

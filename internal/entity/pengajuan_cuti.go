@@ -53,14 +53,21 @@ type PengajuanCuti struct {
 	SisaNRumus string `json:"sisa_n_rumus"`
 
 	// Status
-	Status string `json:"status"`
+	Status      string `json:"status"`
+	AlasanBatal string `json:"alasan_batal"`
+	AlasanAudit string `json:"alasan_audit"`
 
 	// Audit
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	CreatedBy *int       `json:"created_by"`
-	DeletedAt *time.Time `json:"deleted_at"`
-	DeletedBy *int       `json:"deleted_by"`
+	SubmittedAt   *time.Time `json:"submitted_at"`
+	SubmittedBy   *int       `json:"submitted_by"`
+	CatatanRevisi string     `json:"catatan_revisi"`
+	PublishedAt   *time.Time `json:"published_at"`
+	PublishedBy   *int       `json:"published_by"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
+	CreatedBy     *int       `json:"created_by"`
+	DeletedAt     *time.Time `json:"deleted_at"`
+	DeletedBy     *int       `json:"deleted_by"`
 }
 
 // ==========================================

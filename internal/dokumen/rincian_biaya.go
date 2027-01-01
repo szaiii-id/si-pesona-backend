@@ -97,7 +97,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 
 	lampiran := strings.TrimSpace(sp.NomorLengkap)
 	if lampiran == "" && sp.NomorUrut != nil {
-		lampiran = fmt.Sprintf("%d", *sp.NomorUrut)
+		lampiran = fmt.Sprintf("%04d", *sp.NomorUrut)
 	}
 	tglLampiran := cuti.FormatTanggalIndo(r.TanggalLampiran)
 	if tglLampiran == "" {

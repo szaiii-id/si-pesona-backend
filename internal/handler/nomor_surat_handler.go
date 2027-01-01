@@ -42,10 +42,36 @@ func (h *NomorSuratHandler) MountMutationRoutes(r chi.Router) {
 	r.Post("/nomor-surat/{jenis}", h.Create)
 	r.Put("/nomor-surat/{jenis}/{id}", h.Update)
 	r.Delete("/nomor-surat/{jenis}/{id}", h.Delete)
+	r.Post("/nomor-surat/{jenis}/{id}/submit", h.Submit)
+	r.Post("/nomor-surat/{jenis}/{id}/return", h.ReturnToDraft)
 	r.Post("/nomor-surat/{jenis}/{id}/terbitkan", h.Publish)
 	r.Post("/nomor-surat/{jenis}/{id}/batal", h.Cancel)
 	r.Post("/nomor-surat/{jenis}/{id}/lampiran", h.UploadLampiran)
 	r.Delete("/nomor-surat/{jenis}/{id}/lampiran", h.DeleteLampiran)
+}
+
+func nomorSuratActor(r *http.Request) service.NomorSuratActor {
+	return service.NomorSuratActor{
+		UserID:    GetUserID(r.Context()),
+		PegawaiID: GetPegawaiID(r.Context()),
+		Role:      GetRole(r.Context()),
+	}
+}
+
+func decodeNomorSuratOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		return apperror.ErrInvalidInput
+	}
+	return nil
 }
 
 func decodeNomorSuratJSON(w http.ResponseWriter, r *http.Request, dst any) error {
@@ -115,7 +141,7 @@ func (h *NomorSuratHandler) List(w http.ResponseWriter, r *http.Request) {
 		Status: strings.TrimSpace(r.URL.Query().Get("status")),
 		Search: strings.TrimSpace(r.URL.Query().Get("q")),
 	}
-	res, err := h.service.List(r.Context(), chi.URLParam(r, "jenis"), filter, page, limit)
+	res, err := h.service.List(r.Context(), chi.URLParam(r, "jenis"), filter, page, limit, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -129,7 +155,7 @@ func (h *NomorSuratHandler) GetByID(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
-	res, err := h.service.GetByID(r.Context(), chi.URLParam(r, "jenis"), int64(id))
+	res, err := h.service.GetByID(r.Context(), chi.URLParam(r, "jenis"), int64(id), nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -147,15 +173,17 @@ func (h *NomorSuratHandler) NextNumber(w http.ResponseWriter, r *http.Request) {
 		}
 		tahun = t.Year()
 	}
-	if raw := strings.TrimSpace(r.URL.Query().Get("tahun")); raw != "" {
-		v, err := strconv.Atoi(raw)
-		if err != nil || v < 1900 || v > 2200 {
-			response.Error(w, apperror.NewBadRequest("parameter tahun tidak valid"))
-			return
+	if tahun == 0 {
+		if raw := strings.TrimSpace(r.URL.Query().Get("tahun")); raw != "" {
+			v, err := strconv.Atoi(raw)
+			if err != nil || v < 1900 || v > 2200 {
+				response.Error(w, apperror.NewBadRequest("parameter tahun tidak valid"))
+				return
+			}
+			tahun = v
 		}
-		tahun = v
 	}
-	res, err := h.service.NextNumber(r.Context(), chi.URLParam(r, "jenis"), tahun, strings.TrimSpace(r.URL.Query().Get("nomor_sisipan")))
+	res, err := h.service.NextNumber(r.Context(), chi.URLParam(r, "jenis"), tahun)
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -173,7 +201,7 @@ func (h *NomorSuratHandler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
 		return
 	}
-	res, err := h.service.Create(r.Context(), chi.URLParam(r, "jenis"), &req, GetUserID(r.Context()))
+	res, err := h.service.Create(r.Context(), chi.URLParam(r, "jenis"), &req, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -196,7 +224,7 @@ func (h *NomorSuratHandler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
 		return
 	}
-	res, err := h.service.Update(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, GetUserID(r.Context()))
+	res, err := h.service.Update(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -210,11 +238,53 @@ func (h *NomorSuratHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
-	if err := h.service.Delete(r.Context(), chi.URLParam(r, "jenis"), int64(id), GetUserID(r.Context())); err != nil {
+	if err := h.service.Delete(r.Context(), chi.URLParam(r, "jenis"), int64(id), nomorSuratActor(r)); err != nil {
 		response.Error(w, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, "Nomor surat berhasil dihapus", nil)
+}
+
+func (h *NomorSuratHandler) Submit(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.SubmitDokumenRequest
+	if err := decodeNomorSuratOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	res, err := h.service.Submit(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, nomorSuratActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Draft nomor surat diajukan ke TU", res)
+}
+
+func (h *NomorSuratHandler) ReturnToDraft(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.ReturnDokumenRequest
+	if err := decodeNomorSuratJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: catatan revisi wajib diisi"))
+		return
+	}
+	res, err := h.service.ReturnToDraft(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, nomorSuratActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Draft dikembalikan ke pengusul", res)
 }
 
 func (h *NomorSuratHandler) Publish(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +293,16 @@ func (h *NomorSuratHandler) Publish(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, err)
 		return
 	}
-	res, err := h.service.Publish(r.Context(), chi.URLParam(r, "jenis"), int64(id), GetUserID(r.Context()))
+	var req dto.PublishNomorSuratRequest
+	if err := decodeNomorSuratOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
+		return
+	}
+	res, err := h.service.Publish(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -246,7 +325,7 @@ func (h *NomorSuratHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
 		return
 	}
-	res, err := h.service.Cancel(r.Context(), chi.URLParam(r, "jenis"), int64(id), req.AlasanBatal, GetUserID(r.Context()))
+	res, err := h.service.Cancel(r.Context(), chi.URLParam(r, "jenis"), int64(id), &req, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -255,6 +334,11 @@ func (h *NomorSuratHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NomorSuratHandler) UploadLampiran(w http.ResponseWriter, r *http.Request) {
+	actor := nomorSuratActor(r)
+	if actor.Role == "pimpinan" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
 	id, err := parseID(chi.URLParam(r, "id"), "id")
 	if err != nil {
 		response.Error(w, err)
@@ -279,7 +363,7 @@ func (h *NomorSuratHandler) UploadLampiran(w http.ResponseWriter, r *http.Reques
 		response.Error(w, apperror.NewBadRequest("gagal membaca file lampiran"))
 		return
 	}
-	res, err := h.service.UploadLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id), header.Filename, data, GetUserID(r.Context()))
+	res, err := h.service.UploadLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id), header.Filename, data, nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -293,7 +377,7 @@ func (h *NomorSuratHandler) DownloadLampiran(w http.ResponseWriter, r *http.Requ
 		response.Error(w, err)
 		return
 	}
-	meta, data, err := h.service.GetLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id))
+	meta, data, err := h.service.GetLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id), nomorSuratActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -326,12 +410,17 @@ func (h *NomorSuratHandler) DownloadLampiran(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *NomorSuratHandler) DeleteLampiran(w http.ResponseWriter, r *http.Request) {
+	actor := nomorSuratActor(r)
+	if actor.Role == "pimpinan" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
 	id, err := parseID(chi.URLParam(r, "id"), "id")
 	if err != nil {
 		response.Error(w, err)
 		return
 	}
-	if err := h.service.DeleteLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id), GetUserID(r.Context())); err != nil {
+	if err := h.service.DeleteLampiran(r.Context(), chi.URLParam(r, "jenis"), int64(id), nomorSuratActor(r)); err != nil {
 		response.Error(w, err)
 		return
 	}
@@ -339,6 +428,10 @@ func (h *NomorSuratHandler) DeleteLampiran(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *NomorSuratHandler) Export(w http.ResponseWriter, r *http.Request) {
+	if GetRole(r.Context()) == "pegawai" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
 	tahun := 0
 	if raw := strings.TrimSpace(r.URL.Query().Get("tahun")); raw != "" {
 		v, err := strconv.Atoi(raw)
@@ -348,7 +441,7 @@ func (h *NomorSuratHandler) Export(w http.ResponseWriter, r *http.Request) {
 		}
 		tahun = v
 	}
-	includeBatal := false
+	includeBatal := true
 	if raw := strings.TrimSpace(r.URL.Query().Get("include_batal")); raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {

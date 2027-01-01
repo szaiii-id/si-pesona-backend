@@ -138,7 +138,7 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	oktC4, _ := parsed.GetCellValue("Oktober", "C4")
 	require.Empty(t, oktC4)
 
-	// Nomor SPT harus angka (bukan teks) dan format angka "0".
+	// Nomor SPT harus angka (bukan teks) dan format angka "0000".
 	rawB4, _ := parsed.GetCellValue("Januari", "B4", excelize.Options{RawCellValue: true})
 	require.Equal(t, "1099", rawB4)
 	styleID, err := parsed.GetCellStyle("Januari", "B4")
@@ -147,7 +147,7 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, style)
 	require.NotNil(t, style.CustomNumFmt)
-	require.Equal(t, "0", *style.CustomNumFmt)
+	require.Equal(t, "0000", *style.CustomNumFmt)
 
 	// Tanggal memakai format dd/mm/yyyy.
 	dateStyleID, err := parsed.GetCellStyle("Januari", "A4")

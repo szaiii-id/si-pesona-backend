@@ -28,7 +28,8 @@ type SuratTugasRequest struct {
 	PenandatanganNIP     *string   `json:"penandatangan_nip" validate:"omitempty,max=100"`
 	ParafHierarki        *[]string `json:"paraf_hierarki" validate:"omitempty,dive,max=300"`
 
-	Peserta []SuratTugasPesertaRequest `json:"peserta" validate:"required,min=1,max=100,dive"`
+	AlasanAudit string                     `json:"alasan_audit" validate:"omitempty,max=2000"`
+	Peserta     []SuratTugasPesertaRequest `json:"peserta" validate:"required,min=1,max=100,dive"`
 }
 
 type SuratTugasPesertaResponse struct {
@@ -50,6 +51,15 @@ type SuratTugasResponse struct {
 	TahunSurat         int      `json:"tahun_surat"`
 	KodeKlasifikasiSPT string   `json:"kode_klasifikasi_spt"`
 	NomorUrut          *int     `json:"nomor_urut"`
+	NomorUrutFormatted string   `json:"nomor_urut_formatted"`
+	Status             string   `json:"status"`
+	AlasanBatal        string   `json:"alasan_batal"`
+	AlasanAudit        string   `json:"alasan_audit"`
+	SubmittedAt        *string  `json:"submitted_at"`
+	SubmittedBy        *int     `json:"submitted_by"`
+	CatatanRevisi      string   `json:"catatan_revisi"`
+	PublishedAt        *string  `json:"published_at"`
+	PublishedBy        *int     `json:"published_by"`
 	NomorSurat         string   `json:"nomor_surat"`
 	TanggalSurat       string   `json:"tanggal_surat"`
 	Perihal            string   `json:"perihal"`
@@ -84,9 +94,10 @@ type SuratTugasListResponse struct {
 }
 
 type NextNomorSuratTugasResponse struct {
-	Tahun      int    `json:"tahun"`
-	NomorUrut  int    `json:"nomor_urut"`
-	NomorSurat string `json:"nomor_surat"`
+	Tahun              int    `json:"tahun"`
+	NomorUrut          int    `json:"nomor_urut"`
+	NomorUrutFormatted string `json:"nomor_urut_formatted"`
+	NomorSurat         string `json:"nomor_surat"`
 }
 
 type SuratTugasDefaultsResponse struct {

@@ -83,7 +83,7 @@ func TestBuildSppdExportFile_StrukturKolomDanTeksTanggal(t *testing.T) {
 	janA4, _ := parsed.GetCellValue("Januari", "A4")
 	require.Equal(t, "20/01/2026", janA4)
 	janB4, _ := parsed.GetCellValue("Januari", "B4")
-	require.Equal(t, "7", janB4)
+	require.Equal(t, "0007", janB4)
 	rawB4, _ := parsed.GetCellValue("Januari", "B4", excelize.Options{RawCellValue: true})
 	require.Equal(t, "7", rawB4)
 	janC4, _ := parsed.GetCellValue("Januari", "C4")
@@ -103,7 +103,7 @@ func TestBuildSppdExportFile_StrukturKolomDanTeksTanggal(t *testing.T) {
 	numberStyle, err := parsed.GetStyle(numberStyleID)
 	require.NoError(t, err)
 	require.NotNil(t, numberStyle.CustomNumFmt)
-	require.Equal(t, "0", *numberStyle.CustomNumFmt)
+	require.Equal(t, "0000", *numberStyle.CustomNumFmt)
 	require.Equal(t, "center", numberStyle.Alignment.Horizontal)
 	require.Equal(t, "center", numberStyle.Alignment.Vertical)
 
@@ -132,7 +132,7 @@ func TestBuildSppdExportFile_StrukturKolomDanTeksTanggal(t *testing.T) {
 
 	// Februari: batal, tetap sanitasi formula, tanggal lengkap, dan tanda [BATAL].
 	febB4, _ := parsed.GetCellValue("Februari", "B4")
-	require.Equal(t, "8", febB4)
+	require.Equal(t, "0008", febB4)
 	febE4, _ := parsed.GetCellValue("Februari", "E4")
 	require.Equal(t, "3-4 Februari 2026", febE4)
 	febF4, _ := parsed.GetCellValue("Februari", "F4")

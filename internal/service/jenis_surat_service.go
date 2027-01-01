@@ -79,6 +79,9 @@ func (s *jenisSuratService) Update(ctx context.Context, kode string, req *dto.Up
 	if template == "" {
 		template = "{klasifikasi}/{urut}/{instansi}/{tahun}"
 	}
+	if strings.Contains(template, "{sisipan}") {
+		return nil, apperror.NewBadRequest("placeholder {sisipan} tidak didukung")
+	}
 	jenis.FormatTemplate = template
 	if req.Aktif != nil {
 		jenis.Aktif = *req.Aktif

@@ -10,7 +10,13 @@ type SppdPengikut struct {
 
 type Sppd struct {
 	ID                     int64          `json:"id"`
-	NomorSuratID           int64          `json:"nomor_surat_id"`
+	NomorSuratID           *int64         `json:"nomor_surat_id"`
+	AlasanAudit            string         `json:"alasan_audit"`
+	SubmittedAt            *time.Time     `json:"submitted_at"`
+	SubmittedBy            *int           `json:"submitted_by"`
+	CatatanRevisi          string         `json:"catatan_revisi"`
+	PublishedAt            *time.Time     `json:"published_at"`
+	PublishedBy            *int           `json:"published_by"`
 	SuratTugasID           *int64         `json:"surat_tugas_id"`
 	PegawaiID              int            `json:"pegawai_id"`
 	PengajuPegawaiID       *int           `json:"pengaju_pegawai_id"`

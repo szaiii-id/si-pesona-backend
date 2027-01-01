@@ -31,7 +31,7 @@ func TestSuratTugasRepository_IntegrasiNomorSurat(t *testing.T) {
 	require.NotNil(t, first.NomorSuratID)
 	require.NotNil(t, first.NomorUrut)
 	require.Equal(t, 1, *first.NomorUrut)
-	require.Equal(t, "800.1/1/DIS/2026", *first.NomorSurat)
+	require.Equal(t, "800.1/0001/DIS/2026", *first.NomorSurat)
 
 	var sourceType, kodeKlasifikasi, kodeInstansi, nomorLengkap, status string
 	var sourceID int64
@@ -46,13 +46,13 @@ func TestSuratTugasRepository_IntegrasiNomorSurat(t *testing.T) {
 	require.Equal(t, 1, nomorUrut)
 	require.Equal(t, "800.1", kodeKlasifikasi)
 	require.Equal(t, "DIS", kodeInstansi)
-	require.Equal(t, "800.1/1/DIS/2026", nomorLengkap)
+	require.Equal(t, "800.1/0001/DIS/2026", nomorLengkap)
 	require.Equal(t, "terbit", status)
 	require.Equal(t, "Rapat Koordinasi", perihal)
 
 	second := create(time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC))
 	require.Equal(t, 2, *second.NomorUrut)
-	require.Equal(t, "800.1/2/DIS/2026", *second.NomorSurat)
+	require.Equal(t, "800.1/0002/DIS/2026", *second.NomorSurat)
 
 	// Edit hanya menyinkronkan field sumber; nomor urut & tahun tetap.
 	updated, err := repo.FindByID(ctx, first.ID)
@@ -61,7 +61,7 @@ func TestSuratTugasRepository_IntegrasiNomorSurat(t *testing.T) {
 	updated.Perihal = "Rapat Revisi"
 	updated.TanggalSurat = time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC)
 	updated.PengajuNama = ptrStrRepo("Pengaju Revisi")
-	updated.NomorSurat = ptrStrRepo("900.2/1/DIS/2026")
+	updated.NomorSurat = ptrStrRepo("800.1/0001/DIS/2026")
 	require.NoError(t, repo.Update(ctx, updated, SuratTugasCreateOptions{
 		IntegrasiNomorSurat: true, KodeInstansi: "DIS",
 	}))
@@ -73,8 +73,8 @@ func TestSuratTugasRepository_IntegrasiNomorSurat(t *testing.T) {
 	`, *first.NomorSuratID).Scan(&tahun, &nomorUrut, &kodeKlasifikasi, &nomorLengkap, &perihal, new(string)))
 	require.Equal(t, 2026, tahun)
 	require.Equal(t, 1, nomorUrut)
-	require.Equal(t, "900.2", kodeKlasifikasi)
-	require.Equal(t, "900.2/1/DIS/2026", nomorLengkap)
+	require.Equal(t, "800.1", kodeKlasifikasi)
+	require.Equal(t, "800.1/0001/DIS/2026", nomorLengkap)
 	require.Equal(t, "Rapat Revisi", perihal)
 
 	// Hapus SPT -> nomor batal dan tidak dipakai ulang.
@@ -84,6 +84,7 @@ func TestSuratTugasRepository_IntegrasiNomorSurat(t *testing.T) {
 
 	third := create(time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC))
 	require.Equal(t, 3, *third.NomorUrut)
+	require.Equal(t, "800.1/0003/DIS/2026", *third.NomorSurat)
 	next, err := repo.NextNomorUrut(ctx, 2026, 1)
 	require.NoError(t, err)
 	require.Equal(t, 4, next)
@@ -123,7 +124,7 @@ func TestPengajuanCutiRepository_IntegrasiNomorSurat(t *testing.T) {
 	first := buatCuti(2026, "")
 	require.NoError(t, repo.CreateAtomic(ctx, first, nil, nil))
 	require.NotNil(t, first.NomorSuratID)
-	require.Equal(t, "1", first.NomorSuratKeluar)
+	require.Equal(t, "0001", first.NomorSuratKeluar)
 
 	var sourceType, kodeKlasifikasi, kodeInstansi, nomorLengkap, status, perihal string
 	var sourceID int64
@@ -138,13 +139,13 @@ func TestPengajuanCutiRepository_IntegrasiNomorSurat(t *testing.T) {
 	require.Equal(t, 1, *nomorUrut)
 	require.Equal(t, "800.1", kodeKlasifikasi)
 	require.Equal(t, "DIS", kodeInstansi)
-	require.Equal(t, "800.1/1/DIS/2026", nomorLengkap)
+	require.Equal(t, "800.1/0001/DIS/2026", nomorLengkap)
 	require.Equal(t, "terbit", status)
 	require.Equal(t, "Surat Izin Cuti", perihal)
 
 	second := buatCuti(2026, "")
 	require.NoError(t, repo.CreateAtomic(ctx, second, nil, nil))
-	require.Equal(t, "2", second.NomorSuratKeluar)
+	require.Equal(t, "0002", second.NomorSuratKeluar)
 
 	// Nomor manual yang sudah dipakai cuti lain ditolak.
 	collision := buatCuti(2026, "1")
@@ -183,7 +184,7 @@ func TestPengajuanCutiRepository_IntegrasiNomorSurat(t *testing.T) {
 
 	third := buatCuti(2026, "")
 	require.NoError(t, repo.CreateAtomic(ctx, third, nil, nil))
-	require.Equal(t, "3", third.NomorSuratKeluar)
+	require.Equal(t, "0003", third.NomorSuratKeluar)
 
 	// Status cuti dibatalkan juga membatalkan nomor surat terkait.
 	gotThird, err := repo.FindByID(ctx, third.ID)

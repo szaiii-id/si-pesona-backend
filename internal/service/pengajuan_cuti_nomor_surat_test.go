@@ -67,7 +67,9 @@ func TestPengajuanCutiService_NomorSuratTerpisahDefaultInstansi(t *testing.T) {
 
 	mockRepo.On("Create", ctx, mock.MatchedBy(func(p *entity.PengajuanCuti) bool {
 		return p.KodeKlasifikasiSurat == "800.1.11.4" &&
-			p.NomorSuratKeluar == "1893" &&
+			p.NomorSuratKeluar == "" &&
+			p.NomorSuratID == nil &&
+			p.Status == "draft" &&
 			p.NamaInstansi == "DISPAR" &&
 			p.TahunSurat == 2026
 	}), mock.Anything).Return(nil).Once()
@@ -80,11 +82,11 @@ func TestPengajuanCutiService_NomorSuratTerpisahDefaultInstansi(t *testing.T) {
 		TanggalSelesai:       time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
 		TanggalSurat:         time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
 		KodeKlasifikasiSurat: "800.1.11.4",
-		NomorSuratKeluar:     "1893",
+		NomorSuratKeluar:     "",
 		NamaInstansi:         "DISPAR",
 		TahunSurat:           2026,
 		JumlahHariKerja:      3,
-		Status:               "aktif",
+		Status:               "draft",
 	}
 	mockRepo.On("FindByID", ctx, 1).Return(stored, nil).Once()
 	mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10, Nama: "Budi"}, nil)
@@ -95,10 +97,10 @@ func TestPengajuanCutiService_NomorSuratTerpisahDefaultInstansi(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, "800.1.11.4", res.KodeKlasifikasiSurat)
-	assert.Equal(t, "1893", res.NomorSuratKeluar)
+	assert.Equal(t, "", res.NomorSuratKeluar)
 	assert.Equal(t, "DISPAR", res.NamaInstansi)
 	assert.Equal(t, 2026, res.TahunSurat)
-	assert.Equal(t, "800.1.11.4/1893/DISPAR/2026", res.NomorSuratLengkap)
+	assert.Equal(t, "draft", res.Status)
 }
 
 func TestPengajuanCutiService_UpdateNomorSuratMempertahankanSnapshotInstansi(t *testing.T) {
@@ -131,7 +133,7 @@ func TestPengajuanCutiService_UpdateNomorSuratMempertahankanSnapshotInstansi(t *
 		NomorSuratKeluar:     "001",
 		NamaInstansi:         "DISPAR",
 		TahunSurat:           2026,
-		Status:               "aktif",
+		Status:               "draft",
 	}
 
 	mockRepo.On("FindByID", ctx, 1).Return(existing, nil).Twice()
@@ -145,9 +147,9 @@ func TestPengajuanCutiService_UpdateNomorSuratMempertahankanSnapshotInstansi(t *
 
 	mockRepo.On("Update", ctx, mock.MatchedBy(func(p *entity.PengajuanCuti) bool {
 		return p.KodeKlasifikasiSurat == "800.9.9" &&
-			p.NomorSuratKeluar == "1893" &&
+			p.NomorSuratKeluar == "" &&
 			p.NamaInstansi == "DISPAR" &&
-			p.TahunSurat == 2027
+			p.TahunSurat == 2026
 	}), mock.Anything).Return(nil).Once()
 
 	mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10, Nama: "Budi"}, nil)
@@ -169,8 +171,7 @@ func TestPengajuanCutiService_UpdateNomorSuratMempertahankanSnapshotInstansi(t *
 	require.NoError(t, err)
 	require.NotNil(t, res)
 	assert.Equal(t, "800.9.9", res.KodeKlasifikasiSurat)
-	assert.Equal(t, "1893", res.NomorSuratKeluar)
+	assert.Equal(t, "", res.NomorSuratKeluar)
 	assert.Equal(t, "DISPAR", res.NamaInstansi)
-	assert.Equal(t, 2027, res.TahunSurat)
-	assert.Equal(t, "800.9.9/1893/DISPAR/2027", res.NomorSuratLengkap)
+	assert.Equal(t, 2026, res.TahunSurat)
 }

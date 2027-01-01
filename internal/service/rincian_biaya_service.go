@@ -414,7 +414,7 @@ func (s *rincianBiayaService) Dokumen(ctx context.Context, sppdID int64, format 
 	}
 	base := "rincian_biaya"
 	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *sp.NomorUrut)
+		base += fmt.Sprintf("_%04d", *sp.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", sp.ID)
 	}
@@ -486,7 +486,7 @@ func (s *rincianBiayaService) DokumenDPR(ctx context.Context, sppdID int64, form
 	}
 	base := "dpr"
 	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *sp.NomorUrut)
+		base += fmt.Sprintf("_%04d", *sp.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", sp.ID)
 	}

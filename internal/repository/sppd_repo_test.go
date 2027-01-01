@@ -52,101 +52,71 @@ func TestSppdRepository_CRUDValidasiNomorDanPembatalan(t *testing.T) {
 	sp1 := buat(pegawaiID1, &st1.ID, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 3, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, repo.Create(ctx, sp1))
 	require.NotZero(t, sp1.ID)
-	require.Equal(t, 1, *sp1.NomorUrut)
-	require.Equal(t, "800.1/1/DIS/2026", sp1.NomorLengkap)
-	require.Equal(t, "draft", sp1.NomorStatus)
+	require.Nil(t, sp1.NomorSuratID)
+	require.Nil(t, sp1.NomorUrut)
+	require.Equal(t, "draft", sp1.Status)
+	var jumlahNomor int
+	require.NoError(t, testDB.QueryRow(ctx, `SELECT COUNT(*) FROM nomor_surat WHERE source_type='sppd'`).Scan(&jumlahNomor))
+	require.Zero(t, jumlahNomor)
 
-	var sourceType, status, nomorLengkap string
-	var sourceID int64
-	require.NoError(t, testDB.QueryRow(ctx, `
-		SELECT source_type, source_id, status, nomor_lengkap
-		FROM nomor_surat WHERE id = $1
-	`, sp1.NomorSuratID).Scan(&sourceType, &sourceID, &status, &nomorLengkap))
-	require.Equal(t, "sppd", sourceType)
-	require.Equal(t, sp1.ID, sourceID)
-	require.Equal(t, "draft", status)
-	require.Equal(t, "800.1/1/DIS/2026", nomorLengkap)
+	// Draft tetap tampil di daftar dan detail (LEFT JOIN).
+	gotDraft, err := repo.FindByID(ctx, sp1.ID)
+	require.NoError(t, err)
+	require.Equal(t, "draft", gotDraft.Status)
+	_, total, err := repo.FindAll(ctx, SppdFilter{})
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, total, 1)
+
+	dup := buat(pegawaiID1, &st1.ID, time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC))
+	require.ErrorIs(t, repo.Create(ctx, dup), ErrSppdDuplikatAktif)
+	overlap := buat(pegawaiID1, nil, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC))
+	require.ErrorIs(t, repo.Create(ctx, overlap), ErrSppdJadwalBentrok)
 
 	sp2 := buat(pegawaiID2, &st2.ID, time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 4, 2, 0, 0, 0, 0, time.UTC))
 	sp2.TanggalDikeluarkan = time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, repo.Create(ctx, sp2))
-	require.Equal(t, 2, *sp2.NomorUrut)
+	require.Nil(t, sp2.NomorSuratID)
 
-	// Duplikasi aktif untuk (surat_tugas_id, pegawai_id).
-	dup := buat(pegawaiID1, &st1.ID, time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC))
-	err = repo.Create(ctx, dup)
-	require.ErrorIs(t, err, ErrSppdDuplikatAktif)
-
-	// Overlap jadwal aktif pegawai yang sama.
-	overlap := buat(pegawaiID1, nil, time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC), time.Date(2026, 3, 4, 0, 0, 0, 0, time.UTC))
-	err = repo.Create(ctx, overlap)
-	require.ErrorIs(t, err, ErrSppdJadwalBentrok)
-
-	// Alur status terbit -> selesai -> batal.
-	require.NoError(t, repo.Publish(ctx, sp2.ID, 1))
-	require.NoError(t, testDB.QueryRow(ctx, `SELECT status FROM nomor_surat WHERE id = $1`, sp2.NomorSuratID).Scan(&status))
+	require.NoError(t, repo.(*sppdRepository).PublishWithAudit(ctx, sp2.ID, 1, "", false, false))
+	sp2, err = repo.FindByID(ctx, sp2.ID)
+	require.NoError(t, err)
+	var status string
+	require.NotNil(t, sp2.NomorSuratID)
+	require.NoError(t, testDB.QueryRow(ctx, `SELECT status FROM nomor_surat WHERE id = $1`, *sp2.NomorSuratID).Scan(&status))
 	require.Equal(t, "terbit", status)
+	require.Equal(t, 1, *sp2.NomorUrut)
+	require.Equal(t, "800.1/0001/DIS/2026", sp2.NomorLengkap)
 	require.ErrorIs(t, repo.SoftDelete(ctx, sp2.ID, 1), ErrSppdState)
 
-	// Tahun terkunci setelah terbit.
 	terbit, err := repo.FindByID(ctx, sp2.ID)
 	require.NoError(t, err)
 	require.Equal(t, "terbit", terbit.Status)
 	terbit.TahunSurat = 2027
-	err = repo.Update(ctx, terbit)
-	require.ErrorIs(t, err, ErrSppdTahunTerkunci)
+	require.ErrorIs(t, repo.Update(ctx, terbit), ErrSppdTahunTerkunci)
 
 	require.NoError(t, repo.Finish(ctx, sp2.ID, 1))
 	selesai, err := repo.FindByID(ctx, sp2.ID)
 	require.NoError(t, err)
 	require.Equal(t, "selesai", selesai.Status)
 	require.ErrorIs(t, repo.Finish(ctx, sp2.ID, 1), ErrSppdState)
-
 	require.NoError(t, repo.Cancel(ctx, sp2.ID, "Jadwal dibatalkan", 1))
-	var alasan string
-	require.NoError(t, testDB.QueryRow(ctx, `
-		SELECT status, alasan_batal FROM nomor_surat WHERE id = $1
-	`, sp2.NomorSuratID).Scan(&status, &alasan))
-	require.Equal(t, "batal", status)
-	require.Equal(t, "Jadwal dibatalkan", alasan)
 	require.ErrorIs(t, repo.Cancel(ctx, sp2.ID, "lagi", 1), ErrSppdState)
 
-	// Hapus draft: soft delete dan nomor ikut batal. Nomor batal tidak dipakai ulang.
+	// Hapus draft: tidak membuat/meninggalkan nomor batal.
 	require.NoError(t, repo.SoftDelete(ctx, sp1.ID, 1))
-	require.NoError(t, testDB.QueryRow(ctx, `SELECT status FROM nomor_surat WHERE id = $1`, sp1.NomorSuratID).Scan(&status))
-	require.Equal(t, "batal", status)
+	_, err = repo.FindByID(ctx, sp1.ID)
+	require.Error(t, err)
 
 	sp3 := buat(pegawaiID1, &st1.ID, time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 7, 2, 0, 0, 0, 0, time.UTC))
 	sp3.TanggalDikeluarkan = time.Date(2026, 6, 20, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, repo.Create(ctx, sp3))
-	require.Equal(t, 3, *sp3.NomorUrut)
-	require.Equal(t, "800.1/3/DIS/2026", sp3.NomorLengkap)
-
-	// Sinkronisasi metadata ke nomor_surat pada update draft.
-	got, err := repo.FindByID(ctx, sp3.ID)
+	require.Nil(t, sp3.NomorUrut)
+	sp3.Perihal = "Perjalanan Revisi"
+	sp3.PengajuNama = "Pengaju Revisi"
+	require.NoError(t, repo.Update(ctx, sp3))
+	require.NoError(t, repo.(*sppdRepository).PublishWithAudit(ctx, sp3.ID, 1, "", false, false))
+	sp3, err = repo.FindByID(ctx, sp3.ID)
 	require.NoError(t, err)
-	got.KodeKlasifikasi = "900.2"
-	got.Perihal = "Perjalanan Revisi"
-	got.PengajuNama = "Pengaju Revisi"
-	got.TanggalDikeluarkan = time.Date(2026, 6, 21, 0, 0, 0, 0, time.UTC)
-	got.TanggalSurat = time.Date(2026, 6, 21, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.Update(ctx, got))
-
-	var perihal, pengaju, kodeKlas, tanggalSurat string
-	require.NoError(t, testDB.QueryRow(ctx, `
-		SELECT perihal, pengaju_nama, kode_klasifikasi, tanggal_surat::text
-		FROM nomor_surat WHERE id = $1
-	`, sp3.NomorSuratID).Scan(&perihal, &pengaju, &kodeKlas, &tanggalSurat))
-	require.Equal(t, "Perjalanan Revisi", perihal)
-	require.Equal(t, "Pengaju Revisi", pengaju)
-	require.Equal(t, "900.2", kodeKlas)
-	require.Equal(t, "2026-06-21", tanggalSurat)
-
-	// Ganti tahun saat masih draft -> alokasi ulang nomor urut di tahun baru.
-	got.TahunSurat = 2027
-	got.TanggalDikeluarkan = time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
-	got.TanggalSurat = time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.Update(ctx, got))
-	require.Equal(t, 1, *got.NomorUrut)
-	require.Equal(t, "900.2/1/DIS/2027", got.NomorLengkap)
+	require.Equal(t, 2, *sp3.NomorUrut)
+	require.Equal(t, "800.1/0002/DIS/2026", sp3.NomorLengkap)
 }

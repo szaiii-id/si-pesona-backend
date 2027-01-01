@@ -155,11 +155,11 @@ func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 	if err != nil {
 		return nil, err
 	}
-	number, err := makeData("", "0", true)
+	number, err := makeData("", "0000", true)
 	if err != nil {
 		return nil, err
 	}
-	numberZebra, err := makeData("F2F7FB", "0", true)
+	numberZebra, err := makeData("F2F7FB", "0000", true)
 	if err != nil {
 		return nil, err
 	}

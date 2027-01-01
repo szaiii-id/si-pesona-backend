@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -39,6 +42,10 @@ func (h *PengajuanCutiHandler) RegisterRoutes(r chi.Router) {
 		r.Get("/{id}", h.GetByID)
 		r.Put("/{id}", h.Update)
 		r.Delete("/{id}", h.Delete)
+		r.Post("/{id}/submit", h.Submit)
+		r.Post("/{id}/return", h.ReturnToDraft)
+		r.Post("/{id}/terbitkan", h.Publish)
+		r.Post("/{id}/batal", h.Cancel)
 	})
 }
 
@@ -65,7 +72,11 @@ func (h *PengajuanCutiHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// ==========================================
 	// Admin     → boleh ajukan untuk siapa saja
 	// Non-admin → hanya boleh ajukan untuk diri sendiri
-	if userRole != "admin" {
+	if userRole == "pimpinan" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
+	if userRole != "admin" && userRole != "operator" {
 		userPegawaiID, err := h.service.GetPegawaiIDByUserID(r.Context(), userID)
 		if err != nil {
 			response.JSON(w, http.StatusForbidden,
@@ -180,8 +191,10 @@ func (h *PengajuanCutiHandler) Update(w http.ResponseWriter, r *http.Request) {
 	// ==========================================
 	// ✅ VALIDASI ROLE
 	// ==========================================
-	// Admin     → boleh edit pengajuan siapa saja
-	// Non-admin → hanya boleh edit pengajuan sendiri
+	if userRole == "pimpinan" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
 	if userRole != "admin" && userRole != "operator" {
 		pengajuan, err := h.service.GetByID(r.Context(), id)
 		if err != nil {
@@ -228,8 +241,10 @@ func (h *PengajuanCutiHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	// ==========================================
 	// ✅ VALIDASI ROLE
 	// ==========================================
-	// Admin     → boleh hapus pengajuan siapa saja
-	// Non-admin → hanya boleh hapus pengajuan sendiri
+	if userRole == "pimpinan" {
+		response.Error(w, apperror.ErrForbidden)
+		return
+	}
 	if userRole != "admin" && userRole != "operator" {
 		pengajuan, err := h.service.GetByID(r.Context(), id)
 		if err != nil {
@@ -259,7 +274,131 @@ func (h *PengajuanCutiHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, "Pengajuan cuti berhasil dihapus", nil)
 }
 
+func cutiActor(r *http.Request) service.CutiActor {
+	return service.CutiActor{
+		UserID:    GetUserID(r.Context()),
+		PegawaiID: GetPegawaiID(r.Context()),
+		Role:      GetRole(r.Context()),
+	}
+}
+
+func (h *PengajuanCutiHandler) Submit(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.SubmitDokumenRequest
+	if err := decodeOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	res, err := h.service.Submit(r.Context(), id, &req, cutiActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Pengajuan cuti berhasil diajukan ke TU", res)
+}
+
+func (h *PengajuanCutiHandler) ReturnToDraft(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.ReturnDokumenRequest
+	if err := decodeCutiJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: catatan revisi wajib diisi"))
+		return
+	}
+	res, err := h.service.ReturnToDraft(r.Context(), id, &req, cutiActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Pengajuan cuti dikembalikan ke draft", res)
+}
+
+func (h *PengajuanCutiHandler) Publish(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.PublishNomorSuratRequest
+	if err := decodeCutiOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
+		return
+	}
+	res, err := h.service.Publish(r.Context(), id, &req, cutiActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Pengajuan cuti berhasil diterbitkan", res)
+}
+
+func (h *PengajuanCutiHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.BatalDokumenRequest
+	if err := decodeCutiJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: alasan batal wajib diisi"))
+		return
+	}
+	res, err := h.service.Cancel(r.Context(), id, &req, cutiActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Pengajuan cuti berhasil dibatalkan", res)
+}
+
+func decodeCutiJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	return decodeJSONStrict(w, r, dst, false)
+}
+
+func decodeCutiOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	return decodeJSONStrict(w, r, dst, true)
+}
+
+func decodeJSONStrict(w http.ResponseWriter, r *http.Request, dst any, optional bool) error {
+	if r.Body == nil {
+		if optional {
+			return nil
+		}
+		return apperror.ErrInvalidInput
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if optional && errors.Is(err, io.EOF) {
+			return nil
+		}
+		return apperror.ErrInvalidInput
+	}
+	return nil
+}
+
 // ==========================================
+// 8. HELPER: PARSE INT QUERY// ==========================================
 // 8. HELPER: PARSE INT QUERY
 // ==========================================
 func parseIntQueryCuti(r *http.Request, key string, defaultVal int) int {

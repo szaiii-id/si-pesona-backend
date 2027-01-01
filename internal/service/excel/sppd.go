@@ -106,16 +106,16 @@ func buildSppdStyles(f *excelize.File) (*sppdStyles, error) {
 		{&styles.centerZebra, "F2F7FB", "@", false, "center"},
 		{&styles.date, "", "dd/mm/yyyy", false, "center"},
 		{&styles.dateZebra, "F2F7FB", "dd/mm/yyyy", false, "center"},
-		{&styles.number, "", "0", false, "center"},
-		{&styles.numberZebra, "F2F7FB", "0", false, "center"},
+		{&styles.number, "", "0000", false, "center"},
+		{&styles.numberZebra, "F2F7FB", "0000", false, "center"},
 		{&styles.batal, "D9D9D9", "", true, ""},
 		{&styles.batalZebra, "D9D9D9", "", true, ""},
 		{&styles.centerBatal, "D9D9D9", "@", true, "center"},
 		{&styles.centerBatalZebra, "D9D9D9", "@", true, "center"},
 		{&styles.dateBatal, "D9D9D9", "dd/mm/yyyy", true, "center"},
 		{&styles.dateBatalZebra, "D9D9D9", "dd/mm/yyyy", true, "center"},
-		{&styles.numberBatal, "D9D9D9", "0", true, "center"},
-		{&styles.numberBatalZebra, "D9D9D9", "0", true, "center"},
+		{&styles.numberBatal, "D9D9D9", "0000", true, "center"},
+		{&styles.numberBatalZebra, "D9D9D9", "0000", true, "center"},
 	}
 	for _, d := range defs {
 		if err := build(d.target, d.fill, d.numFmt, d.gray, d.horizontal); err != nil {

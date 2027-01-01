@@ -83,6 +83,19 @@ func (f *fakeSuratTugasService) Delete(_ context.Context, id int64, actor servic
 	return nil
 }
 
+func (f *fakeSuratTugasService) Submit(_ context.Context, id int64, req *dto.SubmitDokumenRequest, actor service.SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	return &dto.SuratTugasResponse{ID: id, Status: "draft"}, nil
+}
+func (f *fakeSuratTugasService) ReturnToDraft(_ context.Context, id int64, req *dto.ReturnDokumenRequest, actor service.SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	return &dto.SuratTugasResponse{ID: id, Status: "draft"}, nil
+}
+func (f *fakeSuratTugasService) Publish(_ context.Context, id int64, req *dto.PublishNomorSuratRequest, actor service.SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	return &dto.SuratTugasResponse{ID: id, Status: "terbit"}, nil
+}
+func (f *fakeSuratTugasService) Cancel(_ context.Context, id int64, req *dto.BatalDokumenRequest, actor service.SuratTugasActor) (*dto.SuratTugasResponse, error) {
+	return &dto.SuratTugasResponse{ID: id, Status: "batal"}, nil
+}
+
 func (f *fakeSuratTugasService) NextNomor(_ context.Context, tanggal time.Time, tahun int) (*dto.NextNomorSuratTugasResponse, error) {
 	f.lastTanggal = tanggal
 	f.lastTahun = tahun
@@ -184,27 +197,28 @@ func TestSuratTugasHandler_MutasiHanyaAdminOperator(t *testing.T) {
 	router := newSuratTugasTestRouter(svc)
 	payload := `{"tanggal_surat":"2026-10-02","perihal":"Rapat","untuk":"Tugas","tujuan_daerah":"Surabaya","tempat_tujuan":"Aula","tanggal_mulai":"2026-10-08","tanggal_selesai":"2026-10-10","peserta":[{"pegawai_id":11}]}`
 
-	// Pegawai ditolak 403 bahkan sebelum validasi body.
-	req := httptest.NewRequest(http.MethodPost, "/surat-tugas", bytes.NewBufferString(`{}`))
+	// Pegawai boleh membuat draft (otorisasi detail ada di service).
+	req := httptest.NewRequest(http.MethodPost, "/surat-tugas", bytes.NewBufferString(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req = withSuratTugasAuth(req, 2, 11, "pegawai")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.False(t, svc.createCalled)
+	require.Equal(t, http.StatusCreated, rec.Code)
+	require.True(t, svc.createCalled)
 
-	req = httptest.NewRequest(http.MethodPut, "/surat-tugas/1", bytes.NewBufferString(`{}`))
+	req = httptest.NewRequest(http.MethodPut, "/surat-tugas/1", bytes.NewBufferString(payload))
+	req.Header.Set("Content-Type", "application/json")
 	req = withSuratTugasAuth(req, 2, 11, "pegawai")
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusForbidden, rec.Code)
+	require.Equal(t, http.StatusOK, rec.Code)
 
 	req = httptest.NewRequest(http.MethodDelete, "/surat-tugas/1", nil)
 	req = withSuratTugasAuth(req, 2, 11, "pegawai")
 	rec = httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.False(t, svc.deleteCalled)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.True(t, svc.deleteCalled)
 
 	// Admin boleh create/update/delete.
 	req = httptest.NewRequest(http.MethodPost, "/surat-tugas", bytes.NewBufferString(payload))

@@ -396,7 +396,7 @@ func (s *laporanPDService) Dokumen(ctx context.Context, sptID int64, format stri
 	}
 	base := "laporan_pd"
 	if spt.NomorUrut != nil && *spt.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *spt.NomorUrut)
+		base += fmt.Sprintf("_%04d", *spt.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", spt.ID)
 	}
