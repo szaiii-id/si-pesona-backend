@@ -1,12 +1,13 @@
 package dto
 
 type RincianBiayaItemRequest struct {
-	UraianBiaya    string  `json:"uraian_biaya" validate:"required,max=5000"`
-	Qty            float64 `json:"qty" validate:"required,gt=0"`
-	Satuan         string  `json:"satuan" validate:"omitempty,max=100"`
-	TarifSatuan    int64   `json:"tarif_satuan" validate:"min=0"`
-	NilaiBuktiRiil *int64  `json:"nilai_bukti_riil" validate:"omitempty,min=0"`
-	Keterangan     string  `json:"keterangan" validate:"omitempty,max=2000"`
+	UraianBiaya       string  `json:"uraian_biaya" validate:"required,max=5000"`
+	Qty               float64 `json:"qty" validate:"required,gt=0"`
+	Satuan            string  `json:"satuan" validate:"omitempty,max=100"`
+	TarifSatuan       int64   `json:"tarif_satuan" validate:"min=0"`
+	NilaiBuktiRiil    *int64  `json:"nilai_bukti_riil" validate:"omitempty,min=0"`
+	Keterangan        string  `json:"keterangan" validate:"omitempty,max=2000"`
+	IsPengeluaranRiil bool    `json:"is_pengeluaran_riil"`
 }
 
 type RincianBiayaRequest struct {
@@ -34,48 +35,50 @@ type RevisiRincianRequest struct {
 }
 
 type RincianBiayaItemResponse struct {
-	ID             int64   `json:"id"`
-	RincianBiayaID int64   `json:"rincian_biaya_id"`
-	Urutan         int     `json:"urutan"`
-	UraianBiaya    string  `json:"uraian_biaya"`
-	Qty            float64 `json:"qty"`
-	Satuan         string  `json:"satuan"`
-	TarifSatuan    int64   `json:"tarif_satuan"`
-	Jumlah         int64   `json:"jumlah"`
-	NilaiBuktiRiil *int64  `json:"nilai_bukti_riil"`
-	Keterangan     string  `json:"keterangan"`
+	ID                int64   `json:"id"`
+	RincianBiayaID    int64   `json:"rincian_biaya_id"`
+	Urutan            int     `json:"urutan"`
+	UraianBiaya       string  `json:"uraian_biaya"`
+	Qty               float64 `json:"qty"`
+	Satuan            string  `json:"satuan"`
+	TarifSatuan       int64   `json:"tarif_satuan"`
+	Jumlah            int64   `json:"jumlah"`
+	NilaiBuktiRiil    *int64  `json:"nilai_bukti_riil"`
+	Keterangan        string  `json:"keterangan"`
+	IsPengeluaranRiil bool    `json:"is_pengeluaran_riil"`
 }
 
 type RincianBiayaResponse struct {
-	ID                      int64                      `json:"id"`
-	SPPDID                  int64                      `json:"sppd_id"`
-	KwitansiID              *int64                     `json:"kwitansi_id"`
-	TanggalLampiran         string                     `json:"tanggal_lampiran"`
-	TotalBiaya              int64                      `json:"total_biaya"`
-	UangDibayarSemula       int64                      `json:"uang_dibayar_semula"`
-	SisaKurangLebih         int64                      `json:"sisa_kurang_lebih"`
-	KotaTandaTerima         string                     `json:"kota_tanda_terima"`
-	TanggalTandaTerima      string                     `json:"tanggal_tanda_terima"`
-	BendaharaPegawaiID      *int                       `json:"bendahara_pegawai_id"`
-	BendaharaNama           string                     `json:"bendahara_nama"`
-	BendaharaNIP            string                     `json:"bendahara_nip"`
-	PenerimaPegawaiID       *int                       `json:"penerima_pegawai_id"`
-	PenerimaNama            string                     `json:"penerima_nama"`
-	PenerimaLabelIdentitas  string                     `json:"penerima_label_identitas"`
-	PenerimaNomorIdentitas  string                     `json:"penerima_nomor_identitas"`
-	PenerimaPangkatGolongan *string                    `json:"penerima_pangkat_golongan"`
-	PALabel                 string                     `json:"pa_label"`
-	PANama                  string                     `json:"pa_nama"`
-	PAPangkatGolongan       *string                    `json:"pa_pangkat_golongan"`
-	PANIP                   string                     `json:"pa_nip"`
-	Status                  string                     `json:"status"`
-	CatatanRevisi           string                     `json:"catatan_revisi"`
-	Items                   []RincianBiayaItemResponse `json:"items"`
-	CreatedBy               *int                       `json:"created_by"`
-	UpdatedBy               *int                       `json:"updated_by"`
-	CreatedAt               string                     `json:"created_at"`
-	UpdatedAt               string                     `json:"updated_at"`
-	Warnings                []string                   `json:"warnings"`
+	ID                        int64                      `json:"id"`
+	SPPDID                    int64                      `json:"sppd_id"`
+	KwitansiID                *int64                     `json:"kwitansi_id"`
+	TanggalLampiran           string                     `json:"tanggal_lampiran"`
+	TotalBiaya                int64                      `json:"total_biaya"`
+	UangDibayarSemula         int64                      `json:"uang_dibayar_semula"`
+	SisaKurangLebih           int64                      `json:"sisa_kurang_lebih"`
+	KotaTandaTerima           string                     `json:"kota_tanda_terima"`
+	TanggalTandaTerima        string                     `json:"tanggal_tanda_terima"`
+	BendaharaPegawaiID        *int                       `json:"bendahara_pegawai_id"`
+	BendaharaNama             string                     `json:"bendahara_nama"`
+	BendaharaNIP              string                     `json:"bendahara_nip"`
+	PenerimaPegawaiID         *int                       `json:"penerima_pegawai_id"`
+	PenerimaNama              string                     `json:"penerima_nama"`
+	PenerimaLabelIdentitas    string                     `json:"penerima_label_identitas"`
+	PenerimaNomorIdentitas    string                     `json:"penerima_nomor_identitas"`
+	PenerimaPangkatGolongan   *string                    `json:"penerima_pangkat_golongan"`
+	PALabel                   string                     `json:"pa_label"`
+	PANama                    string                     `json:"pa_nama"`
+	PAPangkatGolongan         *string                    `json:"pa_pangkat_golongan"`
+	PANIP                     string                     `json:"pa_nip"`
+	Status                    string                     `json:"status"`
+	CatatanRevisi             string                     `json:"catatan_revisi"`
+	Items                     []RincianBiayaItemResponse `json:"items"`
+	JumlahItemPengeluaranRiil int                        `json:"jumlah_item_pengeluaran_riil"`
+	CreatedBy                 *int                       `json:"created_by"`
+	UpdatedBy                 *int                       `json:"updated_by"`
+	CreatedAt                 string                     `json:"created_at"`
+	UpdatedAt                 string                     `json:"updated_at"`
+	Warnings                  []string                   `json:"warnings"`
 }
 
 type BuktiPerjalananResponse struct {

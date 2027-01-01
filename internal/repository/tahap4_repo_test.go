@@ -53,7 +53,7 @@ func TestTahap4Repository_RincianKwitansiBuktiLaporan(t *testing.T) {
 			PenerimaNama: "Pegawai Uji", PenerimaLabelIdentitas: "NIP",
 			PenerimaNomorIdentitas: "199001012020011001",
 			Items: []entity.SppdRincianBiayaItem{
-				{UraianBiaya: "Tiket", Qty: 1.5, Satuan: "kali", TarifSatuan: 100000, Jumlah: 1},
+				{UraianBiaya: "Tiket", Qty: 1.5, Satuan: "kali", TarifSatuan: 100000, Jumlah: 1, IsPengeluaranRiil: true},
 				{UraianBiaya: "Penginapan", Qty: 2, Satuan: "malam", TarifSatuan: 50000, Jumlah: 1},
 			},
 		}
@@ -65,6 +65,22 @@ func TestTahap4Repository_RincianKwitansiBuktiLaporan(t *testing.T) {
 	require.Equal(t, int64(100000), r1.Items[1].Jumlah)
 	require.Equal(t, int64(250000), r1.TotalBiaya)
 	require.Equal(t, int64(200000), r1.SisaKurangLebih)
+	loadedR1, err := rincianRepo.FindByID(ctx, r1.ID)
+	require.NoError(t, err)
+	require.True(t, loadedR1.Items[0].IsPengeluaranRiil)
+	require.False(t, loadedR1.Items[1].IsPengeluaranRiil)
+	// Baris lama yang di-insert tanpa kolom baru mendapat default false.
+	var defaultItemID int64
+	require.NoError(t, testDB.QueryRow(ctx, `
+		INSERT INTO sppd_rincian_biaya_item (
+			rincian_biaya_id, urutan, uraian_biaya, qty, satuan, tarif_satuan, jumlah
+		) VALUES ($1, 99, 'Item Lama', 1, '', 1000, 1000) RETURNING id
+	`, r1.ID).Scan(&defaultItemID))
+	var defaultFlag bool
+	require.NoError(t, testDB.QueryRow(ctx, `SELECT is_pengeluaran_riil FROM sppd_rincian_biaya_item WHERE id = $1`, defaultItemID).Scan(&defaultFlag))
+	require.False(t, defaultFlag)
+	_, err = testDB.Exec(ctx, `DELETE FROM sppd_rincian_biaya_item WHERE id = $1`, defaultItemID)
+	require.NoError(t, err)
 	require.NoError(t, rincianRepo.UpdateStatus(ctx, r1.ID, "disetujui", "", 1))
 
 	r2 := buatRincian(sp2)

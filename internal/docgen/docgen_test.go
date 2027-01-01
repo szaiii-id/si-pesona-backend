@@ -150,3 +150,19 @@ func TestCellAfterTablesDanPaddingNolEksplisit(t *testing.T) {
 	idxAfter := strings.Index(xml, "setelah tabel")
 	require.Greater(t, idxAfter, idxTable)
 }
+
+func TestRowHeaderMenulisTblHeader(t *testing.T) {
+	doc := NewA4()
+	doc.AddTable(Table{
+		Width:   3000,
+		Columns: []int{3000},
+		Rows: []Row{
+			{Header: true, CantSplit: true, Cells: []Cell{{Paragraphs: []Paragraph{{Runs: []Run{{Text: "Header"}}}}}}},
+			{Cells: []Cell{{Paragraphs: []Paragraph{{Runs: []Run{{Text: "Isi"}}}}}}},
+		},
+	})
+	buf, err := doc.Bytes()
+	require.NoError(t, err)
+	xml := bacaDocgenXML(t, buf)
+	require.Contains(t, xml, `<w:cantSplit/><w:tblHeader/>`)
+}

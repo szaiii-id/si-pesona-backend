@@ -74,7 +74,7 @@ func scanRincian(row pgx.Row) (*entity.SppdRincianBiaya, error) {
 func (r *rincianBiayaRepository) loadItems(ctx context.Context, parentID int64) ([]entity.SppdRincianBiayaItem, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT id, rincian_biaya_id, urutan, uraian_biaya, qty::float8, COALESCE(satuan, ''),
-		       tarif_satuan, jumlah, nilai_bukti_riil, COALESCE(keterangan, '')
+		       tarif_satuan, jumlah, nilai_bukti_riil, COALESCE(keterangan, ''), is_pengeluaran_riil
 		FROM sppd_rincian_biaya_item
 		WHERE rincian_biaya_id = $1
 		ORDER BY urutan ASC, id ASC
@@ -87,7 +87,7 @@ func (r *rincianBiayaRepository) loadItems(ctx context.Context, parentID int64) 
 	for rows.Next() {
 		var it entity.SppdRincianBiayaItem
 		if err := rows.Scan(&it.ID, &it.RincianBiayaID, &it.Urutan, &it.UraianBiaya, &it.Qty,
-			&it.Satuan, &it.TarifSatuan, &it.Jumlah, &it.NilaiBuktiRiil, &it.Keterangan); err != nil {
+			&it.Satuan, &it.TarifSatuan, &it.Jumlah, &it.NilaiBuktiRiil, &it.Keterangan, &it.IsPengeluaranRiil); err != nil {
 			return nil, err
 		}
 		list = append(list, it)
@@ -245,11 +245,11 @@ func (r *rincianBiayaRepository) Save(ctx context.Context, rb *entity.SppdRincia
 		err := tx.QueryRow(ctx, `
 			INSERT INTO sppd_rincian_biaya_item (
 				rincian_biaya_id, urutan, uraian_biaya, qty, satuan, tarif_satuan,
-				jumlah, nilai_bukti_riil, keterangan
-			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+				jumlah, nilai_bukti_riil, keterangan, is_pengeluaran_riil
+			) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 			RETURNING id
 		`, rb.ID, it.Urutan, it.UraianBiaya, it.Qty, it.Satuan, it.TarifSatuan,
-			it.Jumlah, it.NilaiBuktiRiil, it.Keterangan).Scan(&it.ID)
+			it.Jumlah, it.NilaiBuktiRiil, it.Keterangan, it.IsPengeluaranRiil).Scan(&it.ID)
 		if err != nil {
 			return err
 		}

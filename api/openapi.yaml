@@ -1182,6 +1182,17 @@ paths:
         '200': { description: Dokumen rincian biaya }
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /sppd/{id}/rincian-biaya/dpr:
+    get:
+      summary: Cetak Daftar Pengeluaran Riil (DPR) DOCX/PDF
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: format, in: query, schema: { type: string, enum: [docx, pdf], default: docx } }
+      responses:
+        '200': { description: Dokumen DPR }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /sppd/{id}/bukti:
     get:
       summary: Daftar bukti riil SPPD (admin/operator/pimpinan)
@@ -1971,6 +1982,7 @@ components:
         tarif_satuan: { type: integer, minimum: 0 }
         nilai_bukti_riil: { type: integer, nullable: true, minimum: 0 }
         keterangan: { type: string, maxLength: 2000 }
+        is_pengeluaran_riil: { type: boolean, default: false }
     RincianBiayaRequest:
       type: object
       required: [tanggal_lampiran]
@@ -2007,6 +2019,7 @@ components:
         jumlah: { type: integer }
         nilai_bukti_riil: { type: integer, nullable: true }
         keterangan: { type: string }
+        is_pengeluaran_riil: { type: boolean }
     RincianBiayaResponse:
       type: object
       properties:
@@ -2024,6 +2037,7 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/RincianBiayaItemResponse' }
+        jumlah_item_pengeluaran_riil: { type: integer }
         warnings: { type: array, items: { type: string } }
     BuktiPerjalananResponse:
       type: object

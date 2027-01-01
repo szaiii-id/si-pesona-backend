@@ -3,16 +3,17 @@ package entity
 import "time"
 
 type SppdRincianBiayaItem struct {
-	ID             int64   `json:"id"`
-	RincianBiayaID int64   `json:"rincian_biaya_id"`
-	Urutan         int     `json:"urutan"`
-	UraianBiaya    string  `json:"uraian_biaya"`
-	Qty            float64 `json:"qty"`
-	Satuan         string  `json:"satuan"`
-	TarifSatuan    int64   `json:"tarif_satuan"`
-	Jumlah         int64   `json:"jumlah"`
-	NilaiBuktiRiil *int64  `json:"nilai_bukti_riil"`
-	Keterangan     string  `json:"keterangan"`
+	ID                int64   `json:"id"`
+	RincianBiayaID    int64   `json:"rincian_biaya_id"`
+	Urutan            int     `json:"urutan"`
+	UraianBiaya       string  `json:"uraian_biaya"`
+	Qty               float64 `json:"qty"`
+	Satuan            string  `json:"satuan"`
+	TarifSatuan       int64   `json:"tarif_satuan"`
+	Jumlah            int64   `json:"jumlah"`
+	NilaiBuktiRiil    *int64  `json:"nilai_bukti_riil"`
+	Keterangan        string  `json:"keterangan"`
+	IsPengeluaranRiil bool    `json:"is_pengeluaran_riil"`
 }
 
 type SppdRincianBiaya struct {

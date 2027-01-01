@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"si-pesona-backend/internal/apperror"
 	"si-pesona-backend/internal/dto"
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/handler"
@@ -18,7 +19,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeRincianBiayaService struct{}
+type fakeRincianBiayaService struct {
+	dprErr error
+}
 
 func (f *fakeRincianBiayaService) Get(context.Context, int64, service.SppdActor) (*dto.RincianBiayaResponse, error) {
 	return &dto.RincianBiayaResponse{ID: 1, Status: "draft"}, nil
@@ -37,6 +40,12 @@ func (f *fakeRincianBiayaService) Revisi(context.Context, int64, *dto.RevisiRinc
 }
 func (f *fakeRincianBiayaService) Dokumen(context.Context, int64, string, service.SppdActor) (*bytes.Buffer, string, error) {
 	return bytes.NewBufferString("doc"), "rincian_biaya.docx", nil
+}
+func (f *fakeRincianBiayaService) DokumenDPR(context.Context, int64, string, service.SppdActor) (*bytes.Buffer, string, error) {
+	if f.dprErr != nil {
+		return nil, "", f.dprErr
+	}
+	return bytes.NewBufferString("dpr"), "dpr_1.docx", nil
 }
 
 var _ service.RincianBiayaService = (*fakeRincianBiayaService)(nil)
@@ -164,6 +173,9 @@ func TestTahap4Handler_RBAC(t *testing.T) {
 	}{
 		{"pimpinan get rincian", "pimpinan", http.MethodGet, "/sppd/1/rincian-biaya", "", "", http.StatusOK},
 		{"pimpinan dokumen rincian", "pimpinan", http.MethodGet, "/sppd/1/rincian-biaya/dokumen?format=pdf", "", "", http.StatusOK},
+		{"pimpinan dokumen dpr", "pimpinan", http.MethodGet, "/sppd/1/rincian-biaya/dpr?format=pdf", "", "", http.StatusOK},
+		{"admin dokumen dpr", "admin", http.MethodGet, "/sppd/1/rincian-biaya/dpr?format=docx", "", "", http.StatusOK},
+		{"pegawai dokumen dpr ditolak", "pegawai", http.MethodGet, "/sppd/1/rincian-biaya/dpr?format=pdf", "", "", http.StatusForbidden},
 		{"pimpinan list bukti", "pimpinan", http.MethodGet, "/sppd/1/bukti", "", "", http.StatusOK},
 		{"pimpinan unduh bukti", "pimpinan", http.MethodGet, "/bukti-perjalanan/1", "", "", http.StatusOK},
 		{"pimpinan list kwitansi", "pimpinan", http.MethodGet, "/kwitansi", "", "", http.StatusOK},
@@ -217,6 +229,25 @@ func TestTahap4Handler_RBAC(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTahap4Handler_DPRFormatDanTanpaItemRiil(t *testing.T) {
+	router := newTahap4RoleRouter()
+	req := httptest.NewRequest(http.MethodGet, "/sppd/1/rincian-biaya/dpr?format=xlsx", nil)
+	req = withSuratTugasAuth(req, 1, 11, "admin")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+
+	h := handler.NewRincianBiayaHandler(&fakeRincianBiayaService{dprErr: apperror.NewBadRequest("tidak ada item pengeluaran riil pada rincian biaya ini")}, validator.New())
+	r := chi.NewRouter()
+	h.MountReadRoutes(r)
+	req = httptest.NewRequest(http.MethodGet, "/sppd/1/rincian-biaya/dpr?format=pdf", nil)
+	req = withSuratTugasAuth(req, 1, 11, "pimpinan")
+	rec = httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Contains(t, rec.Body.String(), "tidak ada item pengeluaran riil")
 }
 
 func TestTahap4Handler_JSONOverflowDitolak400(t *testing.T) {
