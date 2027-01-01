@@ -69,16 +69,6 @@ func kwitansiNamaParagraph(nama string) docgen.Paragraph {
 	}
 }
 
-func kwitansiNamaInstansi(inst *entity.PengaturanInstansi) string {
-	if inst == nil {
-		return ""
-	}
-	if v := strings.ToUpper(strings.TrimSpace(inst.Dinas)); v != "" {
-		return v
-	}
-	return strings.ToUpper(strings.TrimSpace(inst.KodeInstansiSurat))
-}
-
 func kwitansiSubKegiatanText(k *entity.Kwitansi) string {
 	nama := strings.TrimSpace(k.NamaSubKegiatan)
 	kode := strings.TrimSpace(k.KodeSubKegiatan)
@@ -97,9 +87,6 @@ func kwitansiSubKegiatanText(k *entity.Kwitansi) string {
 func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]byte) ([]byte, error) {
 	if k == nil {
 		return nil, fmt.Errorf("data kwitansi kosong")
-	}
-	if inst == nil {
-		inst = &entity.PengaturanInstansi{}
 	}
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{
@@ -153,27 +140,27 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 	keperluanParas := []docgen.Paragraph{kwitansiParagraph(strings.TrimSpace(k.Keperluan), false)}
 	if sub := kwitansiSubKegiatanText(k); sub != "" {
 		p := kwitansiParagraph(sub, false)
-		p.SpaceBefore = 160
+		p.SpaceBefore = 100
 		keperluanParas = append(keperluanParas, p)
 	}
 	terbilang := "= " + cuti.TerbilangRupiah(k.JumlahUang) + " ="
 	bodyRows := []docgen.Row{
-		{Height: 520, Cells: []docgen.Cell{
+		{Height: 420, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Sudah Terima Dari", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(kwitansiParagraph(strings.TrimSpace(k.SudahTerimaDari), false)),
 		}},
-		{Height: 520, Cells: []docgen.Cell{
+		{Height: 420, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Uang Sejumlah", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahUang), true)),
 		}},
-		{Height: 520, Cells: []docgen.Cell{
+		{Height: 420, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Terbilang", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(kwitansiParagraph(terbilang, false)),
 		}},
-		{Height: 520, CantSplit: true, Cells: []docgen.Cell{
+		{Height: 420, CantSplit: true, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Keperluan", false)),
 			kwitansiCell(kwitansiParagraph(":", false)),
 			kwitansiCell(keperluanParas...),
@@ -185,7 +172,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		Rows:         bodyRows,
 		Border:       "none",
 		CellPadding:  40,
-		CellPaddingV: 120,
+		CellPaddingV: 100,
 	})
 
 	// Garis horizontal tipis di atas band perhitungan.
@@ -197,7 +184,7 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 		BorderSpace:      -1,
 	})
 
-	// 4. Band perhitungan (kiri) + kotak PPK-SKPD (kanan).
+	// 4. Band perhitungan langsung 3 kolom tanpa border, di antara dua garis tipis.
 	taxRows := []docgen.Row{
 		{Height: 400, Cells: []docgen.Cell{
 			kwitansiCell(kwitansiParagraph("Jumlah Uang", false)),
@@ -225,69 +212,13 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahDibayarkan), true)),
 		}},
 	}
-	taxTable := docgen.Table{
-		Width:        5200,
-		Columns:      []int{2300, 180, 2720},
+	doc.AddTable(docgen.Table{
+		Width:        kwitansiDocWidth,
+		Columns:      []int{2200, 180, 7326},
 		Rows:         taxRows,
 		Border:       "none",
-		CellPadding:  30,
+		CellPadding:  40,
 		CellPaddingV: 75,
-	}
-
-	rightCell := docgen.Cell{Borderless: true, VAlign: "top"}
-	if k.TampilkanKotakParafPPK {
-		headerParas := []docgen.Paragraph{
-			{
-				Align: "center",
-				Runs:  []docgen.Run{{Text: "PPK-SKPD", Bold: true, Size: 18, Font: sppdFont}},
-				Line:  220,
-			},
-		}
-		if namaInstansi := kwitansiNamaInstansi(inst); namaInstansi != "" {
-			headerParas = append(headerParas, docgen.Paragraph{
-				Align: "center",
-				Runs:  []docgen.Run{{Text: namaInstansi, Size: 16, Font: sppdFont}},
-				Line:  220,
-			})
-		}
-		headerParas = append(headerParas, docgen.Paragraph{
-			Align: "center",
-			Runs:  []docgen.Run{{Text: "PARAF", Bold: true, Size: 16, Font: sppdFont}},
-			Line:  220,
-		})
-		rightCell.Tables = []docgen.Table{{
-			Width: 4056, Columns: []int{2028, 2028},
-			Rows: []docgen.Row{
-				{
-					Height: 520,
-					Cells: []docgen.Cell{{
-						ColSpan:    2,
-						Paragraphs: headerParas,
-						VAlign:     "center",
-					}},
-				},
-				{
-					Height: 1350,
-					Cells: []docgen.Cell{
-						{Paragraphs: []docgen.Paragraph{{Runs: []docgen.Run{{Text: "I", Size: 18, Font: sppdFont}}, Line: 220}}, VAlign: "top"},
-						{Paragraphs: []docgen.Paragraph{{Runs: []docgen.Run{{Text: "II", Size: 18, Font: sppdFont}}, Line: 220}}, VAlign: "top"},
-					},
-				},
-			},
-			Border: "grid", CellPadding: 60, CellPaddingV: 30,
-		}}
-	}
-	doc.AddTable(docgen.Table{
-		Width:   kwitansiDocWidth,
-		Columns: []int{5200, 450, 4056},
-		Rows: []docgen.Row{{
-			Cells: []docgen.Cell{
-				{Borderless: true, VAlign: "top", Tables: []docgen.Table{taxTable}},
-				{Borderless: true, VAlign: "top"},
-				rightCell,
-			},
-		}},
-		Border: "none", CellPadding: 0, CellPaddingV: 0,
 	})
 
 	// Garis horizontal tipis di bawah band perhitungan.

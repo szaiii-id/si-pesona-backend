@@ -64,13 +64,17 @@ func TestRenderKwitansi_TataLetakPresisi(t *testing.T) {
 	// Dua garis tipis pembatas band perhitungan.
 	require.Equal(t, 2, strings.Count(xml, `<w:pBdr><w:bottom w:val="single" w:sz="4"`))
 
-	// Band perhitungan tanpa border + kotak PPK dinamis.
-	for _, w := range []int{5200, 450, 4056, 2300, 2720, 2028} {
-		require.Contains(t, xml, `<w:gridCol w:w="`+itoaTest(w)+`"/>`)
-	}
-	require.Contains(t, xml, "DINAS PARIWISATA PROV. KALSEL")
-	require.NotContains(t, xml, "DISPAR")
-	require.Contains(t, xml, `w:val="1350"`)
+	// Band perhitungan langsung tanpa kotak PPK / nested table.
+	require.Equal(t, 2, strings.Count(xml, `<w:gridCol w:w="7326"/>`))
+	require.NotContains(t, xml, "PPK-SKPD")
+	require.NotContains(t, xml, "PARAF")
+	require.NotContains(t, xml, "DINAS PARIWISATA PROV. KALSEL")
+	require.NotContains(t, xml, `<w:gridCol w:w="5200"/>`)
+	require.NotContains(t, xml, `<w:gridCol w:w="4056"/>`)
+	require.Equal(t, 5, strings.Count(xml, `<w:trHeight w:val="400" w:hRule="atLeast"/>`))
+	require.Equal(t, 4, strings.Count(xml, `<w:trHeight w:val="420" w:hRule="atLeast"/>`))
+	require.Contains(t, xml, `<w:tblCellMar><w:top w:w="100" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="100" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar>`)
+	require.Contains(t, xml, `<w:spacing w:before="100" w:line="240" w:lineRule="auto"/>`)
 
 	// Tanda tangan: 4 nama kapital, bold, underline; baseline sejajar; tanggal tidak rata kanan.
 	for _, nama := range []string{"BENDAHARA UJI", "BUDI SANTOSO", "PEJABAT PA", "PPTK UJI"} {
