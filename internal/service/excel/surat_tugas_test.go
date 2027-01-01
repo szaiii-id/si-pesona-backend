@@ -2,6 +2,7 @@ package excel
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -226,4 +227,42 @@ func TestBuildSuratTugasExportFile_SanitasiFormula(t *testing.T) {
 	pengaju, err := parsed.GetCellValue("Januari", "G4")
 	require.NoError(t, err)
 	require.Equal(t, "'@SUM(A1:A2)", pengaju)
+}
+
+func TestBuildSuratTugasExportFile_BatalTetapAngkaFormat0000(t *testing.T) {
+	rows := []dto.SuratTugasExportRow{
+		{ID: 1, Status: "terbit", NomorUrut: intPtr(1), TanggalSurat: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), Perihal: "Normal", TujuanDaerah: "A", TanggalMulai: time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC), Peserta: []string{"A"}},
+		{ID: 2, Status: "terbit", NomorUrut: intPtr(2), TanggalSurat: time.Date(2026, 1, 6, 0, 0, 0, 0, time.UTC), Perihal: "Zebra", TujuanDaerah: "B", TanggalMulai: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC), Peserta: []string{"B"}},
+		{ID: 3, Status: "batal", NomorUrut: intPtr(3), TanggalSurat: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC), Perihal: "Batal", TujuanDaerah: "C", TanggalMulai: time.Date(2026, 1, 8, 0, 0, 0, 0, time.UTC), Peserta: []string{"C"}, PengajuNama: "Pengaju Batal"},
+	}
+	f, err := BuildSuratTugasExportFile(rows)
+	require.NoError(t, err)
+	buf, err := f.WriteToBuffer()
+	require.NoError(t, err)
+	_ = f.Close()
+	parsed, err := excelize.OpenReader(bytes.NewReader(buf.Bytes()))
+	require.NoError(t, err)
+	defer parsed.Close()
+
+	for i, cell := range []string{"B4", "B5", "B6"} {
+		raw, err := parsed.GetCellValue("Januari", cell, excelize.Options{RawCellValue: true})
+		require.NoError(t, err)
+		require.Equal(t, strconv.Itoa(i+1), raw, "sel %s harus angka", cell)
+		styleID, err := parsed.GetCellStyle("Januari", cell)
+		require.NoError(t, err)
+		style, err := parsed.GetStyle(styleID)
+		require.NoError(t, err)
+		require.NotNil(t, style.CustomNumFmt)
+		require.Equal(t, "0000", *style.CustomNumFmt, "sel %s", cell)
+	}
+	ket, err := parsed.GetCellValue("Januari", "G6")
+	require.NoError(t, err)
+	require.Equal(t, "[BATAL] Pengaju Batal", ket)
+	styleID, err := parsed.GetCellStyle("Januari", "B6")
+	require.NoError(t, err)
+	style, err := parsed.GetStyle(styleID)
+	require.NoError(t, err)
+	require.NotNil(t, style.Font)
+	require.True(t, style.Font.Italic)
+	require.Equal(t, "808080", style.Font.Color)
 }

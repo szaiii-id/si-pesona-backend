@@ -749,6 +749,7 @@ func (r *suratTugasRepository) Publish(ctx context.Context, id int64, actorID in
 		UPDATE surat_tugas SET
 			status = 'terbit', nomor_surat_id = $1, nomor_urut = $2, nomor_surat = $3,
 			tahun_surat = $4, alasan_audit = NULLIF(BTRIM($5), ''),
+			submitted_at = NULL, submitted_by = NULL,
 			published_at = NOW(), published_by = NULLIF($6, 0),
 			updated_by = NULLIF($6, 0), updated_at = NOW()
 		WHERE id = $7 AND deleted_at IS NULL

@@ -1304,6 +1304,7 @@ func buildSuratTugasExportRows(ctx context.Context, pegawaiRepo repository.Pegaw
 		}
 		rows = append(rows, dto.SuratTugasExportRow{
 			ID:           st.ID,
+			Status:       st.Status,
 			NomorUrut:    st.NomorUrut,
 			TanggalSurat: st.TanggalSurat,
 			Perihal:      st.Perihal,

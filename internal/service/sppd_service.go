@@ -648,8 +648,10 @@ func (s *sppdService) Update(ctx context.Context, id int64, req *dto.SppdRequest
 	}
 	issued := existing.Status == "terbit" || existing.Status == "selesai"
 	if issued {
-		if sp.TahunSurat != existing.TahunSurat || !tanggalwita.Equal(sp.TanggalDikeluarkan, existing.TanggalDikeluarkan) {
-			return nil, apperror.NewBadRequest("tanggal dikeluarkan dan tahun terkunci setelah SPPD diterbitkan")
+		if sp.TahunSurat != existing.TahunSurat ||
+			!tanggalwita.Equal(sp.TanggalDikeluarkan, existing.TanggalDikeluarkan) ||
+			strings.TrimSpace(sp.KodeKlasifikasi) != strings.TrimSpace(existing.KodeKlasifikasi) {
+			return nil, apperror.NewBadRequest("tanggal dikeluarkan, tahun, dan kode klasifikasi terkunci setelah SPPD diterbitkan")
 		}
 	}
 	sp.ID = id

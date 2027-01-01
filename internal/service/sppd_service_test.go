@@ -344,3 +344,41 @@ func TestSppdService_DokumenLembarDanNamaFile(t *testing.T) {
 	_, _, err = svc.Dokumen(ctx, 1, "docx", "2", pegawai)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 }
+
+func TestSppdService_UpdatePascaTerbitMengunciKodeKlasifikasi(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeSppdRepo()
+	tgl, _ := parseTanggalWajib("2026-10-02", "tanggal_dikeluarkan")
+	repo.items[1] = &entity.Sppd{
+		ID:                 1,
+		PegawaiID:          11,
+		Status:             "terbit",
+		TahunSurat:         2026,
+		TanggalDikeluarkan: tgl,
+		TanggalBerangkat:   tgl.AddDate(0, 0, 6),
+		TanggalKembali:     tgl.AddDate(0, 0, 8),
+		KodeKlasifikasi:    "800",
+		NomorLengkap:       "800/0001/DIS/2026",
+		Perihal:            "Lama",
+	}
+	pegawai, _ := sptPegawaiContoh()
+	svc := NewSppdService(repo, newFakeSuratTugasRepo(), pegawai, &fakeInstansiSPT{instansi: sptInstansiContoh()})
+	actor := SppdActor{UserID: 1, Role: "admin"}
+	req := &dto.SppdRequest{
+		PegawaiID:          11,
+		KodeKlasifikasi:    "999",
+		TanggalDikeluarkan: "2026-10-02",
+		TanggalBerangkat:   "2026-10-08",
+		TanggalKembali:     "2026-10-10",
+	}
+	_, err := svc.Update(ctx, 1, req, actor)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "kode klasifikasi terkunci")
+
+	req.KodeKlasifikasi = "800"
+	req.Perihal = "Perbaikan typo"
+	updated, err := svc.Update(ctx, 1, req, actor)
+	require.NoError(t, err)
+	require.Equal(t, "800/0001/DIS/2026", updated.NomorLengkap)
+	require.Equal(t, "Perbaikan typo", updated.Perihal)
+}

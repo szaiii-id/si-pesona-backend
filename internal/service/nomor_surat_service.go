@@ -41,6 +41,7 @@ type NomorSuratService interface {
 	GetLampiran(ctx context.Context, jenisKode string, id int64, actor NomorSuratActor) (*entity.NomorSurat, []byte, error)
 	DeleteLampiran(ctx context.Context, jenisKode string, id int64, actor NomorSuratActor) error
 	Export(ctx context.Context, jenisKode string, tahun int, includeBatal bool) (*excelize.File, string, error)
+	AuditInternal(ctx context.Context, jenisKode string, id int64, actor NomorSuratActor) ([]*entity.AuditInternal, error)
 }
 
 type nomorSuratService struct {
@@ -668,6 +669,20 @@ func (s *nomorSuratService) Cancel(ctx context.Context, jenisKode string, id int
 	return s.GetByID(ctx, jenis.Kode, id, actor)
 }
 
+func (s *nomorSuratService) ensureLampiranEditable(existing *entity.NomorSurat, actor NomorSuratActor) error {
+	if !canMutateDraftRole(actor.Role) {
+		return apperror.ErrForbidden
+	}
+	if existing.SubmittedAt != nil {
+		return apperror.NewConflict("draft yang sudah diajukan terkunci; minta operator mengembalikan ke draft")
+	}
+	if isPegawai(actor.Role) &&
+		(existing.Status != "draft" || existing.CreatedBy == nil || *existing.CreatedBy != actor.UserID) {
+		return apperror.ErrForbidden
+	}
+	return nil
+}
+
 func (s *nomorSuratService) UploadLampiran(ctx context.Context, jenisKode string, id int64, namaAsli string, data []byte, actor NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	if !canMutateDraftRole(actor.Role) {
 		return nil, apperror.ErrForbidden
@@ -683,8 +698,8 @@ func (s *nomorSuratService) UploadLampiran(ctx context.Context, jenisKode string
 	if err := ensureNomorSuratStandalone(existing); err != nil {
 		return nil, err
 	}
-	if isPegawai(actor.Role) && (existing.Status != "draft" || existing.SubmittedAt != nil || existing.CreatedBy == nil || *existing.CreatedBy != actor.UserID) {
-		return nil, apperror.ErrForbidden
+	if err := s.ensureLampiranEditable(existing, actor); err != nil {
+		return nil, err
 	}
 	meta, err := validateLampiranInformasi(namaAsli, data)
 	if err != nil {
@@ -750,6 +765,9 @@ func (s *nomorSuratService) DeleteLampiran(ctx context.Context, jenisKode string
 		return mapNomorSuratError(err)
 	}
 	if err := ensureNomorSuratStandalone(existing); err != nil {
+		return err
+	}
+	if err := s.ensureLampiranEditable(existing, actor); err != nil {
 		return err
 	}
 	if existing.LampiranPath == nil || strings.TrimSpace(*existing.LampiranPath) == "" {
@@ -915,4 +933,19 @@ func (s *nomorSuratService) exportSPT(ctx context.Context, jenis *entity.JenisSu
 		return nil, err
 	}
 	return f, nil
+}
+
+func (s *nomorSuratService) AuditInternal(ctx context.Context, jenisKode string, id int64, actor NomorSuratActor) ([]*entity.AuditInternal, error) {
+	jenis, err := s.resolveJenisRead(ctx, jenisKode)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := s.repo.FindByID(ctx, jenis.ID, id)
+	if err != nil {
+		return nil, mapNomorSuratError(err)
+	}
+	if err := s.ensureRead(ctx, existing, actor); err != nil {
+		return nil, err
+	}
+	return s.repo.AuditInternal(ctx, id)
 }

@@ -36,6 +36,7 @@ func (h *NomorSuratHandler) MountReadRoutes(r chi.Router) {
 	r.Get("/nomor-surat/{jenis}", h.List)
 	r.Get("/nomor-surat/{jenis}/{id}", h.GetByID)
 	r.Get("/nomor-surat/{jenis}/{id}/lampiran", h.DownloadLampiran)
+	r.Get("/nomor-surat/{jenis}/{id}/audit", h.AuditInternal)
 }
 
 func (h *NomorSuratHandler) MountMutationRoutes(r chi.Router) {
@@ -147,6 +148,20 @@ func (h *NomorSuratHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, "Berhasil mengambil daftar nomor surat", res)
+}
+
+func (h *NomorSuratHandler) AuditInternal(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	items, err := h.service.AuditInternal(r.Context(), chi.URLParam(r, "jenis"), int64(id), nomorSuratActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Berhasil mengambil riwayat audit internal", map[string]any{"data": items})
 }
 
 func (h *NomorSuratHandler) GetByID(w http.ResponseWriter, r *http.Request) {

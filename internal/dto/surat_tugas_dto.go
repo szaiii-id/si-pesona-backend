@@ -111,6 +111,7 @@ type SuratTugasDefaultsResponse struct {
 
 type SuratTugasExportRow struct {
 	ID           int64
+	Status       string
 	NomorUrut    *int
 	TanggalSurat time.Time
 	Perihal      string

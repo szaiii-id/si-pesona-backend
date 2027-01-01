@@ -60,6 +60,9 @@ func (f *fakeNomorSuratService) Submit(context.Context, string, int64, *dto.Subm
 func (f *fakeNomorSuratService) ReturnToDraft(context.Context, string, int64, *dto.ReturnDokumenRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1, Status: "draft"}, nil
 }
+func (f *fakeNomorSuratService) AuditInternal(context.Context, string, int64, service.NomorSuratActor) ([]*entity.AuditInternal, error) {
+	return []*entity.AuditInternal{}, nil
+}
 func (f *fakeNomorSuratService) Export(context.Context, string, int, bool) (*excelize.File, string, error) {
 	fi := excelize.NewFile()
 	return fi, "Nota_Dinas_2026.xlsx", nil

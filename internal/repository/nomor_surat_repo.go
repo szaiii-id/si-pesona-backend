@@ -48,6 +48,7 @@ type NomorSuratRepository interface {
 	UpdateLampiran(ctx context.Context, id, jenisID int64, namaAsli, path, mime string, ukuran int64, updatedBy int) error
 	DeleteLampiran(ctx context.Context, id, jenisID int64, updatedBy int) error
 	LogAuditNomorSurat(ctx context.Context, id int64, aksi string, actorID int, alasan string, metadata map[string]any) error
+	AuditInternal(ctx context.Context, nomorSuratID int64) ([]*entity.AuditInternal, error)
 }
 
 type nomorSuratRepository struct {
@@ -504,6 +505,8 @@ func (r *nomorSuratRepository) PublishDraft(ctx context.Context, id, jenisID int
 			alasan_audit = NULLIF(BTRIM($5), ''),
 			is_backdate = $6,
 			is_susulan = $7,
+			submitted_at = NULL,
+			submitted_by = NULL,
 			published_at = NOW(),
 			published_by = NULLIF($8, 0),
 			updated_by = NULLIF($8, 0),
@@ -609,4 +612,43 @@ func (r *nomorSuratRepository) LogAuditNomorSurat(ctx context.Context, id int64,
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *nomorSuratRepository) AuditInternal(ctx context.Context, nomorSuratID int64) ([]*entity.AuditInternal, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT ad.id, 'dokumen', ad.aksi, ad.actor_id,
+		       COALESCE(p.nama, ''), ad.server_time, COALESCE(ad.alasan, ''), ad.metadata
+		FROM audit_dokumen ad
+		LEFT JOIN users u ON u.id = ad.actor_id
+		LEFT JOIN pegawai p ON p.id = u.pegawai_id
+		WHERE ad.source_type = 'nomor_surat' AND ad.source_id = $1
+		UNION ALL
+		SELECT ans.id, 'nomor_surat', ans.aksi, ans.actor_id,
+		       COALESCE(p.nama, ''), ans.server_time, COALESCE(ans.alasan, ''), ans.metadata
+		FROM audit_nomor_surat ans
+		LEFT JOIN users u ON u.id = ans.actor_id
+		LEFT JOIN pegawai p ON p.id = u.pegawai_id
+		WHERE ans.nomor_surat_id = $1
+		ORDER BY server_time ASC, id ASC
+	`, nomorSuratID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]*entity.AuditInternal, 0)
+	for rows.Next() {
+		var a entity.AuditInternal
+		var metaRaw []byte
+		if err := rows.Scan(&a.ID, &a.Sumber, &a.Aksi, &a.ActorID, &a.ActorNama, &a.ServerTime, &a.Alasan, &metaRaw); err != nil {
+			return nil, err
+		}
+		if len(metaRaw) > 0 {
+			_ = json.Unmarshal(metaRaw, &a.Metadata)
+		}
+		if a.Metadata == nil {
+			a.Metadata = map[string]any{}
+		}
+		out = append(out, &a)
+	}
+	return out, rows.Err()
 }

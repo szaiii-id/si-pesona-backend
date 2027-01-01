@@ -7,6 +7,7 @@ import (
 	"si-pesona-backend/internal/docgen"
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/utils/cuti"
+	"si-pesona-backend/internal/utils/nomorurut"
 )
 
 const (
@@ -97,7 +98,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 
 	lampiran := strings.TrimSpace(sp.NomorLengkap)
 	if lampiran == "" && sp.NomorUrut != nil {
-		lampiran = fmt.Sprintf("%04d", *sp.NomorUrut)
+		lampiran = nomorurut.Format(*sp.NomorUrut)
 	}
 	tglLampiran := cuti.FormatTanggalIndo(r.TanggalLampiran)
 	if tglLampiran == "" {

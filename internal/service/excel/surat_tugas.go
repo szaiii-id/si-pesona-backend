@@ -88,14 +88,20 @@ func BuildSuratTugasExportFile(rows []dto.SuratTugasExportRow) (*excelize.File, 
 }
 
 type sptStyles struct {
-	title       int
-	header      int
-	data        int
-	dataZebra   int
-	date        int
-	dateZebra   int
-	number      int
-	numberZebra int
+	title            int
+	header           int
+	data             int
+	dataZebra        int
+	date             int
+	dateZebra        int
+	number           int
+	numberZebra      int
+	batal            int
+	batalZebra       int
+	dateBatal        int
+	dateBatalZebra   int
+	numberBatal      int
+	numberBatalZebra int
 }
 
 func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
@@ -105,9 +111,14 @@ func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 		{Type: "top", Color: "000000", Style: 1},
 		{Type: "bottom", Color: "000000", Style: 1},
 	}
-	makeData := func(fill, numFmt string, center bool) (int, error) {
+	makeData := func(fill, numFmt string, center, gray bool) (int, error) {
+		font := &excelize.Font{Size: 10}
+		if gray {
+			font.Color = "808080"
+			font.Italic = true
+		}
 		style := &excelize.Style{
-			Font:      &excelize.Font{Size: 10},
+			Font:      font,
 			Border:    thinBorder,
 			Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
 		}
@@ -139,33 +150,60 @@ func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := makeData("", "", false)
+	data, err := makeData("", "", false, false)
 	if err != nil {
 		return nil, err
 	}
-	dataZebra, err := makeData("F2F7FB", "", false)
+	dataZebra, err := makeData("F2F7FB", "", false, false)
 	if err != nil {
 		return nil, err
 	}
-	date, err := makeData("", "dd/mm/yyyy", true)
+	date, err := makeData("", "dd/mm/yyyy", true, false)
 	if err != nil {
 		return nil, err
 	}
-	dateZebra, err := makeData("F2F7FB", "dd/mm/yyyy", true)
+	dateZebra, err := makeData("F2F7FB", "dd/mm/yyyy", true, false)
 	if err != nil {
 		return nil, err
 	}
-	number, err := makeData("", "0000", true)
+	number, err := makeData("", "0000", true, false)
 	if err != nil {
 		return nil, err
 	}
-	numberZebra, err := makeData("F2F7FB", "0000", true)
+	numberZebra, err := makeData("F2F7FB", "0000", true, false)
+	if err != nil {
+		return nil, err
+	}
+	batal, err := makeData("D9D9D9", "", false, true)
+	if err != nil {
+		return nil, err
+	}
+	batalZebra, err := makeData("D9D9D9", "", false, true)
+	if err != nil {
+		return nil, err
+	}
+	dateBatal, err := makeData("D9D9D9", "dd/mm/yyyy", true, true)
+	if err != nil {
+		return nil, err
+	}
+	dateBatalZebra, err := makeData("D9D9D9", "dd/mm/yyyy", true, true)
+	if err != nil {
+		return nil, err
+	}
+	numberBatal, err := makeData("D9D9D9", "0000", true, true)
+	if err != nil {
+		return nil, err
+	}
+	numberBatalZebra, err := makeData("D9D9D9", "0000", true, true)
 	if err != nil {
 		return nil, err
 	}
 	return &sptStyles{
 		title: title, header: header, data: data, dataZebra: dataZebra,
 		date: date, dateZebra: dateZebra, number: number, numberZebra: numberZebra,
+		batal: batal, batalZebra: batalZebra,
+		dateBatal: dateBatal, dateBatalZebra: dateBatalZebra,
+		numberBatal: numberBatal, numberBatalZebra: numberBatalZebra,
 	}, nil
 }
 
@@ -206,6 +244,7 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 	for idx, row := range rows {
 		excelRow := idx + 4
 		zebra := idx%2 == 1
+		batal := row.Status == "batal"
 		styleText := st.data
 		styleDate := st.date
 		styleNumber := st.number
@@ -213,6 +252,16 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 			styleText = st.dataZebra
 			styleDate = st.dateZebra
 			styleNumber = st.numberZebra
+		}
+		if batal {
+			styleText = st.batal
+			styleDate = st.dateBatal
+			styleNumber = st.numberBatal
+			if zebra {
+				styleText = st.batalZebra
+				styleDate = st.dateBatalZebra
+				styleNumber = st.numberBatalZebra
+			}
 		}
 
 		peserta := ""
@@ -225,6 +274,14 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 			}
 			peserta = strings.Join(lines, "\n")
 		}
+		keterangan := SanitizeExcelString(strings.TrimSpace(row.PengajuNama))
+		if batal {
+			if keterangan != "" {
+				keterangan = "[BATAL] " + keterangan
+			} else {
+				keterangan = "[BATAL]"
+			}
+		}
 		values := []any{
 			normalizeSheetDate(row.TanggalSurat),
 			nil, // B diisi terpisah agar nomor SPT tetap angka
@@ -232,7 +289,7 @@ func fillSPTSheet(f *excelize.File, sheet string, rows []dto.SuratTugasExportRow
 			SanitizeExcelString(strings.TrimSpace(row.TujuanDaerah)),
 			normalizeSheetDate(row.TanggalMulai),
 			peserta,
-			SanitizeExcelString(strings.TrimSpace(row.PengajuNama)),
+			keterangan,
 		}
 		for colIdx, val := range values {
 			if colIdx == 1 {

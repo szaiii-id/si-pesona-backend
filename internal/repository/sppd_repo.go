@@ -753,6 +753,7 @@ func (r *sppdRepository) PublishWithAudit(ctx context.Context, id int64, actorID
 		UPDATE sppd SET
 			status = 'terbit', nomor_surat_id = $1, tahun_surat = $2,
 			kode_klasifikasi = $3, kode_instansi = $4, alasan_audit = NULLIF(BTRIM($5), ''),
+			submitted_at = NULL, submitted_by = NULL,
 			published_at = NOW(), published_by = NULLIF($6, 0),
 			updated_by = NULLIF($6, 0), updated_at = NOW()
 		WHERE id = $7 AND deleted_at IS NULL
