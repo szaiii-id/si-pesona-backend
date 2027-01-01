@@ -90,16 +90,19 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 
 	require.Contains(t, xml, `w:w="11906"`)
 	require.Contains(t, xml, `w:h="16838"`)
-	require.Contains(t, xml, `w:left="1417"`)
-	require.Contains(t, xml, `w:right="1417"`)
+	require.Contains(t, xml, `w:left="1100"`)
+	require.Contains(t, xml, `w:right="1100"`)
+	require.Contains(t, xml, `w:top="794"`)
+	require.Contains(t, xml, `w:bottom="850"`)
 	require.NotContains(t, xml, `w:type="page"`)
 
 	require.Contains(t, xml, "PEMERINTAH PROVINSI CONTOH")
 	require.Contains(t, xml, "DINAS CONTOH")
 	require.Contains(t, xml, "SURAT PERINTAH PERJALANAN DINAS (SPD)")
-	require.Contains(t, xml, "Lembar Ke :")
-	require.Contains(t, xml, "Kode No. :")
-	require.Contains(t, xml, "Nomor :")
+	require.Contains(t, xml, "Lembar Ke")
+	require.Contains(t, xml, "Kode No.")
+	require.Contains(t, xml, "Nomor")
+	require.Contains(t, xml, `<w:u w:val="single"/>`)
 	require.Contains(t, xml, "000.1.2.3/1970/Dispar/2026")
 	require.NotContains(t, xml, "/SPPD/")
 
@@ -111,15 +114,23 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 	require.Contains(t, xml, "3 (Tiga) hari")
 	require.Contains(t, xml, "10 Maret 2026")
 	require.Contains(t, xml, "12 Maret 2026")
-	require.Contains(t, xml, "Pengikut:")
+	require.Contains(t, xml, "Pengikut :")
 	require.Contains(t, xml, "Tanggal Lahir")
+	require.Contains(t, xml, "Pembebanan Anggaran")
+	require.Contains(t, xml, "a. SKPD")
+	require.Contains(t, xml, "b. Akun")
+	require.NotContains(t, xml, `w:tblW w:w="4500"`)
 	require.Contains(t, xml, "(1.01.02) (5.1.02.01.001.00024)")
 	require.NotContains(t, xml, "Nama Sub Kegiatan")
 	require.Contains(t, xml, "Catatan lain")
-	require.Contains(t, xml, "Dikeluarkan di : Banjarbaru")
-	require.Contains(t, xml, "pada tanggal : 5 Maret 2026")
-	require.Contains(t, xml, "Pejabat Anggaran")
+	require.Contains(t, xml, "Dikeluarkan di")
+	require.Contains(t, xml, "Banjarbaru")
+	require.Contains(t, xml, "pada tanggal")
+	require.Contains(t, xml, "5 Maret 2026")
+	require.Contains(t, xml, "PENGGUNA ANGGARAN,")
+	require.Contains(t, xml, "PEJABAT ANGGARAN")
 	require.Contains(t, xml, "NIP. 19700101 199003 1 001")
+	require.Contains(t, xml, `w:sz w:val="20"`)
 	require.NotContains(t, xml, " / ")
 	// Pangkat PA hanya tampil bila flag pengaturan aktif.
 	require.NotContains(t, xml, "Pembina")
@@ -137,4 +148,17 @@ func TestRenderSppd_JudulPendekSPD(t *testing.T) {
 	require.NoError(t, err)
 	xml := bacaDocumentXML(t, data)
 	require.Contains(t, xml, "SURAT PERINTAH PERJALANAN DINAS (SPD)")
+}
+
+func TestRenderSppd_NIPDenganTitikDanTanpaDuplikasiPenggunaAnggaran(t *testing.T) {
+	sp := contohSppdDokumen()
+	sp.PegawaiLabelIdentitas = "NIP"
+	sp.PegawaiNomorIdentitas = "199001012020011001"
+	inst := &entity.PengaturanInstansi{JudulSPPD: "SPD"}
+	data, err := RenderSppd(sp, inst, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+	require.Contains(t, xml, "NIP. 19900101 202001 1 001")
+	require.NotContains(t, xml, "Pengguna AnggaranKepala Dinas Contoh")
+	require.NotContains(t, xml, "Kepala Dinas ContohPengguna Anggaran")
 }

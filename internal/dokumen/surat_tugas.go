@@ -192,7 +192,7 @@ func logoSizeSPT(data []byte) (int64, int64) {
 // addKopSPT membuat kop 3 kolom (logo | teks | spacer) agar blok teks benar-benar
 // berada di tengah kertas, bukan bergeser karena logo.
 func addKopSPT(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo []byte) {
-	total := sptContentWidth
+	total := contentWidth(doc)
 	logoCell := docgen.Cell{VAlign: "center"}
 	if w, h := logoSizeSPT(logo); w > 0 && h > 0 {
 		logoCell.Paragraphs = []docgen.Paragraph{{
@@ -251,7 +251,7 @@ func addKopSPT(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo [
 
 	doc.AddTable(docgen.Table{
 		Width:   total,
-		Columns: []int{sptKopLogoWidth, sptKopTextWidth, sptKopRightWidth},
+		Columns: []int{sptKopLogoWidth, total - sptKopLogoWidth - sptKopRightWidth, sptKopRightWidth},
 		Rows: []docgen.Row{{
 			Cells: []docgen.Cell{
 				logoCell,
@@ -265,7 +265,7 @@ func addKopSPT(doc *docgen.Document, instansi *entity.PengaturanInstansi, logo [
 	})
 	doc.AddParagraph(docgen.Paragraph{
 		SpaceBefore:  60,
-		SpaceAfter:   140,
+		SpaceAfter:   200,
 		ExactLine:    20,
 		BottomBorder: true,
 		BorderSpace:  -1,

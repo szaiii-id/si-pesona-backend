@@ -75,13 +75,17 @@ type Row struct {
 }
 
 type Cell struct {
-	Paragraphs []Paragraph
-	Tables     []Table
-	ColSpan    int
-	VAlign     string
-	Shading    string
-	VMerge     string // "restart" atau "continue"
-	Borderless bool
+	Paragraphs      []Paragraph
+	Tables          []Table
+	ColSpan         int
+	VAlign          string
+	Shading         string
+	VMerge          string // "restart" atau "continue"
+	Borderless      bool
+	NoTopBorder     bool
+	NoBottomBorder  bool
+	NoTopPadding    bool
+	NoBottomPadding bool
 }
 
 func NewA4() *Document {
@@ -430,9 +434,32 @@ func (s *renderState) table(t Table) string {
 			}
 			if row.Borderless || cell.Borderless {
 				b.WriteString(`<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>`)
+			} else if cell.NoTopBorder || cell.NoBottomBorder {
+				b.WriteString(`<w:tcBorders>`)
+				if cell.NoTopBorder {
+					b.WriteString(`<w:top w:val="nil"/>`)
+				}
+				if cell.NoBottomBorder {
+					b.WriteString(`<w:bottom w:val="nil"/>`)
+				}
+				b.WriteString(`</w:tcBorders>`)
 			}
 			if cell.Shading != "" {
 				fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(cell.Shading))
+			}
+			if cell.NoTopPadding || cell.NoBottomPadding {
+				b.WriteString(`<w:tcMar>`)
+				if cell.NoTopPadding {
+					b.WriteString(`<w:top w:w="0" w:type="dxa"/>`)
+				} else {
+					fmt.Fprintf(&b, `<w:top w:w="%d" w:type="dxa"/>`, vPad)
+				}
+				if cell.NoBottomPadding {
+					b.WriteString(`<w:bottom w:w="0" w:type="dxa"/>`)
+				} else {
+					fmt.Fprintf(&b, `<w:bottom w:w="%d" w:type="dxa"/>`, vPad)
+				}
+				b.WriteString(`</w:tcMar>`)
 			}
 			if cell.VAlign != "" {
 				fmt.Fprintf(&b, `<w:vAlign w:val="%s"/>`, xmlEscape(cell.VAlign))
