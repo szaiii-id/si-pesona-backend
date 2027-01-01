@@ -66,8 +66,10 @@ func TestRenderKwitansi_TataLetakPresisi(t *testing.T) {
 
 	// Band perhitungan langsung 4 kolom tanpa kotak PPK / nested table.
 	require.Equal(t, 1, strings.Count(xml, `<w:gridCol w:w="7326"/>`))
-	require.Equal(t, 3, strings.Count(xml, `<w:gridCol w:w="2200"/>`))
-	require.Contains(t, xml, `<w:gridCol w:w="5126"/>`)
+	require.Equal(t, 2, strings.Count(xml, `<w:gridCol w:w="2200"/>`))
+	require.Contains(t, xml, `<w:gridCol w:w="1800"/>`)
+	require.Contains(t, xml, `<w:gridCol w:w="5526"/>`)
+	require.Equal(t, 15, strings.Count(xml, `<w:vAlign w:val="center"/>`))
 	require.Equal(t, 2, strings.Count(xml, `<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>`))
 	require.Equal(t, 5, strings.Count(xml, `<w:u w:val="single"/>`))
 	require.NotContains(t, xml, "PPK-SKPD")

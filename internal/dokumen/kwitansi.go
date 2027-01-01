@@ -186,41 +186,44 @@ func RenderKwitansi(k *entity.Kwitansi, inst *entity.PengaturanInstansi, _ ...[]
 
 	// 4. Band perhitungan langsung 4 kolom tanpa border, di antara dua garis tipis.
 	emptySpacer := docgen.Cell{Paragraphs: []docgen.Paragraph{{}}}
+	bandCell := func(paras ...docgen.Paragraph) docgen.Cell {
+		return docgen.Cell{Paragraphs: paras, VAlign: "center"}
+	}
 	taxRows := []docgen.Row{
 		{Height: 400, Cells: []docgen.Cell{
-			kwitansiCell(kwitansiParagraph("Jumlah Uang", false)),
-			kwitansiCell(kwitansiParagraph(":", false)),
-			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahUang), true)),
+			bandCell(kwitansiParagraph("Jumlah Uang", false)),
+			bandCell(kwitansiParagraph(":", false)),
+			bandCell(kwitansiParagraph(kwitansiRupiah(k.JumlahUang), true)),
 			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
-			kwitansiCell(kwitansiParagraph("PPN", false)),
-			kwitansiCell(kwitansiParagraph(":", false)),
-			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPN), false)}, VAlign: "top", BottomBorder: true},
+			bandCell(kwitansiParagraph("PPN", false)),
+			bandCell(kwitansiParagraph(":", false)),
+			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPN), false)}, VAlign: "center", BottomBorder: true},
 			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
-			kwitansiCell(kwitansiParagraph("Sisa", false)),
-			kwitansiCell(kwitansiParagraph(":", false)),
-			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.Sisa), false)),
+			bandCell(kwitansiParagraph("Sisa", false)),
+			bandCell(kwitansiParagraph(":", false)),
+			bandCell(kwitansiParagraph(kwitansiRupiah(k.Sisa), false)),
 			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
-			kwitansiCell(kwitansiParagraph("PPh", false)),
-			kwitansiCell(kwitansiParagraph(":", false)),
-			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPh), false)}, VAlign: "top", BottomBorder: true},
+			bandCell(kwitansiParagraph("PPh", false)),
+			bandCell(kwitansiParagraph(":", false)),
+			{Paragraphs: []docgen.Paragraph{kwitansiParagraph(kwitansiNilaiPajak(k.PPh), false)}, VAlign: "center", BottomBorder: true},
 			emptySpacer,
 		}},
 		{Height: 400, Cells: []docgen.Cell{
-			kwitansiCell(kwitansiParagraph("Jumlah Dibayarkan", true)),
-			kwitansiCell(kwitansiParagraph(":", true)),
-			kwitansiCell(kwitansiParagraph(kwitansiRupiah(k.JumlahDibayarkan), true)),
+			bandCell(kwitansiParagraph("Jumlah Dibayarkan", true)),
+			bandCell(kwitansiParagraph(":", true)),
+			bandCell(kwitansiParagraph(kwitansiRupiah(k.JumlahDibayarkan), true)),
 			emptySpacer,
 		}},
 	}
 	doc.AddTable(docgen.Table{
 		Width:        kwitansiDocWidth,
-		Columns:      []int{2200, 180, 2200, 5126},
+		Columns:      []int{2200, 180, 1800, 5526},
 		Rows:         taxRows,
 		Border:       "none",
 		CellPadding:  40,
