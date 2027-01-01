@@ -10,18 +10,19 @@ import (
 )
 
 const (
-	sppdFont               = "Arial"
-	sppdMarginSide         = 1100 // ~19 mm
-	sppdMarginTop          = 794  // 14 mm
-	sppdMarginBottom       = 850  // 15 mm
-	sppdTableWidth         = 11906 - 2*sppdMarginSide
-	sppdRowNoWidth         = 520
-	sppdRowLblWidth        = 3300
-	sppdPengikutNamaWidth  = 2400
-	sppdPengikutLahirWidth = 1600
-	sppdPengikutKetWidth   = sppdTableWidth - sppdRowNoWidth - sppdRowLblWidth - sppdPengikutNamaWidth - sppdPengikutLahirWidth
-	sppdDocFontSize        = 20 // 10 pt
-	sppdFontSize           = 18 // dipertahankan untuk dokumen perjalanan lain
+	sppdFont              = "Arial"
+	sppdMarginSide        = 1100 // ~19 mm
+	sppdMarginTop         = 794  // 14 mm
+	sppdMarginBottom      = 850  // 15 mm
+	sppdTableWidth        = 11906 - 2*sppdMarginSide
+	sppdRowNoWidth        = 520
+	sppdRowLblWidth       = 3300
+	sppdTanggalLahirWidth = 2700
+	sppdKeteranganWidth   = 3186
+	sppdPrefixIndent      = 240
+	sppdPengikutIndent    = 260
+	sppdDocFontSize       = 20 // 10 pt
+	sppdFontSize          = 18 // dipertahankan untuk dokumen perjalanan lain
 )
 
 func sppdParagraph(text string, bold bool) docgen.Paragraph {
@@ -80,8 +81,36 @@ func sppdValueOrDash(v string) string {
 	return v
 }
 
-func sppdPrefixed(prefix, value string) string {
-	return prefix + " " + sppdValueOrDash(value)
+func sppdPrefixParagraph(prefix, value string, bold bool) docgen.Paragraph {
+	p := sppdDocParagraph(prefix+"\t"+sppdValueOrDash(value), bold)
+	p.IndentLeft = sppdPrefixIndent
+	p.Hanging = sppdPrefixIndent
+	p.Tabs = []docgen.TabStop{{Val: "left", Pos: sppdPrefixIndent}}
+	return p
+}
+
+func sppdIndentedParagraph(text string, indent int, bold bool) docgen.Paragraph {
+	p := sppdDocParagraph(text, bold)
+	p.IndentLeft = indent
+	return p
+}
+
+func sppdPengikutLine(no int, nama string) docgen.Paragraph {
+	p := sppdDocParagraph(fmt.Sprintf("%d.\t%s", no, strings.TrimSpace(nama)), false)
+	p.IndentLeft = sppdPengikutIndent
+	p.Hanging = sppdPengikutIndent
+	p.Tabs = []docgen.TabStop{{Val: "left", Pos: sppdPengikutIndent}}
+	return p
+}
+
+func sppdPengikutHeaderParagraph() docgen.Paragraph {
+	p := sppdDocParagraph("", false)
+	p.Tabs = []docgen.TabStop{{Val: "center", Pos: 2200}}
+	p.Runs = []docgen.Run{
+		{Text: "Pengikut :\t", Size: sppdDocFontSize, Font: sppdFont},
+		{Text: "Nama", Bold: true, Size: sppdDocFontSize, Font: sppdFont},
+	}
+	return p
 }
 
 func angkaKeKataIndo(n int) string {
@@ -240,21 +269,21 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{
 		sppdCell(sppdDocParagraph("1.", false)),
 		sppdCell(sppdDocParagraph("Pengguna Anggaran", false)),
-		{ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(butir1, false)}},
+		{ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(butir1, false)}},
 	}})
 
 	// Baris 2
 	rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{
 		sppdCell(sppdDocParagraph("2.", false)),
 		sppdCell(sppdDocParagraph("Nama/NIP Pegawai yang melaksanakan perjalanan dinas", false)),
-		{ColSpan: 3, VAlign: "top", Paragraphs: sppdDocLines(butir2...)},
+		{ColSpan: 2, VAlign: "top", Paragraphs: sppdDocLines(butir2...)},
 	}})
 
 	// Baris 3: sub-baris a./b./c. dengan nomor di-vMerge dan garis dalam disembunyikan.
-	row3 := []struct{ label, value string }{
-		{"a. Pangkat dan Golongan", sppdPrefixed("a.", pangkatGolongan)},
-		{"b. Jabatan", sppdPrefixed("b.", jabatan)},
-		{"c. Tingkat Biaya Perjalanan Dinas", sppdPrefixed("c.", tingkatBiaya)},
+	row3 := []struct{ prefix, label, value string }{
+		{"a.", "Pangkat dan Golongan", pangkatGolongan},
+		{"b.", "Jabatan", jabatan},
+		{"c.", "Tingkat Biaya Perjalanan Dinas", tingkatBiaya},
 	}
 	for i, it := range row3 {
 		noCell := docgen.Cell{VAlign: "top"}
@@ -266,21 +295,21 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		}
 		hideTop, hideBottom := i > 0, i < len(row3)-1
 		noCell = sppdWithBorders(noCell, hideTop, hideBottom)
-		labelCell := sppdWithBorders(sppdCell(sppdDocParagraph(it.label, false)), hideTop, hideBottom)
+		labelCell := sppdWithBorders(sppdCell(sppdPrefixParagraph(it.prefix, it.label, false)), hideTop, hideBottom)
 		valueCell := sppdWithBorders(docgen.Cell{
-			ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(it.value, false)},
+			ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdPrefixParagraph(it.prefix, it.value, false)},
 		}, hideTop, hideBottom)
 		rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{noCell, labelCell, valueCell}})
 	}
 
 	// Baris 4
 	rows = append(rows, docgen.Row{
-		Height:    900,
+		Height:    780,
 		CantSplit: true,
 		Cells: []docgen.Cell{
 			sppdCell(sppdDocParagraph("4.", false)),
 			sppdCell(sppdDocParagraph("Maksud Perjalanan Dinas", false)),
-			{ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.Maksud), false)}},
+			{ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.Maksud), false)}},
 		},
 	})
 
@@ -288,19 +317,15 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{
 		sppdCell(sppdDocParagraph("5.", false)),
 		sppdCell(sppdDocParagraph("Alat angkut yang dipergunakan", false)),
-		{ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.AlatAngkut), false)}},
+		{ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.AlatAngkut), false)}},
 	}})
 
-	// Baris 6: dua sub-baris a./b.; lokasi lengkap tetap di blok b.
+	// Baris 6: dua sub-baris a./b. dengan hanging indent; alamat tujuan memakai left indent 240.
 	row6 := []struct {
-		value []docgen.Paragraph
-		label string
+		prefix, label, value, extra string
 	}{
-		{label: "a. Tempat berangkat", value: []docgen.Paragraph{sppdDocParagraph(sppdPrefixed("a.", tempatBerangkat), false)}},
-		{label: "b. Tempat tujuan", value: []docgen.Paragraph{sppdDocParagraph(sppdPrefixed("b.", tempatTujuan), false)}},
-	}
-	if lokasiTujuan != "" {
-		row6[1].value = append(row6[1].value, sppdDocParagraph("   "+lokasiTujuan, false))
+		{prefix: "a.", label: "Tempat berangkat", value: tempatBerangkat},
+		{prefix: "b.", label: "Tempat tujuan", value: tempatTujuan, extra: lokasiTujuan},
 	}
 	for i, it := range row6 {
 		noCell := docgen.Cell{VAlign: "top"}
@@ -312,16 +337,20 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		}
 		hideTop, hideBottom := i > 0, i < len(row6)-1
 		noCell = sppdWithBorders(noCell, hideTop, hideBottom)
-		labelCell := sppdWithBorders(sppdCell(sppdDocParagraph(it.label, false)), hideTop, hideBottom)
-		valueCell := sppdWithBorders(docgen.Cell{ColSpan: 3, VAlign: "top", Paragraphs: it.value}, hideTop, hideBottom)
+		labelCell := sppdWithBorders(sppdCell(sppdPrefixParagraph(it.prefix, it.label, false)), hideTop, hideBottom)
+		valueParas := []docgen.Paragraph{sppdPrefixParagraph(it.prefix, it.value, false)}
+		if it.extra != "" {
+			valueParas = append(valueParas, sppdIndentedParagraph(it.extra, sppdPrefixIndent, false))
+		}
+		valueCell := sppdWithBorders(docgen.Cell{ColSpan: 2, VAlign: "top", Paragraphs: valueParas}, hideTop, hideBottom)
 		rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{noCell, labelCell, valueCell}})
 	}
 
 	// Baris 7: tiga sub-baris a./b./c.
-	row7 := []struct{ label, value string }{
-		{"a. Lamanya Perjalanan Dinas", sppdPrefixed("a.", sppdLamaHariText(lamaHari))},
-		{"b. Tanggal berangkat", sppdPrefixed("b.", tanggalBerangkat)},
-		{"c. Tanggal harus kembali", sppdPrefixed("c.", tanggalKembali)},
+	row7 := []struct{ prefix, label, value string }{
+		{"a.", "Lamanya Perjalanan Dinas", sppdLamaHariText(lamaHari)},
+		{"b.", "Tanggal berangkat", tanggalBerangkat},
+		{"c.", "Tanggal harus kembali", tanggalKembali},
 	}
 	for i, it := range row7 {
 		noCell := docgen.Cell{VAlign: "top"}
@@ -333,21 +362,21 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		}
 		hideTop, hideBottom := i > 0, i < len(row7)-1
 		noCell = sppdWithBorders(noCell, hideTop, hideBottom)
-		labelCell := sppdWithBorders(sppdCell(sppdDocParagraph(it.label, false)), hideTop, hideBottom)
+		labelCell := sppdWithBorders(sppdCell(sppdPrefixParagraph(it.prefix, it.label, false)), hideTop, hideBottom)
 		valueCell := sppdWithBorders(docgen.Cell{
-			ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(it.value, false)},
+			ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdPrefixParagraph(it.prefix, it.value, false)},
 		}, hideTop, hideBottom)
 		rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{noCell, labelCell, valueCell}})
 	}
 
-	// Baris 8: pengikut menyatu dengan grid utama (tanpa nested table).
+	// Baris 8: pengikut menyatu dengan grid utama; kolom 1 hanya nomor 8 (vMerge),
+	// kolom 2 memuat Pengikut : / Nama dan daftar pengikut bernomor.
 	rows = append(rows, docgen.Row{
 		Height:    360,
 		CantSplit: true,
 		Cells: []docgen.Cell{
-			sppdCell(sppdDocParagraph("8.", false)),
-			sppdCell(sppdDocParagraph("Pengikut :", false)),
-			sppdCell(sppdDocAligned("Nama", true, "center")),
+			{Paragraphs: []docgen.Paragraph{sppdDocParagraph("8.", false)}, VAlign: "top", VMerge: "restart"},
+			sppdCell(sppdPengikutHeaderParagraph()),
 			sppdCell(sppdDocAligned("Tanggal Lahir", true, "center")),
 			sppdCell(sppdDocAligned("Keterangan", true, "center")),
 		},
@@ -367,9 +396,8 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 			Height:    360,
 			CantSplit: true,
 			Cells: []docgen.Cell{
-				sppdCell(sppdDocParagraph(fmt.Sprintf("%d.", i+1), false)),
-				sppdCell(sppdDocParagraph("", false)),
-				sppdCell(sppdDocParagraph(nama, false)),
+				{Paragraphs: []docgen.Paragraph{{}}, VAlign: "top", VMerge: "continue"},
+				sppdCell(sppdPengikutLine(i+1, nama)),
 				sppdCell(sppdDocParagraph(tglLahir, false)),
 				sppdCell(sppdDocParagraph(ket, false)),
 			},
@@ -377,10 +405,10 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	}
 
 	// Baris 9: Pembebanan Anggaran (3 baris sejajar).
-	row9 := []struct{ label, value string }{
-		{"Pembebanan Anggaran", ""},
-		{"a. SKPD", sppdPrefixed("a.", s.PembebananSKPD)},
-		{"b. Akun", sppdPrefixed("b.", akunLine)},
+	row9 := []struct{ prefix, label, value string }{
+		{"", "Pembebanan Anggaran", ""},
+		{"a.", "SKPD", s.PembebananSKPD},
+		{"b.", "Akun", akunLine},
 	}
 	for i, it := range row9 {
 		noCell := docgen.Cell{VAlign: "top"}
@@ -392,33 +420,43 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		}
 		hideTop, hideBottom := i > 0, i < len(row9)-1
 		noCell = sppdWithBorders(noCell, hideTop, hideBottom)
-		labelCell := sppdWithBorders(sppdCell(sppdDocParagraph(it.label, false)), hideTop, hideBottom)
-		valueParas := []docgen.Paragraph{sppdDocParagraph(it.value, false)}
-		if it.value == "" {
-			valueParas = []docgen.Paragraph{{}}
+		var labelPara docgen.Paragraph
+		if it.prefix == "" {
+			labelPara = sppdDocParagraph(it.label, false)
+		} else {
+			labelPara = sppdPrefixParagraph(it.prefix, it.label, false)
 		}
-		valueCell := sppdWithBorders(docgen.Cell{ColSpan: 3, VAlign: "top", Paragraphs: valueParas}, hideTop, hideBottom)
+		labelCell := sppdWithBorders(sppdCell(labelPara), hideTop, hideBottom)
+		var valueParas []docgen.Paragraph
+		if it.value == "" && it.prefix == "" {
+			valueParas = []docgen.Paragraph{{}}
+		} else if it.prefix == "" {
+			valueParas = []docgen.Paragraph{sppdDocParagraph(it.value, false)}
+		} else {
+			valueParas = []docgen.Paragraph{sppdPrefixParagraph(it.prefix, it.value, false)}
+		}
+		valueCell := sppdWithBorders(docgen.Cell{ColSpan: 2, VAlign: "top", Paragraphs: valueParas}, hideTop, hideBottom)
 		rows = append(rows, docgen.Row{CantSplit: true, Cells: []docgen.Cell{noCell, labelCell, valueCell}})
 	}
 
 	// Baris 10
 	rows = append(rows, docgen.Row{
-		Height:    750,
+		Height:    640,
 		CantSplit: true,
 		Cells: []docgen.Cell{
 			sppdCell(sppdDocParagraph("10.", false)),
 			sppdCell(sppdDocParagraph("Keterangan lain-lain", false)),
-			{ColSpan: 3, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.KeteranganLain), false)}},
+			{ColSpan: 2, VAlign: "top", Paragraphs: []docgen.Paragraph{sppdDocParagraph(sppdValueOrDash(s.KeteranganLain), false)}},
 		},
 	})
 
 	doc.AddTable(docgen.Table{
 		Width:        sppdTableWidth,
-		Columns:      []int{sppdRowNoWidth, sppdRowLblWidth, sppdPengikutNamaWidth, sppdPengikutLahirWidth, sppdPengikutKetWidth},
+		Columns:      []int{sppdRowNoWidth, sppdRowLblWidth, sppdTanggalLahirWidth, sppdKeteranganWidth},
 		Rows:         rows,
 		Border:       "grid",
 		CellPadding:  110,
-		CellPaddingV: 85,
+		CellPaddingV: 80,
 	})
 
 	if v := strings.TrimSpace(instansi.TeksPerhatianSPPD); v != "" {
@@ -449,7 +487,7 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 
 	signParas := []docgen.Paragraph{
 		sppdDocParagraph(strings.ToUpper(labelTTD)+",", false),
-		{ExactLine: 1200},
+		{ExactLine: 1020},
 		{
 			Runs: []docgen.Run{{
 				Text: strings.ToUpper(strings.TrimSpace(s.PenandatanganNama)),
