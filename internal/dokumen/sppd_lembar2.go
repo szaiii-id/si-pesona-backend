@@ -313,20 +313,42 @@ func addSppdLembar2(doc *docgen.Document, s *entity.Sppd) error {
 		pa.Kembali = pa.Berangkat
 	}
 
-	manualRow := func(roman string) docgen.Row {
+	spacerAfterTable := []docgen.Paragraph{{ExactLine: 80}}
+
+	manualContentRow := func(roman string) docgen.Row {
 		return docgen.Row{
-			Height:    2140,
+			Height:    860,
+			CantSplit: true,
+			Cells: []docgen.Cell{
+				{
+					VAlign:         "top",
+					NoBottomBorder: true,
+					Tables:         []docgen.Table{sppdLembar2ManualRows(roman)},
+					AfterTables:    spacerAfterTable,
+				},
+				{
+					VAlign:         "top",
+					NoBottomBorder: true,
+					Tables:         []docgen.Table{sppdLembar2ManualRightRows()},
+					AfterTables:    spacerAfterTable,
+				},
+			},
+		}
+	}
+	manualSignatureRow := func() docgen.Row {
+		return docgen.Row{
+			Height:    1280,
 			CantSplit: true,
 			Cells: []docgen.Cell{
 				{
 					VAlign:      "top",
-					Tables:      []docgen.Table{sppdLembar2ManualRows(roman)},
-					AfterTables: sppdLembar2ManualSignatureBlock(),
+					NoTopBorder: true,
+					Paragraphs:  sppdLembar2ManualSignatureBlock(),
 				},
 				{
 					VAlign:      "top",
-					Tables:      []docgen.Table{sppdLembar2ManualRightRows()},
-					AfterTables: sppdLembar2ManualSignatureBlock(),
+					NoTopBorder: true,
+					Paragraphs:  sppdLembar2ManualSignatureBlock(),
 				},
 			},
 		}
@@ -334,11 +356,12 @@ func addSppdLembar2(doc *docgen.Document, s *entity.Sppd) error {
 
 	periksaParas := append(
 		[]docgen.Paragraph{{
-			Runs:  []docgen.Run{sppdLembar2Run(sppdLembar2PeriksaText, false, false, sppdLembar2FontSize)},
-			Align: "both",
-			Line:  sppdLembar2Line,
+			Runs:       []docgen.Run{sppdLembar2Run(sppdLembar2PeriksaText, false, false, sppdLembar2FontSize)},
+			Align:      "both",
+			Line:       sppdLembar2Line,
+			SpaceAfter: 80,
 		}},
-		sppdLembar2SignatureBlock(pa.Kembali, sppdLembar2SignBeforeV2, sppdLembar2SignGap)...,
+		sppdLembar2SignatureBlock(pa.Kembali, 0, sppdLembar2SignGap)...,
 	)
 
 	rows := []docgen.Row{
@@ -355,23 +378,44 @@ func addSppdLembar2(doc *docgen.Document, s *entity.Sppd) error {
 				},
 			},
 		},
-		// Baris 1-3: Bagian II, III, IV (cap basah manual).
-		manualRow("II."),
-		manualRow("III."),
-		manualRow("IV."),
-		// Baris 4: Bagian V.
+		// Baris 1-3: Bagian II, III, IV (konten dan tanda tangan dipisah agar sejajar).
+		manualContentRow("II."),
+		manualSignatureRow(),
+		manualContentRow("III."),
+		manualSignatureRow(),
+		manualContentRow("IV."),
+		manualSignatureRow(),
+		// Baris 4: Bagian V (konten dan tanda tangan dipisah agar sejajar).
 		{
-			Height:    2320,
+			Height:    960,
+			CantSplit: true,
+			Cells: []docgen.Cell{
+				{
+					VAlign:         "top",
+					NoBottomBorder: true,
+					Tables:         []docgen.Table{sppdLembar2KiriTibaKembali(s)},
+					AfterTables:    spacerAfterTable,
+				},
+				{
+					VAlign:         "top",
+					NoBottomBorder: true,
+					Paragraphs:     periksaParas[:1],
+				},
+			},
+		},
+		{
+			Height:    1360,
 			CantSplit: true,
 			Cells: []docgen.Cell{
 				{
 					VAlign:      "top",
-					Tables:      []docgen.Table{sppdLembar2KiriTibaKembali(s)},
-					AfterTables: sppdLembar2SignatureBlock(pa.Kembali, sppdLembar2SignBeforeV, sppdLembar2SignGap),
+					NoTopBorder: true,
+					Paragraphs:  sppdLembar2SignatureBlock(pa.Kembali, 0, sppdLembar2SignGap),
 				},
 				{
-					VAlign:     "top",
-					Paragraphs: periksaParas,
+					VAlign:      "top",
+					NoTopBorder: true,
+					Paragraphs:  sppdLembar2SignatureBlock(pa.Kembali, 0, sppdLembar2SignGap),
 				},
 			},
 		},

@@ -53,12 +53,14 @@ func TestRenderSppdLembar2_StrukturDokumen(t *testing.T) {
 	require.Contains(t, xml, `<w:tblCellMar><w:top w:w="65" w:type="dxa"/><w:left w:w="110" w:type="dxa"/><w:bottom w:w="65" w:type="dxa"/><w:right w:w="110" w:type="dxa"/></w:tblCellMar>`)
 	require.Contains(t, xml, `<w:tblCellMar><w:top w:w="10" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="10" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>`)
 
-	// Tujuh baris luar dengan tinggi minimum dan cantSplit.
-	require.Equal(t, 7, strings.Count(xml, `<w:cantSplit/>`))
-	for _, h := range []string{"2100", "2320", "840", "860"} {
+	// Baris konten dan tanda tangan dipisah (termasuk II-IV dan V) dengan cantSplit.
+	require.Equal(t, 11, strings.Count(xml, `<w:cantSplit/>`))
+	for _, h := range []string{"2100", "860", "1280", "960", "1360", "840"} {
 		require.Contains(t, xml, `<w:trHeight w:val="`+h+`" w:hRule="atLeast"/>`)
 	}
-	require.Equal(t, 3, strings.Count(xml, `<w:trHeight w:val="2140" w:hRule="atLeast"/>`))
+	// Garis dalam antar baris konten dan baris tanda tangan disembunyikan (8 sel masing-masing).
+	require.Equal(t, 8, strings.Count(xml, `<w:tcBorders><w:bottom w:val="nil"/></w:tcBorders>`))
+	require.Equal(t, 8, strings.Count(xml, `<w:tcBorders><w:top w:val="nil"/></w:tcBorders>`))
 
 	// Label bagian I-VII, sublabel italic, dan klausul baku.
 	for _, want := range []string{
