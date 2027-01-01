@@ -130,8 +130,9 @@ type KwitansiRequest struct {
 	PPTKPegawaiID           *int    `json:"pptk_pegawai_id" validate:"omitempty,min=1"`
 	PPTKNama                string  `json:"pptk_nama" validate:"omitempty,max=200"`
 	PPTKNIP                 string  `json:"pptk_nip" validate:"omitempty,max=100"`
-	TampilkanKotakParafPPK  *bool   `json:"tampilkan_kotak_paraf_ppk"`
-	RincianBiayaIDs         []int64 `json:"rincian_biaya_ids" validate:"omitempty,dive,min=1"`
+	// Deprecated: diterima untuk kompatibilitas klien lama; tidak lagi memengaruhi dokumen.
+	TampilkanKotakParafPPK *bool   `json:"tampilkan_kotak_paraf_ppk"`
+	RincianBiayaIDs        []int64 `json:"rincian_biaya_ids" validate:"omitempty,dive,min=1"`
 }
 
 type SetKwitansiRincianRequest struct {
@@ -149,47 +150,48 @@ type BatalKwitansiRequest struct {
 }
 
 type KwitansiResponse struct {
-	ID                      int64    `json:"id"`
-	TahunAnggaran           int      `json:"tahun_anggaran"`
-	KodeRekening            string   `json:"kode_rekening"`
-	KodeSubKegiatan         string   `json:"kode_sub_kegiatan"`
-	NamaSubKegiatan         string   `json:"nama_sub_kegiatan"`
-	NoBKU                   string   `json:"no_bku"`
-	TanggalBKU              string   `json:"tanggal_bku"`
-	SudahTerimaDari         string   `json:"sudah_terima_dari"`
-	Keperluan               string   `json:"keperluan"`
-	JumlahUang              int64    `json:"jumlah_uang"`
-	PPN                     int64    `json:"ppn"`
-	Sisa                    int64    `json:"sisa"`
-	PPh                     int64    `json:"pph"`
-	JumlahDibayarkan        int64    `json:"jumlah_dibayarkan"`
-	KotaKwitansi            string   `json:"kota_kwitansi"`
-	TanggalKwitansi         string   `json:"tanggal_kwitansi"`
-	TanggalLunas            string   `json:"tanggal_lunas"`
-	BendaharaPegawaiID      *int     `json:"bendahara_pegawai_id"`
-	BendaharaNama           string   `json:"bendahara_nama"`
-	BendaharaNIP            string   `json:"bendahara_nip"`
-	PenerimaPegawaiID       *int     `json:"penerima_pegawai_id"`
-	PenerimaNama            string   `json:"penerima_nama"`
-	PenerimaLabelIdentitas  string   `json:"penerima_label_identitas"`
-	PenerimaNomorIdentitas  string   `json:"penerima_nomor_identitas"`
-	PenerimaPangkatGolongan *string  `json:"penerima_pangkat_golongan"`
-	PALabel                 string   `json:"pa_label"`
-	PANama                  string   `json:"pa_nama"`
-	PAPangkatGolongan       *string  `json:"pa_pangkat_golongan"`
-	PANIP                   string   `json:"pa_nip"`
-	PPTKPegawaiID           *int     `json:"pptk_pegawai_id"`
-	PPTKNama                string   `json:"pptk_nama"`
-	PPTKNIP                 string   `json:"pptk_nip"`
-	TampilkanKotakParafPPK  bool     `json:"tampilkan_kotak_paraf_ppk"`
-	Status                  string   `json:"status"`
-	AlasanBatal             string   `json:"alasan_batal"`
-	RincianBiayaIDs         []int64  `json:"rincian_biaya_ids"`
-	CreatedBy               *int     `json:"created_by"`
-	UpdatedBy               *int     `json:"updated_by"`
-	CreatedAt               string   `json:"created_at"`
-	UpdatedAt               string   `json:"updated_at"`
-	Warnings                []string `json:"warnings"`
+	ID                      int64   `json:"id"`
+	TahunAnggaran           int     `json:"tahun_anggaran"`
+	KodeRekening            string  `json:"kode_rekening"`
+	KodeSubKegiatan         string  `json:"kode_sub_kegiatan"`
+	NamaSubKegiatan         string  `json:"nama_sub_kegiatan"`
+	NoBKU                   string  `json:"no_bku"`
+	TanggalBKU              string  `json:"tanggal_bku"`
+	SudahTerimaDari         string  `json:"sudah_terima_dari"`
+	Keperluan               string  `json:"keperluan"`
+	JumlahUang              int64   `json:"jumlah_uang"`
+	PPN                     int64   `json:"ppn"`
+	Sisa                    int64   `json:"sisa"`
+	PPh                     int64   `json:"pph"`
+	JumlahDibayarkan        int64   `json:"jumlah_dibayarkan"`
+	KotaKwitansi            string  `json:"kota_kwitansi"`
+	TanggalKwitansi         string  `json:"tanggal_kwitansi"`
+	TanggalLunas            string  `json:"tanggal_lunas"`
+	BendaharaPegawaiID      *int    `json:"bendahara_pegawai_id"`
+	BendaharaNama           string  `json:"bendahara_nama"`
+	BendaharaNIP            string  `json:"bendahara_nip"`
+	PenerimaPegawaiID       *int    `json:"penerima_pegawai_id"`
+	PenerimaNama            string  `json:"penerima_nama"`
+	PenerimaLabelIdentitas  string  `json:"penerima_label_identitas"`
+	PenerimaNomorIdentitas  string  `json:"penerima_nomor_identitas"`
+	PenerimaPangkatGolongan *string `json:"penerima_pangkat_golongan"`
+	PALabel                 string  `json:"pa_label"`
+	PANama                  string  `json:"pa_nama"`
+	PAPangkatGolongan       *string `json:"pa_pangkat_golongan"`
+	PANIP                   string  `json:"pa_nip"`
+	PPTKPegawaiID           *int    `json:"pptk_pegawai_id"`
+	PPTKNama                string  `json:"pptk_nama"`
+	PPTKNIP                 string  `json:"pptk_nip"`
+	// Deprecated: selalu dipertahankan untuk kompatibilitas respons; dokumen tidak lagi merender kotak paraf PPK-SKPD.
+	TampilkanKotakParafPPK bool     `json:"tampilkan_kotak_paraf_ppk"`
+	Status                 string   `json:"status"`
+	AlasanBatal            string   `json:"alasan_batal"`
+	RincianBiayaIDs        []int64  `json:"rincian_biaya_ids"`
+	CreatedBy              *int     `json:"created_by"`
+	UpdatedBy              *int     `json:"updated_by"`
+	CreatedAt              string   `json:"created_at"`
+	UpdatedAt              string   `json:"updated_at"`
+	Warnings               []string `json:"warnings"`
 }
 
 type KwitansiListResponse struct {
