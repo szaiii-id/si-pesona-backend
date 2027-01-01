@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 type fakeSppdRepo struct {
 	items         map[int64]*entity.Sppd
 	created       []*entity.Sppd
+	exportRows    []*entity.Sppd
 	nextID        int64
 	createErr     error
 	cutiOverlapID map[int]bool
@@ -83,7 +85,7 @@ func (f *fakeSppdRepo) FindAll(_ context.Context, _ repository.SppdFilter) ([]*e
 	return out, len(out), nil
 }
 func (f *fakeSppdRepo) FindAllForExport(_ context.Context, _ repository.SppdFilter) ([]*entity.Sppd, error) {
-	return nil, nil
+	return f.exportRows, nil
 }
 func (f *fakeSppdRepo) SoftDelete(_ context.Context, _ int64, _ int) error { return nil }
 func (f *fakeSppdRepo) Publish(_ context.Context, id int64, _ int) error {
@@ -217,6 +219,77 @@ func joinWarnings(values []string) string {
 		out += v + " | "
 	}
 	return out
+}
+
+func TestSppdService_ExportExcelNamaPanggilanDanKeterangan(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeSppdRepo()
+	pegawai, _ := sptPegawaiContoh()
+	pegawai.lengkap[11] = &entity.PegawaiLengkap{
+		ID: 11, NIP: "198911282025212111", Nama: "Kiki Wulandari, S.Kom",
+		NamaPanggilan: "Kiki", SatuanKerjaAlias: "UMPEG",
+	}
+	pegawai.lengkap[12] = &entity.PegawaiLengkap{
+		ID: 12, NIP: "197608131999032004", Nama: "Dr. Tanwiriah, S.Kep, Ns, M.M.Kes",
+		NamaPanggilan: "Tanwiriah", SatuanKerjaAlias: "SEK",
+	}
+	nomor := 7
+	pengajuID := 12
+	repo.exportRows = []*entity.Sppd{
+		{
+			ID:                 1,
+			PegawaiID:          11,
+			PegawaiNama:        "Kiki Wulandari, S.Kom",
+			PengajuPegawaiID:   &pengajuID,
+			PengajuNama:        "Dr. Tanwiriah, S.Kep, Ns, M.M.Kes",
+			NomorUrut:          &nomor,
+			NomorLengkap:       "800.1.11.4/7/DISPAR/2027",
+			TahunSurat:         2027,
+			TanggalDikeluarkan: time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC),
+			Perihal:            "Koordinasi Data Pariwisata",
+			TempatTujuan:       "Banjarbaru",
+			TanggalBerangkat:   time.Date(2027, 1, 7, 0, 0, 0, 0, time.UTC),
+			TanggalKembali:     time.Date(2027, 1, 8, 0, 0, 0, 0, time.UTC),
+			KeteranganLain:     "teks lama harus diganti",
+			Status:             "terbit",
+		},
+		{
+			ID:                 2,
+			PegawaiID:          999,
+			PegawaiNama:        "Fallback Asli",
+			NomorUrut:          &nomor,
+			NomorLengkap:       "800.1.11.4/8/DISPAR/2027",
+			TahunSurat:         2027,
+			TanggalDikeluarkan: time.Date(2027, 1, 6, 0, 0, 0, 0, time.UTC),
+			Perihal:            "Fallback Tanpa Panggilan",
+			TempatTujuan:       "Banjarmasin",
+			TanggalBerangkat:   time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC),
+			TanggalKembali:     time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC),
+			PengajuNama:        "Pengaju Fallback",
+			Status:             "terbit",
+		},
+	}
+	svc := NewSppdService(repo, nil, pegawai, nil)
+	f, filename, err := svc.Export(ctx, 2027, true, SppdActor{UserID: 1, Role: "admin"})
+	require.NoError(t, err)
+	require.Equal(t, "SPPD_2027.xlsx", filename)
+	require.NotNil(t, f)
+	rows, err := f.GetRows("Januari")
+	require.NoError(t, err)
+	byPerihal := map[string][]string{}
+	for _, row := range rows {
+		if len(row) >= 7 {
+			byPerihal[row[2]] = row
+		}
+	}
+	require.Equal(t, []string{
+		"05/01/2027", "7", "Koordinasi Data Pariwisata", "Banjarbaru",
+		"7-8 Januari 2027", "Kiki", "Tanwiriah (SEK)",
+	}, byPerihal["Koordinasi Data Pariwisata"])
+	require.NotContains(t, strings.Join(byPerihal["Koordinasi Data Pariwisata"], "|"), "teks lama")
+	require.Equal(t, "Fallback Asli", byPerihal["Fallback Tanpa Panggilan"][5])
+	require.Equal(t, "Pengaju Fallback", byPerihal["Fallback Tanpa Panggilan"][6])
+	_ = f.Close()
 }
 
 func TestSppdService_DokumenLembarDanNamaFile(t *testing.T) {
