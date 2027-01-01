@@ -122,6 +122,7 @@ func TestRenderSppd_SatuLembarA4PortraitDanIsi(t *testing.T) {
 	require.Contains(t, xml, "12 Maret 2026")
 	require.Contains(t, xml, "Pengikut :")
 	require.Contains(t, xml, "Tanggal Lahir")
+	require.Contains(t, xml, `<w:top w:w="80" w:type="dxa"/>`)
 	require.Contains(t, xml, "Pembebanan Anggaran")
 	require.Contains(t, xml, "SKPD")
 	require.Contains(t, xml, "Akun")
@@ -170,4 +171,26 @@ func TestRenderSppd_NIPDenganTitikDanTanpaDuplikasiPenggunaAnggaran(t *testing.T
 	require.Contains(t, xml, "NIP. 19900101 202001 1 001")
 	require.NotContains(t, xml, "Pengguna AnggaranKepala Dinas Contoh")
 	require.NotContains(t, xml, "Kepala Dinas ContohPengguna Anggaran")
+}
+
+func TestRenderSppd_PengikutLebihDariDua(t *testing.T) {
+	sp := contohSppdDokumen()
+	sp.Pengikut = []entity.SppdPengikut{
+		{Nama: "Pengikut Satu", TanggalLahir: "1 Januari 1990", Keterangan: "Staf"},
+		{Nama: "Pengikut Dua", TanggalLahir: "2 Februari 1991", Keterangan: "Staf"},
+		{Nama: "Pengikut Tiga", TanggalLahir: "3 Maret 1992", Keterangan: "Staf"},
+		{Nama: "Pengikut Empat", TanggalLahir: "4 April 1993", Keterangan: "Staf"},
+		{Nama: "Pengikut Lima", TanggalLahir: "5 Mei 1994", Keterangan: "Staf"},
+	}
+	data, err := RenderSppd(sp, &entity.PengaturanInstansi{JudulSPPD: "SPD"}, nil)
+	require.NoError(t, err)
+	xml := bacaDocumentXML(t, data)
+	for _, nama := range []string{"Pengikut Satu", "Pengikut Dua", "Pengikut Tiga", "Pengikut Empat", "Pengikut Lima"} {
+		require.Contains(t, xml, nama)
+	}
+	require.Contains(t, xml, ">Pengikut Lima</w:t>")
+	require.Contains(t, xml, "Pengikut :")
+	// Lebih dari dua pengikut memakai padding lebih rapat agar tetap satu halaman.
+	require.Contains(t, xml, `<w:top w:w="60" w:type="dxa"/>`)
+	require.NotContains(t, xml, `w:type="page"`)
 }

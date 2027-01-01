@@ -450,13 +450,21 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		},
 	})
 
+	// Pengikut lebih dari dua baris memadatkan padding dan jarak tanda tangan
+	// agar formulir tetap muat dalam satu halaman A4.
+	cellPaddingV := 80
+	signSpacer := 480
+	if len(s.Pengikut) > 2 {
+		cellPaddingV = 60
+		signSpacer = 240
+	}
 	doc.AddTable(docgen.Table{
 		Width:        sppdTableWidth,
 		Columns:      []int{sppdRowNoWidth, sppdRowLblWidth, sppdTanggalLahirWidth, sppdKeteranganWidth},
 		Rows:         rows,
 		Border:       "grid",
 		CellPadding:  110,
-		CellPaddingV: 80,
+		CellPaddingV: cellPaddingV,
 	})
 
 	if v := strings.TrimSpace(instansi.TeksPerhatianSPPD); v != "" {
@@ -468,7 +476,7 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 	}
 
 	// Jarak lega antara tabel dan blok tanda tangan.
-	doc.AddParagraph(docgen.Paragraph{ExactLine: 480})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: signSpacer})
 
 	tempatDikeluarkan := strings.TrimSpace(s.TempatDikeluarkan)
 	labelTTD := strings.TrimSpace(s.PenandatanganLabel)
@@ -505,18 +513,22 @@ func RenderSppd(s *entity.Sppd, instansi *entity.PengaturanInstansi, logo []byte
 		signParas = append(signParas, sppdDocParagraph("NIP. "+nip, false))
 	}
 
+	keepRow := func(p docgen.Paragraph) docgen.Paragraph {
+		p.KeepNext = true
+		return p
+	}
 	signRows := []docgen.Row{
 		{CantSplit: true, Cells: []docgen.Cell{
 			{Borderless: true},
-			sppdBorderlessCell(sppdDocParagraph("Dikeluarkan di", false)),
-			sppdBorderlessCell(sppdDocParagraph(":", false)),
-			sppdBorderlessCell(sppdDocParagraph(tempatDikeluarkan, false)),
+			sppdBorderlessCell(keepRow(sppdDocParagraph("Dikeluarkan di", false))),
+			sppdBorderlessCell(keepRow(sppdDocParagraph(":", false))),
+			sppdBorderlessCell(keepRow(sppdDocParagraph(tempatDikeluarkan, false))),
 		}},
 		{CantSplit: true, Cells: []docgen.Cell{
 			{Borderless: true},
-			sppdBorderlessCell(sppdDocParagraph("pada tanggal", false)),
-			sppdBorderlessCell(sppdDocParagraph(":", false)),
-			sppdBorderlessCell(sppdDocParagraph(cuti.FormatTanggalIndo(s.TanggalDikeluarkan), false)),
+			sppdBorderlessCell(keepRow(sppdDocParagraph("pada tanggal", false))),
+			sppdBorderlessCell(keepRow(sppdDocParagraph(":", false))),
+			sppdBorderlessCell(keepRow(sppdDocParagraph(cuti.FormatTanggalIndo(s.TanggalDikeluarkan), false))),
 		}},
 		{CantSplit: true, Cells: []docgen.Cell{
 			{Borderless: true},
