@@ -27,6 +27,7 @@ func NewRincianBiayaHandler(svc service.RincianBiayaService, validate *validator
 func (h *RincianBiayaHandler) MountReadRoutes(r chi.Router) {
 	r.Get("/sppd/{id}/rincian-biaya", h.Get)
 	r.Get("/sppd/{id}/rincian-biaya/dokumen", h.Dokumen)
+	r.Get("/sppd/{id}/rincian-biaya/dpr", h.DokumenDPR)
 }
 
 func (h *RincianBiayaHandler) MountMutationRoutes(r chi.Router) {
@@ -163,5 +164,39 @@ func (h *RincianBiayaHandler) Dokumen(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if _, err := w.Write(buf.Bytes()); err != nil {
 		log.Printf("[RincianBiaya Dokumen] gagal write: %v", err)
+	}
+}
+
+func (h *RincianBiayaHandler) DokumenDPR(w http.ResponseWriter, r *http.Request) {
+	id, err := h.sppdID(r)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "docx"
+	}
+	if format != "docx" && format != "pdf" {
+		response.Error(w, apperror.NewBadRequest("format harus docx atau pdf"))
+		return
+	}
+	ctx, cancel := withTimeout(r)
+	defer cancel()
+	buf, filename, err := h.service.DokumenDPR(ctx, id, format, sppdActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	contentType := mimeDOCX
+	if format == "pdf" {
+		contentType = mimePDF
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	w.Header().Set("Cache-Control", "no-store")
+	if _, err := w.Write(buf.Bytes()); err != nil {
+		log.Printf("[RincianBiaya DPR] gagal write: %v", err)
 	}
 }

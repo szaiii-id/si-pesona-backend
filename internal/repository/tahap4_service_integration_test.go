@@ -137,6 +137,37 @@ func TestTahap4Service_KwitansiValidasiDanWorkflow(t *testing.T) {
 	r2 := buatRincian(sp2)
 	r3 := buatRincian(sp3)
 
+	// DPR: hanya item bertanda pengeluaran riil yang masuk dokumen; total rincian tetap normal.
+	dprRes, err := rincianSvc.Save(ctx, spValidasi.ID, &dto.RincianBiayaRequest{
+		TanggalLampiran: spValidasi.TanggalDikeluarkan.Format("2006-01-02"),
+		Items: []dto.RincianBiayaItemRequest{
+			{UraianBiaya: "Uang Harian", Qty: 3, Satuan: "hari", TarifSatuan: 100000},
+			{UraianBiaya: "Taksi konvensional", Qty: 1, Satuan: "kali", TarifSatuan: 75000, IsPengeluaranRiil: true},
+		},
+	}, actor)
+	require.NoError(t, err)
+	require.Equal(t, 1, dprRes.JumlahItemPengeluaranRiil)
+	require.False(t, dprRes.Items[0].IsPengeluaranRiil)
+	require.True(t, dprRes.Items[1].IsPengeluaranRiil)
+	require.Equal(t, int64(375000), dprRes.TotalBiaya)
+	dprBuf, dprName, err := rincianSvc.DokumenDPR(ctx, spValidasi.ID, "docx", actor)
+	require.NoError(t, err)
+	require.True(t, bytes.HasPrefix(dprBuf.Bytes(), []byte("PK")))
+	expectedDPR := fmt.Sprintf("dpr_%d.docx", spValidasi.ID)
+	if spValidasi.NomorUrut != nil && *spValidasi.NomorUrut > 0 {
+		expectedDPR = fmt.Sprintf("dpr_%d.docx", *spValidasi.NomorUrut)
+	}
+	require.Equal(t, expectedDPR, dprName)
+	_, _, err = rincianSvc.DokumenDPR(ctx, spValidasi.ID, "docx", service.SppdActor{UserID: 9001, Role: "pimpinan"})
+	require.NoError(t, err)
+	_, _, err = rincianSvc.DokumenDPR(ctx, spValidasi.ID, "docx", service.SppdActor{UserID: 9001, Role: "pegawai"})
+	require.ErrorIs(t, err, apperror.ErrForbidden)
+	_, _, err = rincianSvc.DokumenDPR(ctx, sp3.ID, "pdf", actor)
+	require.ErrorIs(t, err, apperror.ErrInvalidInput)
+	spTanpaRincian := buatSPPD(9002, time.July, "5.1.02")
+	_, _, err = rincianSvc.DokumenDPR(ctx, spTanpaRincian.ID, "docx", actor)
+	require.ErrorIs(t, err, apperror.ErrNotFound)
+
 	kwitansiSvc := service.NewKwitansiService(kwitansiRepo, rincianRepo, sppdRepo, nil)
 
 	// Nominal kwitansi negatif dan overflow total rincian juga ditolak 400.

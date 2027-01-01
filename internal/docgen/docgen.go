@@ -82,6 +82,7 @@ type Row struct {
 	Height     int
 	Borderless bool
 	CantSplit  bool
+	Header     bool // ulangi baris ini sebagai header tabel di halaman berikutnya
 }
 
 type Cell struct {
@@ -437,13 +438,16 @@ func (s *renderState) table(t Table) string {
 	b.WriteString(`</w:tblGrid>`)
 	for _, row := range t.Rows {
 		b.WriteString("<w:tr>")
-		if row.Height > 0 || row.CantSplit {
+		if row.Height > 0 || row.CantSplit || row.Header {
 			b.WriteString("<w:trPr>")
 			if row.CantSplit {
 				b.WriteString("<w:cantSplit/>")
 			}
 			if row.Height > 0 {
 				fmt.Fprintf(&b, `<w:trHeight w:val="%d" w:hRule="atLeast"/>`, row.Height)
+			}
+			if row.Header {
+				b.WriteString("<w:tblHeader/>")
 			}
 			b.WriteString("</w:trPr>")
 		}

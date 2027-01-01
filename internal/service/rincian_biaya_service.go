@@ -27,6 +27,7 @@ type RincianBiayaService interface {
 	Setujui(ctx context.Context, sppdID int64, actor SppdActor) (*dto.RincianBiayaResponse, error)
 	Revisi(ctx context.Context, sppdID int64, req *dto.RevisiRincianRequest, actor SppdActor) (*dto.RincianBiayaResponse, error)
 	Dokumen(ctx context.Context, sppdID int64, format string, actor SppdActor) (*bytes.Buffer, string, error)
+	DokumenDPR(ctx context.Context, sppdID int64, format string, actor SppdActor) (*bytes.Buffer, string, error)
 }
 
 type rincianBiayaService struct {
@@ -79,12 +80,17 @@ func toRincianResponse(r *entity.SppdRincianBiaya, warnings []string) *dto.Rinci
 		warnings = []string{}
 	}
 	items := make([]dto.RincianBiayaItemResponse, 0, len(r.Items))
+	jumlahRiil := 0
 	for _, it := range r.Items {
+		if it.IsPengeluaranRiil {
+			jumlahRiil++
+		}
 		items = append(items, dto.RincianBiayaItemResponse{
 			ID: it.ID, RincianBiayaID: it.RincianBiayaID, Urutan: it.Urutan,
 			UraianBiaya: it.UraianBiaya, Qty: it.Qty, Satuan: it.Satuan,
 			TarifSatuan: it.TarifSatuan, Jumlah: it.Jumlah,
 			NilaiBuktiRiil: it.NilaiBuktiRiil, Keterangan: it.Keterangan,
+			IsPengeluaranRiil: it.IsPengeluaranRiil,
 		})
 	}
 	return &dto.RincianBiayaResponse{
@@ -100,7 +106,8 @@ func toRincianResponse(r *entity.SppdRincianBiaya, warnings []string) *dto.Rinci
 		PenerimaPangkatGolongan: r.PenerimaPangkatGolongan,
 		PALabel:                 r.PALabel, PANama: r.PANama, PAPangkatGolongan: r.PAPangkatGolongan, PANIP: r.PANIP,
 		Status: r.Status, CatatanRevisi: r.CatatanRevisi, Items: items,
-		CreatedBy: r.CreatedBy, UpdatedBy: r.UpdatedBy,
+		JumlahItemPengeluaranRiil: jumlahRiil,
+		CreatedBy:                 r.CreatedBy, UpdatedBy: r.UpdatedBy,
 		CreatedAt: r.CreatedAt.Format("2006-01-02 15:04:05"),
 		UpdatedAt: r.UpdatedAt.Format("2006-01-02 15:04:05"),
 		Warnings:  warnings,
@@ -294,7 +301,8 @@ func (s *rincianBiayaService) Save(ctx context.Context, sppdID int64, req *dto.R
 			UraianBiaya: strings.TrimSpace(it.UraianBiaya),
 			Qty:         it.Qty, Satuan: strings.TrimSpace(it.Satuan),
 			TarifSatuan: it.TarifSatuan, NilaiBuktiRiil: it.NilaiBuktiRiil,
-			Keterangan: strings.TrimSpace(it.Keterangan),
+			Keterangan:        strings.TrimSpace(it.Keterangan),
+			IsPengeluaranRiil: it.IsPengeluaranRiil,
 		})
 	}
 	if err := s.repo.Save(ctx, base); err != nil {
@@ -405,6 +413,78 @@ func (s *rincianBiayaService) Dokumen(ctx context.Context, sppdID int64, format 
 		return nil, "", fmt.Errorf("gagal generate rincian biaya: %w", err)
 	}
 	base := "rincian_biaya"
+	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
+		base += fmt.Sprintf("_%d", *sp.NomorUrut)
+	} else {
+		base += fmt.Sprintf("_%d", sp.ID)
+	}
+	if format == "docx" {
+		return bytes.NewBuffer(docx), base + ".docx", nil
+	}
+	if s.converter == nil {
+		return nil, "", apperror.ErrServiceUnavailable
+	}
+	pdf, err := s.converter.ConvertDOCXToPDF(ctx, base+".docx", docx)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w: %v", apperror.ErrServiceUnavailable, err)
+	}
+	return bytes.NewBuffer(pdf), base + ".pdf", nil
+}
+
+func (s *rincianBiayaService) DokumenDPR(ctx context.Context, sppdID int64, format string, actor SppdActor) (*bytes.Buffer, string, error) {
+	if !actor.CanRead() {
+		return nil, "", apperror.ErrForbidden
+	}
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format == "" {
+		format = "docx"
+	}
+	if format != "docx" && format != "pdf" {
+		return nil, "", apperror.NewBadRequest("format harus docx atau pdf")
+	}
+	sp, err := s.sppdRepo.FindByID(ctx, sppdID)
+	if err != nil {
+		return nil, "", mapSppdError(err)
+	}
+	r, err := s.repo.FindBySPPDID(ctx, sppdID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, "", apperror.ErrNotFound
+		}
+		return nil, "", err
+	}
+	jumlahRiil := 0
+	var totalRiil int64
+	for _, it := range r.Items {
+		if !it.IsPengeluaranRiil {
+			continue
+		}
+		jumlahRiil++
+		if it.Jumlah < 0 || it.Jumlah > math.MaxInt64-totalRiil {
+			return nil, "", apperror.NewBadRequest("total pengeluaran riil melebihi batas maksimum")
+		}
+		totalRiil += it.Jumlah
+	}
+	if jumlahRiil == 0 {
+		return nil, "", apperror.NewBadRequest("tidak ada item pengeluaran riil pada rincian biaya ini")
+	}
+	inst, err := s.getInstansi(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	var logo []byte
+	if s.instansi != nil {
+		if data, err := s.instansi.ReadLogo(ctx); err == nil {
+			logo = data
+		} else if !errors.Is(err, apperror.ErrNotFound) {
+			slog.Warn("gagal membaca logo instansi untuk DPR", "sppd_id", sppdID, "error", err)
+		}
+	}
+	docx, err := dokumen.RenderDPR(r, sp, inst, logo)
+	if err != nil {
+		return nil, "", fmt.Errorf("gagal generate DPR: %w", err)
+	}
+	base := "dpr"
 	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
 		base += fmt.Sprintf("_%d", *sp.NomorUrut)
 	} else {
