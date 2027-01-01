@@ -100,14 +100,14 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "Uang Sejumlah")
 	require.Contains(t, xml, "= Satu Miliar Lima Ratus Juta Rupiah =")
 	require.Contains(t, xml, "Keperluan")
-	require.Contains(t, xml, "Sub Kegiatan: 1.01.02 Koordinasi Program")
+	require.Contains(t, xml, "Anggaran Diambil Dari Sub Kegiatan Koordinasi Program (1.01.02).")
 	require.Contains(t, xml, "Jumlah Uang")
 	require.Contains(t, xml, "PPN")
 	require.Contains(t, xml, "Sisa")
 	require.Contains(t, xml, "PPh")
 	require.Contains(t, xml, "Jumlah Dibayarkan")
 	require.Contains(t, xml, "PPK-SKPD")
-	require.Contains(t, xml, "DISPAR")
+	require.Contains(t, xml, "DINAS CONTOH")
 	require.Contains(t, xml, "PARAF")
 	require.Contains(t, xml, "Tanggal :")
 	require.Contains(t, xml, "Lunas dibayar")
@@ -127,7 +127,7 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	k.PPh = 0
 	data, err = RenderKwitansi(k, inst)
 	require.NoError(t, err)
-	require.GreaterOrEqual(t, strings.Count(bacaDocumentXML(t, data), "Rp. -"), 2)
+	require.GreaterOrEqual(t, strings.Count(bacaDocumentXML(t, data), "Rp.-"), 2)
 
 	l := &entity.LaporanPD{
 		ID: 1, SuratTugasID: 10,
