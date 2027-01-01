@@ -106,9 +106,8 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.Contains(t, xml, "Sisa")
 	require.Contains(t, xml, "PPh")
 	require.Contains(t, xml, "Jumlah Dibayarkan")
-	require.Contains(t, xml, "PPK-SKPD")
-	require.Contains(t, xml, "DINAS CONTOH")
-	require.Contains(t, xml, "PARAF")
+	require.NotContains(t, xml, "PPK-SKPD")
+	require.NotContains(t, xml, "PARAF")
 	require.Contains(t, xml, "Tanggal :")
 	require.Contains(t, xml, "Lunas dibayar")
 	require.Contains(t, xml, "Bendahara Pengeluaran,")
@@ -119,10 +118,7 @@ func TestRenderDokumenTahap4(t *testing.T) {
 	require.NotContains(t, xml, "Pangkat Penerima Uji")
 	require.NotContains(t, xml, "Pangkat PA Kwitansi")
 	require.NotContains(t, xml, "PEMERINTAH CONTOH")
-	k.TampilkanKotakParafPPK = false
-	data, err = RenderKwitansi(k, inst)
-	require.NoError(t, err)
-	require.NotContains(t, bacaDocumentXML(t, data), "PPK-SKPD")
+	require.NotContains(t, xml, "PPK-SKPD")
 	k.PPN = 0
 	k.PPh = 0
 	data, err = RenderKwitansi(k, inst)
