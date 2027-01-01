@@ -53,3 +53,30 @@ func TestBottomBorderThinMenulisGarisTipis(t *testing.T) {
 		}
 	}
 }
+
+func TestTabsDanHangingIndentMenghasilkanXML(t *testing.T) {
+	doc := NewA4()
+	doc.AddParagraph(Paragraph{
+		Runs:       []Run{{Text: "a.\tNilai"}},
+		IndentLeft: 240,
+		Hanging:    240,
+		Tabs:       []TabStop{{Val: "left", Pos: 240}},
+	})
+	buf, err := doc.Bytes()
+	require.NoError(t, err)
+	zr, err := zip.NewReader(bytes.NewReader(buf), int64(len(buf)))
+	require.NoError(t, err)
+	for _, f := range zr.File {
+		if f.Name == "word/document.xml" {
+			rc, err := f.Open()
+			require.NoError(t, err)
+			b, err := io.ReadAll(rc)
+			require.NoError(t, err)
+			_ = rc.Close()
+			xml := string(b)
+			require.Contains(t, xml, `<w:tabs><w:tab w:val="left" w:pos="240"/></w:tabs>`)
+			require.Contains(t, xml, `<w:ind w:left="240" w:hanging="240"/>`)
+			require.Contains(t, xml, `<w:t xml:space="preserve">a.</w:t><w:tab/><w:t xml:space="preserve">Nilai</w:t>`)
+		}
+	}
+}

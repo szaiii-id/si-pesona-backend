@@ -32,11 +32,17 @@ type Paragraph struct {
 	IndentLeft       int
 	FirstLine        int
 	Hanging          int
+	Tabs             []TabStop
 	KeepNext         bool
 	BottomBorder     bool
 	BottomBorderThin bool
 	BorderSpace      int // jarak teks ke border bawah (pt); default 4
 	Shading          string
+}
+
+type TabStop struct {
+	Val string // "left", "center", "right", "decimal" (default "left")
+	Pos int    // twips from left margin
 }
 
 type Run struct {
@@ -251,6 +257,17 @@ func (s *renderState) paragraphProps(p Paragraph) string {
 	if p.Shading != "" {
 		fmt.Fprintf(&b, `<w:shd w:val="clear" w:color="auto" w:fill="%s"/>`, xmlEscape(p.Shading))
 	}
+	if len(p.Tabs) > 0 {
+		b.WriteString(`<w:tabs>`)
+		for _, tab := range p.Tabs {
+			val := tab.Val
+			if val == "" {
+				val = "left"
+			}
+			fmt.Fprintf(&b, `<w:tab w:val="%s" w:pos="%d"/>`, xmlEscape(val), tab.Pos)
+		}
+		b.WriteString(`</w:tabs>`)
+	}
 	if p.SpaceBefore > 0 || p.SpaceAfter > 0 || p.Line > 0 || p.ExactLine > 0 {
 		b.WriteString("<w:spacing")
 		if p.SpaceBefore > 0 {
@@ -323,10 +340,16 @@ func (s *renderState) run(r Run) string {
 			if i > 0 {
 				b.WriteString("<w:br/>")
 			}
-			if line != "" {
-				b.WriteString(`<w:t xml:space="preserve">`)
-				b.WriteString(xmlEscape(line))
-				b.WriteString(`</w:t>`)
+			parts := strings.Split(line, "\t")
+			for j, part := range parts {
+				if j > 0 {
+					b.WriteString("<w:tab/>")
+				}
+				if part != "" {
+					b.WriteString(`<w:t xml:space="preserve">`)
+					b.WriteString(xmlEscape(part))
+					b.WriteString(`</w:t>`)
+				}
 			}
 		}
 	}
