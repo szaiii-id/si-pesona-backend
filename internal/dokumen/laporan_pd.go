@@ -10,6 +10,102 @@ import (
 	"si-pesona-backend/internal/entity"
 )
 
+const (
+	laporanMarginTB    = 1134 // 2,0 cm
+	laporanFontSize    = 22   // 11 pt
+	laporanLineSpacing = 276  // 1,15x
+	laporanDasarAfter  = 80
+	laporanHasilAfter  = 100
+)
+
+func laporanParagraph(text, align string, spaceAfter int) docgen.Paragraph {
+	return docgen.Paragraph{
+		Runs:       []docgen.Run{{Text: text, Size: laporanFontSize, Font: sppdFont}},
+		Align:      align,
+		Line:       laporanLineSpacing,
+		SpaceAfter: spaceAfter,
+	}
+}
+
+func laporanTextParagraphs(body, align string, spaceAfter int) []docgen.Paragraph {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		body = "-"
+	}
+	lines := strings.Split(body, "\n")
+	paras := make([]docgen.Paragraph, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		paras = append(paras, laporanParagraph(line, align, spaceAfter))
+	}
+	if len(paras) == 0 {
+		paras = append(paras, laporanParagraph("-", align, spaceAfter))
+	}
+	return paras
+}
+
+func laporanDasarParagraphs(items []string) []docgen.Paragraph {
+	paras := make([]docgen.Paragraph, 0, len(items))
+	for _, item := range items {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		paras = append(paras, laporanParagraph(item, "both", laporanDasarAfter))
+	}
+	if len(paras) == 0 {
+		paras = append(paras, laporanParagraph("-", "both", laporanDasarAfter))
+	}
+	return paras
+}
+
+func laporanHasilParagraphs(hasil, tindakLanjut string) []docgen.Paragraph {
+	paras := make([]docgen.Paragraph, 0, 2)
+	for _, line := range strings.Split(strings.TrimSpace(hasil), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		paras = append(paras, laporanParagraph(line, "both", laporanHasilAfter))
+	}
+	if tindak := strings.TrimSpace(tindakLanjut); tindak != "" {
+		paras = append(paras, laporanParagraph("Tindak lanjut: "+tindak, "both", laporanHasilAfter))
+	}
+	if len(paras) == 0 {
+		paras = append(paras, laporanParagraph("-", "both", laporanHasilAfter))
+	}
+	return paras
+}
+
+func laporanSectionRow(label string, valueParas []docgen.Paragraph) docgen.Row {
+	return docgen.Row{
+		Cells: []docgen.Cell{
+			{
+				VAlign: "top",
+				Paragraphs: []docgen.Paragraph{{
+					Runs: []docgen.Run{{Text: label, Size: laporanFontSize, Font: sppdFont}},
+					Line: laporanLineSpacing,
+				}},
+			},
+			{
+				VAlign: "top",
+				Paragraphs: []docgen.Paragraph{{
+					Runs:  []docgen.Run{{Text: ":", Size: laporanFontSize, Font: sppdFont}},
+					Align: "center",
+					Line:  laporanLineSpacing,
+				}},
+			},
+			{
+				VAlign:     "top",
+				Paragraphs: valueParas,
+			},
+		},
+	}
+}
+
 func laporanFotoSize(data []byte, maxW, maxH int64) (int64, int64) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
@@ -33,12 +129,12 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 	}
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{
-		Top: perjalananMarginTB, Bottom: perjalananMarginTB,
+		Top: laporanMarginTB, Bottom: laporanMarginTB,
 		Left: perjalananMarginSide, Right: perjalananMarginSide,
 		Header: 400, Footer: 400,
 	}
 	doc.DefaultFont = sppdFont
-	doc.DefaultSize = 19
+	doc.DefaultSize = laporanFontSize
 
 	addKopSPT(doc, inst, logo)
 	doc.AddParagraph(docgen.Paragraph{
@@ -48,48 +144,32 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 		SpaceAfter:  160,
 	})
 
-	section := func(title, body string) {
-		doc.AddParagraph(docgen.Paragraph{
-			Runs:        []docgen.Run{{Text: title, Bold: true, Size: 19, Font: sppdFont}},
-			SpaceBefore: 100,
-		})
-		body = strings.TrimSpace(body)
-		if body == "" {
-			body = "-"
-		}
-		for _, line := range strings.Split(body, "\n") {
-			doc.AddParagraph(docgen.Paragraph{
-				Runs:  []docgen.Run{{Text: strings.TrimSpace(line), Size: 18, Font: sppdFont}},
-				Align: "both",
-				Line:  240,
-			})
-		}
-	}
+	// Bagian I-IV dalam satu tabel 3 kolom tanpa border agar titik dua sejajar.
+	doc.AddTable(docgen.Table{
+		Width:   perjalananDocWidth,
+		Columns: []int{2400, 220, 6452},
+		Rows: []docgen.Row{
+			laporanSectionRow("I. Dasar", laporanDasarParagraphs(l.DasarItems)),
+			laporanSectionRow("II. Tanggal / Tempat", laporanTextParagraphs(l.TanggalTempat, "both", laporanHasilAfter)),
+			laporanSectionRow("III. Keperluan", laporanTextParagraphs(l.Keperluan, "both", laporanHasilAfter)),
+			laporanSectionRow("IV. Hasil", laporanHasilParagraphs(l.HasilLaporan, l.TindakLanjut)),
+		},
+		Border:       "none",
+		CellPadding:  60,
+		CellPaddingV: 100,
+	})
 
 	doc.AddParagraph(docgen.Paragraph{
-		Runs:        []docgen.Run{{Text: "I. Dasar", Bold: true, Size: 19, Font: sppdFont}},
-		SpaceBefore: 80,
+		Runs: []docgen.Run{{
+			Text: "Demikian laporan hasil perjalanan dinas ini dibuat dan disampaikan, untuk diketahui dan menjadi bahan sebagaimana mestinya.",
+			Size: laporanFontSize, Font: sppdFont,
+		}},
+		Align:       "both",
+		SpaceBefore: 200,
+		SpaceAfter:  240,
+		Line:        laporanLineSpacing,
+		FirstLine:   567,
 	})
-	if len(l.DasarItems) == 0 {
-		doc.AddParagraph(docgen.Paragraph{Runs: []docgen.Run{{Text: "-", Size: 18, Font: sppdFont}}, Line: 240})
-	} else {
-		for i, d := range l.DasarItems {
-			doc.AddParagraph(docgen.Paragraph{
-				Runs: []docgen.Run{{Text: fmt.Sprintf("%d. %s", i+1, strings.TrimSpace(d)), Size: 18, Font: sppdFont}},
-				Line: 240,
-			})
-		}
-	}
-	section("II. Tanggal/Tempat", l.TanggalTempat)
-	section("III. Keperluan", l.Keperluan)
-	hasil := strings.TrimSpace(l.HasilLaporan)
-	if tindak := strings.TrimSpace(l.TindakLanjut); tindak != "" {
-		if hasil != "" {
-			hasil += "\n"
-		}
-		hasil += "Tindak lanjut: " + tindak
-	}
-	section("IV. Hasil", hasil)
 
 	// Daftar peserta yang membuat laporan.
 	peserta := l.PenandatanganPeserta
@@ -100,9 +180,10 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 	}
 	if len(peserta) > 0 {
 		doc.AddParagraph(docgen.Paragraph{
-			Runs:        []docgen.Run{{Text: "Yang membuat laporan:", Bold: true, Size: 19, Font: sppdFont}},
-			SpaceBefore: 180,
-			SpaceAfter:  80,
+			Runs:        []docgen.Run{{Text: "Yang membuat laporan:", Size: laporanFontSize, Font: sppdFont}},
+			SpaceBefore: 120,
+			SpaceAfter:  160,
+			KeepNext:    true,
 		})
 		rows := make([]docgen.Row, 0, len(peserta))
 		for idx, p := range peserta {
@@ -112,27 +193,26 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 			}
 			rows = append(rows, docgen.Row{
 				CantSplit: true,
-				Height:    500,
+				Height:    850,
 				Cells: []docgen.Cell{
 					{
 						Borderless: true,
 						VAlign:     "bottom",
-						Paragraphs: []docgen.Paragraph{sppdParagraph(nama, false)},
+						Paragraphs: []docgen.Paragraph{laporanParagraph(nama, "", 0)},
 					},
 					{
 						Borderless: true,
 						VAlign:     "bottom",
 						Paragraphs: []docgen.Paragraph{{
-							Align: "right",
-							Runs:  []docgen.Run{{Text: "(               )", Size: sppdFontSize, Font: sppdFont}},
-							Line:  220,
+							Runs: []docgen.Run{{Text: "( .............................. )", Size: laporanFontSize, Font: sppdFont}},
+							Line: laporanLineSpacing,
 						}},
 					},
 				},
 			})
 		}
 		doc.AddTable(docgen.Table{
-			Width: perjalananDocWidth, Columns: []int{5200, 3872},
+			Width: perjalananDocWidth, Columns: []int{4600, 4472},
 			Rows: rows, Border: "none", CellPadding: 60, CellPaddingV: 20,
 		})
 	}
@@ -165,7 +245,8 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 							name = fmt.Sprintf("foto_%d.jpg", fotoIndex)
 						}
 						doc.AddParagraph(docgen.Paragraph{
-							Align: "center",
+							Align:    "center",
+							KeepNext: true,
 							Runs: []docgen.Run{{
 								Image: &docgen.ImageData{
 									Data: data, WidthEMU: w, HeightEMU: h, Name: name,
