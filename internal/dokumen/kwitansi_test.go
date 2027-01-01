@@ -64,8 +64,12 @@ func TestRenderKwitansi_TataLetakPresisi(t *testing.T) {
 	// Dua garis tipis pembatas band perhitungan.
 	require.Equal(t, 2, strings.Count(xml, `<w:pBdr><w:bottom w:val="single" w:sz="4"`))
 
-	// Band perhitungan langsung tanpa kotak PPK / nested table.
-	require.Equal(t, 2, strings.Count(xml, `<w:gridCol w:w="7326"/>`))
+	// Band perhitungan langsung 4 kolom tanpa kotak PPK / nested table.
+	require.Equal(t, 1, strings.Count(xml, `<w:gridCol w:w="7326"/>`))
+	require.Equal(t, 3, strings.Count(xml, `<w:gridCol w:w="2200"/>`))
+	require.Contains(t, xml, `<w:gridCol w:w="5126"/>`)
+	require.Equal(t, 2, strings.Count(xml, `<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/></w:tcBorders>`))
+	require.Equal(t, 5, strings.Count(xml, `<w:u w:val="single"/>`))
 	require.NotContains(t, xml, "PPK-SKPD")
 	require.NotContains(t, xml, "PARAF")
 	require.NotContains(t, xml, "DINAS PARIWISATA PROV. KALSEL")

@@ -90,6 +90,7 @@ type Cell struct {
 	Borderless      bool
 	NoTopBorder     bool
 	NoBottomBorder  bool
+	BottomBorder    bool
 	NoTopPadding    bool
 	NoBottomPadding bool
 }
@@ -457,12 +458,14 @@ func (s *renderState) table(t Table) string {
 			}
 			if row.Borderless || cell.Borderless {
 				b.WriteString(`<w:tcBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/></w:tcBorders>`)
-			} else if cell.NoTopBorder || cell.NoBottomBorder {
+			} else if cell.NoTopBorder || cell.NoBottomBorder || cell.BottomBorder {
 				b.WriteString(`<w:tcBorders>`)
 				if cell.NoTopBorder {
 					b.WriteString(`<w:top w:val="nil"/>`)
 				}
-				if cell.NoBottomBorder {
+				if cell.BottomBorder {
+					b.WriteString(`<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>`)
+				} else if cell.NoBottomBorder {
 					b.WriteString(`<w:bottom w:val="nil"/>`)
 				}
 				b.WriteString(`</w:tcBorders>`)
