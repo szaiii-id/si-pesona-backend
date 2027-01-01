@@ -9,6 +9,55 @@ import (
 	"si-pesona-backend/internal/utils/cuti"
 )
 
+const (
+	rincianFontSize   = 20 // 10 pt
+	rincianMarginSide = 1100
+	rincianMarginTB   = 794
+	rincianDocWidth   = 11906 - 2*rincianMarginSide
+	rincianSignSpace  = 1100
+	rincianBlankNilai = "Rp .................................."
+)
+
+func rincianParagraph(text string, bold bool) docgen.Paragraph {
+	return docgen.Paragraph{
+		Runs: []docgen.Run{{
+			Text: text, Bold: bold, Size: rincianFontSize, Font: sppdFont,
+		}},
+		Line: 240,
+	}
+}
+
+func rincianAligned(text string, bold bool, align string) docgen.Paragraph {
+	p := rincianParagraph(text, bold)
+	p.Align = align
+	return p
+}
+
+func rincianIndented(text string, bold bool, indent int) docgen.Paragraph {
+	p := rincianParagraph(text, bold)
+	p.IndentLeft = indent
+	return p
+}
+
+func rincianNameParagraph(text, align string) docgen.Paragraph {
+	return docgen.Paragraph{
+		Runs: []docgen.Run{{
+			Text: strings.ToUpper(strings.TrimSpace(text)),
+			Bold: true, Underline: true, Size: rincianFontSize, Font: sppdFont,
+		}},
+		Align: align,
+		Line:  240,
+	}
+}
+
+func rincianRupiah(n int64) string {
+	return cuti.FormatRupiah(n) + ",-"
+}
+
+func rincianCell(paragraphs ...docgen.Paragraph) docgen.Cell {
+	return docgen.Cell{Paragraphs: paragraphs, VAlign: "top"}
+}
+
 func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entity.PengaturanInstansi, logo []byte) ([]byte, error) {
 	if r == nil || sp == nil {
 		return nil, fmt.Errorf("data rincian biaya kosong")
@@ -18,59 +67,81 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 	}
 	doc := docgen.NewA4()
 	doc.Margins = docgen.Margins{
-		Top: perjalananMarginTB, Bottom: perjalananMarginTB,
-		Left: perjalananMarginSide, Right: perjalananMarginSide,
+		Top: rincianMarginTB, Bottom: rincianMarginTB,
+		Left: rincianMarginSide, Right: rincianMarginSide,
 		Header: 400, Footer: 400,
 	}
 	doc.DefaultFont = sppdFont
-	doc.DefaultSize = 18
+	doc.DefaultSize = rincianFontSize
 
 	addKopSPT(doc, inst, logo)
 
 	doc.AddParagraph(docgen.Paragraph{
-		Runs:        []docgen.Run{{Text: "RINCIAN BIAYA PERJALANAN DINAS", Bold: true, Size: 22, Font: sppdFont}},
+		Runs:        []docgen.Run{{Text: "RINCIAN BIAYA PERJALANAN DINAS", Bold: true, Size: 24, Font: sppdFont}},
 		Align:       "center",
-		SpaceBefore: 60,
+		SpaceBefore: 80,
 	})
 	if subjudul := rincianSubjudul(sp); subjudul != "" {
 		doc.AddParagraph(docgen.Paragraph{
-			Runs:  []docgen.Run{{Text: subjudul, Bold: true, Size: 20, Font: sppdFont}},
+			Runs:  []docgen.Run{{Text: subjudul, Bold: true, Size: rincianFontSize, Font: sppdFont}},
 			Align: "center",
 			Line:  240,
 		})
 	}
-	doc.AddParagraph(docgen.Paragraph{SpaceAfter: 80})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 140})
+
 	lampiran := strings.TrimSpace(sp.NomorLengkap)
 	if lampiran == "" && sp.NomorUrut != nil {
 		lampiran = fmt.Sprintf("%d", *sp.NomorUrut)
 	}
-	doc.AddParagraph(docgen.Paragraph{Runs: []docgen.Run{{Text: "Lampiran SPD Nomor : " + lampiran, Size: 18, Font: sppdFont}}})
 	tglLampiran := cuti.FormatTanggalIndo(r.TanggalLampiran)
 	if tglLampiran == "" {
 		tglLampiran = "-"
 	}
-	doc.AddParagraph(docgen.Paragraph{Runs: []docgen.Run{{Text: "Tanggal : " + tglLampiran, Size: 18, Font: sppdFont}}, SpaceAfter: 200})
+	metaRows := []docgen.Row{
+		{Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("Lampiran SPD Nomor", false)),
+			rincianCell(rincianParagraph(":", false)),
+			rincianCell(rincianParagraph(lampiran, false)),
+		}},
+		{Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("Tanggal", false)),
+			rincianCell(rincianParagraph(":", false)),
+			rincianCell(rincianParagraph(tglLampiran, false)),
+		}},
+	}
+	doc.AddTable(docgen.Table{
+		Width:        rincianDocWidth,
+		Columns:      []int{2200, 180, rincianDocWidth - 2380},
+		Rows:         metaRows,
+		Border:       "none",
+		CellPadding:  20,
+		CellPaddingV: 10,
+	})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: 180})
 
-	// Tabel 4 kolom: No | Perincian biaya (Rp) | Jumlah (Rp) | Keterangan.
-	cols := []int{640, 3550, 2200, 2682}
-	headers := []string{"No", "Perincian biaya (Rp)", "Jumlah (Rp)", "Keterangan"}
-	headerCells := make([]docgen.Cell, 0, len(headers))
-	for _, h := range headers {
+	// Tabel utama 4 kolom: No | Perincian biaya (Rp) | Jumlah (Rp) | Keterangan.
+	cols := []int{560, 2300, 1850, 4996}
+	headerTexts := []string{"No", "Perincian biaya\n(Rp)", "Jumlah (Rp)", "Keterangan"}
+	headerCells := make([]docgen.Cell, 0, len(headerTexts))
+	for _, h := range headerTexts {
 		headerCells = append(headerCells, docgen.Cell{
+			Shading: "D9D9D9",
+			VAlign:  "center",
 			Paragraphs: []docgen.Paragraph{{
 				Align: "center",
-				Runs:  []docgen.Run{{Text: h, Bold: true, Size: 17, Font: sppdFont}},
+				Runs:  []docgen.Run{{Text: h, Bold: true, Size: rincianFontSize, Font: sppdFont}},
+				Line:  240,
 			}},
-			VAlign: "center",
 		})
 	}
-	rows := []docgen.Row{{Cells: headerCells, Height: 300}}
+	rows := []docgen.Row{{Cells: headerCells, Height: 420}}
 	if len(r.Items) == 0 {
-		rows = append(rows, docgen.Row{Height: 300, Cells: []docgen.Cell{
-			sppdCell(sppdParagraph("", false)),
-			sppdCell(sppdParagraph("", false)),
-			sppdCell(sppdParagraph("", false)),
-			sppdCell(sppdParagraph("", false)),
+		rows = append(rows, docgen.Row{Height: 360, Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("", false)),
+			rincianCell(rincianParagraph("", false)),
+			rincianCell(rincianParagraph("", false)),
+			rincianCell(rincianParagraph("", false)),
 		}})
 	}
 	for i, it := range r.Items {
@@ -82,7 +153,7 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 			if satuan != "" {
 				satuan = " " + satuan
 			}
-			rincian = fmt.Sprintf("%s%s x %s", qtyText, satuan, cuti.FormatRupiah(it.TarifSatuan))
+			rincian = fmt.Sprintf("%s%s x %s", qtyText, satuan, rincianRupiah(it.TarifSatuan))
 		}
 		keterangan := uraian
 		if keterangan == "" {
@@ -91,10 +162,10 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 		rows = append(rows, docgen.Row{
 			CantSplit: true,
 			Cells: []docgen.Cell{
-				sppdCell(sppdParagraph(fmt.Sprintf("%d.", i+1), false)),
-				sppdCell(sppdParagraph(rincian, false)),
-				sppdCell(sppdParagraph(cuti.FormatRupiah(it.Jumlah), false)),
-				sppdCell(sppdParagraph(keterangan, false)),
+				rincianCell(rincianAligned(fmt.Sprintf("%d.", i+1), false, "center")),
+				rincianCell(rincianParagraph(rincian, false)),
+				rincianCell(rincianAligned(rincianRupiah(it.Jumlah), false, "right")),
+				rincianCell(rincianParagraph(keterangan, false)),
 			},
 		})
 	}
@@ -104,26 +175,36 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 			{
 				ColSpan: 2,
 				VAlign:  "center",
-				Paragraphs: []docgen.Paragraph{{
-					Align: "right",
-					Runs:  []docgen.Run{{Text: "Jumlah", Bold: true, Size: 18, Font: sppdFont}},
-				}},
+				Paragraphs: []docgen.Paragraph{
+					rincianAligned("Jumlah", true, "center"),
+				},
 			},
-			sppdCell(sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), true)),
-			{Paragraphs: []docgen.Paragraph{sppdParagraph("", false)}},
+			{
+				VAlign: "center",
+				Paragraphs: []docgen.Paragraph{
+					rincianAligned(rincianRupiah(r.TotalBiaya), true, "right"),
+				},
+			},
+			{Paragraphs: []docgen.Paragraph{rincianParagraph("", false)}},
 		},
 	})
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: cols, Rows: rows,
-		Border: "grid", CellPadding: 80, CellPaddingV: 35,
+		Width: rincianDocWidth, Columns: cols, Rows: rows,
+		Border: "grid", CellPadding: 90, CellPaddingV: 80,
 	})
 
+	// Terbilang tegak; nominal huruf tebal; garis pemisah tipis di bawahnya.
 	doc.AddParagraph(docgen.Paragraph{
-		Runs:        []docgen.Run{{Text: "Terbilang : " + cuti.TerbilangRupiah(r.TotalBiaya), Italic: true, Size: 18, Font: sppdFont}},
-		Align:       "left",
-		Line:        220,
-		SpaceBefore: 200,
-		SpaceAfter:  220,
+		Runs: []docgen.Run{
+			{Text: "Terbilang : ", Size: rincianFontSize, Font: sppdFont},
+			{Text: cuti.TerbilangRupiah(r.TotalBiaya), Bold: true, Size: rincianFontSize, Font: sppdFont},
+		},
+		Align:            "left",
+		Line:             240,
+		SpaceBefore:      200,
+		SpaceAfter:       200,
+		BottomBorderThin: true,
+		BorderSpace:      4,
 	})
 
 	tglTT := r.TanggalLampiran
@@ -138,85 +219,111 @@ func RenderRincianBiaya(r *entity.SppdRincianBiaya, sp *entity.Sppd, inst *entit
 			tempatTanggal = tanggal
 		}
 	}
-
-	bendaharaLines := []docgen.Paragraph{
-		sppdParagraph("Telah dibayar sejumlah", false),
-		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
-		sppdParagraph("Bendahara pengeluaran,", false),
-		{ExactLine: perjalananSignSpace},
-		sppdParagraph(strings.TrimSpace(r.BendaharaNama), true),
+	if tempatTanggal == "" {
+		tempatTanggal = "... .......... " + fmt.Sprintf("%d", sp.TahunSurat)
 	}
+
+	// Blok tanda tangan atas: baris 1 teks/jabatan dengan vAlign bottom,
+	// baris 2 ruang TTD + nama + identitas agar nama kiri dan kanan sejajar.
+	leftTop := []docgen.Paragraph{
+		rincianParagraph("Telah dibayar sejumlah", false),
+		rincianParagraph(rincianRupiah(r.TotalBiaya), false),
+		rincianParagraph("Bendahara pengeluaran,", false),
+	}
+	rightIndent := 400
+	rightTop := []docgen.Paragraph{
+		rincianIndented(tempatTanggal, false, rightIndent),
+		rincianIndented("Telah menerima jumlah uang sebesar", false, rightIndent),
+		rincianIndented(rincianRupiah(r.TotalBiaya), false, rightIndent),
+		rincianIndented("yang menerima,", false, rightIndent),
+	}
+	bendaharaNameParas := []docgen.Paragraph{{ExactLine: rincianSignSpace}}
+	bendaharaNameParas = append(bendaharaNameParas, rincianNameParagraph(r.BendaharaNama, "left"))
 	if nip := strings.TrimSpace(r.BendaharaNIP); nip != "" {
-		bendaharaLines = append(bendaharaLines, sppdParagraph("NIP. "+FormatNIPIndo(nip), false))
+		bendaharaNameParas = append(bendaharaNameParas, rincianParagraph("NIP. "+FormatNIPIndo(nip), false))
 	}
-
-	tanggalLines := []docgen.Paragraph{}
-	if tempatTanggal != "" {
-		tanggalLines = append(tanggalLines, docgen.Paragraph{
-			Align: "right",
-			Runs:  []docgen.Run{{Text: tempatTanggal, Size: sppdFontSize, Font: sppdFont}},
-			Line:  220,
-		})
+	penerimaNameParas := []docgen.Paragraph{{ExactLine: rincianSignSpace}}
+	penerimaNameParas = append(penerimaNameParas, rincianNameParagraph(r.PenerimaNama, "left"))
+	if strings.TrimSpace(r.PenerimaNomorIdentitas) != "" {
+		penerimaNameParas = append(penerimaNameParas,
+			rincianIndented(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false, rightIndent))
 	}
-	penerimaLines := append(tanggalLines,
-		sppdParagraph("Telah menerima jumlah uang sebesar", false),
-		sppdParagraph(cuti.FormatRupiah(r.TotalBiaya), false),
-		sppdParagraph("yang menerima,", false),
-		docgen.Paragraph{ExactLine: perjalananSignSpace},
-		sppdParagraph(strings.TrimSpace(r.PenerimaNama), true),
-		sppdParagraph(identitasPegawaiLine(r.PenerimaLabelIdentitas, r.PenerimaNomorIdentitas), false),
-	)
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{4536, 4536},
-		Rows: []docgen.Row{{
-			Cells: []docgen.Cell{
-				{Borderless: true, VAlign: "top", Paragraphs: bendaharaLines},
-				{Borderless: true, VAlign: "top", Paragraphs: penerimaLines},
-			},
-		}},
-		Border: "none", CellPadding: 40, CellPaddingV: 10,
+		Width: rincianDocWidth, Columns: []int{4950, 4756},
+		Rows: []docgen.Row{
+			{CantSplit: true, Cells: []docgen.Cell{
+				{VAlign: "bottom", Paragraphs: leftTop},
+				{VAlign: "bottom", Paragraphs: rightTop},
+			}},
+			{CantSplit: true, Cells: []docgen.Cell{
+				{VAlign: "top", Paragraphs: bendaharaNameParas},
+				{VAlign: "top", Paragraphs: penerimaNameParas},
+			}},
+		},
+		Border: "none", CellPadding: 0, CellPaddingV: 0,
 	})
 
+	// Garis pemisah tipis antara blok tanda tangan atas dan blok perhitungan.
 	doc.AddParagraph(docgen.Paragraph{
-		SpaceBefore:      200,
+		SpaceBefore:      220,
 		SpaceAfter:       200,
 		ExactLine:        20,
 		BottomBorderThin: true,
 		BorderSpace:      -1,
 	})
 
-	uangSemulaText := "-"
-	sisaText := "-"
+	// Judul perhitungan di tengah atas blok.
+	doc.AddParagraph(docgen.Paragraph{
+		Runs:       []docgen.Run{{Text: "Perhitungan SPD rampung", Bold: true, Size: rincianFontSize, Font: sppdFont}},
+		Align:      "center",
+		Line:       240,
+		SpaceAfter: 180,
+	})
+
+	uangSemulaText := rincianBlankNilai
+	sisaText := rincianBlankNilai
 	if r.UangDibayarSemula != 0 {
-		uangSemulaText = cuti.FormatRupiah(r.UangDibayarSemula)
+		uangSemulaText = rincianRupiah(r.UangDibayarSemula)
+		sisaText = rincianRupiah(r.SisaKurangLebih)
 	}
-	if r.UangDibayarSemula != 0 && r.SisaKurangLebih != r.TotalBiaya {
-		sisaText = cuti.FormatRupiah(r.SisaKurangLebih)
-	}
-	perhitunganLines := []docgen.Paragraph{
-		sppdParagraph("Ditetapkan sejumlah : "+cuti.FormatRupiah(r.TotalBiaya), false),
-		sppdParagraph("Uang telah dibayar semula : "+uangSemulaText, false),
-		sppdParagraph("Sisa kurang/lebih : "+sisaText, false),
-		sppdParagraph("Perhitungan SPD rampung", false),
-	}
-	paLines := []docgen.Paragraph{
-		sppdParagraph("Pengguna anggaran,", false),
-		{ExactLine: perjalananSignSpace},
-		sppdParagraph(strings.TrimSpace(r.PANama), true),
-	}
-	if nip := strings.TrimSpace(r.PANIP); nip != "" {
-		paLines = append(paLines, sppdParagraph("NIP. "+FormatNIPIndo(nip), false))
+	hitungRows := []docgen.Row{
+		{Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("Ditetapkan sejumlah", false)),
+			rincianCell(rincianParagraph(":", false)),
+			rincianCell(rincianParagraph(rincianRupiah(r.TotalBiaya), false)),
+		}},
+		{Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("Uang telah dibayar semula", false)),
+			rincianCell(rincianParagraph(":", false)),
+			rincianCell(rincianParagraph(uangSemulaText, false)),
+		}},
+		{Cells: []docgen.Cell{
+			rincianCell(rincianParagraph("Sisa kurang/lebih", false)),
+			rincianCell(rincianParagraph(":", false)),
+			rincianCell(rincianParagraph(sisaText, false)),
+		}},
 	}
 	doc.AddTable(docgen.Table{
-		Width: perjalananDocWidth, Columns: []int{4536, 4536},
-		Rows: []docgen.Row{{
-			Cells: []docgen.Cell{
-				{Borderless: true, VAlign: "top", Paragraphs: perhitunganLines},
-				{Borderless: true, VAlign: "top", Paragraphs: paLines},
-			},
-		}},
-		Border: "none", CellPadding: 40, CellPaddingV: 10,
+		Width:        rincianDocWidth,
+		Columns:      []int{3100, 180, 6426},
+		Rows:         hitungRows,
+		Border:       "none",
+		CellPadding:  20,
+		CellPaddingV: 10,
 	})
+
+	// Pengguna anggaran di tengah bawah blok perhitungan.
+	doc.AddParagraph(docgen.Paragraph{
+		Runs:        []docgen.Run{{Text: "Pengguna anggaran,", Size: rincianFontSize, Font: sppdFont}},
+		Align:       "center",
+		Line:        240,
+		SpaceBefore: 340,
+	})
+	doc.AddParagraph(docgen.Paragraph{ExactLine: rincianSignSpace})
+	doc.AddParagraph(rincianNameParagraph(r.PANama, "center"))
+	if nip := strings.TrimSpace(r.PANIP); nip != "" {
+		doc.AddParagraph(rincianAligned("NIP. "+FormatNIPIndo(nip), false, "center"))
+	}
 	return doc.Bytes()
 }
 
@@ -227,6 +334,10 @@ func rincianSubjudul(sp *entity.Sppd) string {
 
 	var parts []string
 	if maksud != "" {
+		upper := strings.ToUpper(maksud)
+		if !strings.HasPrefix(upper, "DALAM RANGKA") {
+			maksud = "Dalam rangka " + maksud
+		}
 		parts = append(parts, maksud)
 	}
 	if tujuan != "" {
