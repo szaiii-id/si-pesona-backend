@@ -2075,7 +2075,10 @@ components:
         pptk_pegawai_id: { type: integer, nullable: true }
         pptk_nama: { type: string, maxLength: 200 }
         pptk_nip: { type: string, maxLength: 100 }
-        tampilkan_kotak_paraf_ppk: { type: boolean }
+        tampilkan_kotak_paraf_ppk:
+          type: boolean
+          deprecated: true
+          description: Dipertahankan untuk kompatibilitas; dokumen kwitansi tidak lagi merender kotak paraf PPK-SKPD.
         rincian_biaya_ids: { type: array, items: { type: integer, minimum: 1 } }
     SetKwitansiRincianRequest:
       type: object

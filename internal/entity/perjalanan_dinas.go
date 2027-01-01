@@ -101,7 +101,8 @@ type Kwitansi struct {
 	PPTKPegawaiID           *int    `json:"pptk_pegawai_id"`
 	PPTKNama                string  `json:"pptk_nama"`
 	PPTKNIP                 string  `json:"pptk_nip"`
-	TampilkanKotakParafPPK  bool    `json:"tampilkan_kotak_paraf_ppk"`
+	// Deprecated: dipertahankan untuk kompatibilitas API; generator kwitansi tidak lagi merender kotak paraf PPK-SKPD.
+	TampilkanKotakParafPPK bool `json:"tampilkan_kotak_paraf_ppk"`
 
 	Status          string     `json:"status"`
 	AlasanBatal     string     `json:"alasan_batal"`
