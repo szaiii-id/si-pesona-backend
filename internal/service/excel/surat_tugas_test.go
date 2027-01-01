@@ -157,6 +157,19 @@ func TestBuildSuratTugasExportFile_StrukturSPT12Bulan(t *testing.T) {
 	require.NotNil(t, dateStyle)
 	require.NotNil(t, dateStyle.CustomNumFmt)
 	require.Equal(t, "dd/mm/yyyy", *dateStyle.CustomNumFmt)
+	require.NotNil(t, dateStyle.Alignment)
+	require.Equal(t, "center", dateStyle.Alignment.Horizontal)
+	require.Equal(t, "center", dateStyle.Alignment.Vertical)
+
+	textStyleID, err := parsed.GetCellStyle("Januari", "C4")
+	require.NoError(t, err)
+	textStyle, err := parsed.GetStyle(textStyleID)
+	require.NoError(t, err)
+	require.NotNil(t, textStyle)
+	require.NotNil(t, textStyle.Alignment)
+	require.Empty(t, textStyle.Alignment.Horizontal)
+	require.Equal(t, "center", textStyle.Alignment.Vertical)
+	require.True(t, textStyle.Alignment.WrapText)
 
 	// Header gelap teks putih.
 	headerStyleID, _ := parsed.GetCellStyle("Januari", "A3")

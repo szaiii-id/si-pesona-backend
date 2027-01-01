@@ -109,7 +109,7 @@ func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 		style := &excelize.Style{
 			Font:      &excelize.Font{Size: 10},
 			Border:    thinBorder,
-			Alignment: &excelize.Alignment{Vertical: "top", WrapText: true},
+			Alignment: &excelize.Alignment{Vertical: "center", WrapText: true},
 		}
 		if fill != "" {
 			style.Fill = excelize.Fill{Type: "pattern", Pattern: 1, Color: []string{fill}}
@@ -147,11 +147,11 @@ func buildSPTStyles(f *excelize.File) (*sptStyles, error) {
 	if err != nil {
 		return nil, err
 	}
-	date, err := makeData("", "dd/mm/yyyy", false)
+	date, err := makeData("", "dd/mm/yyyy", true)
 	if err != nil {
 		return nil, err
 	}
-	dateZebra, err := makeData("F2F7FB", "dd/mm/yyyy", false)
+	dateZebra, err := makeData("F2F7FB", "dd/mm/yyyy", true)
 	if err != nil {
 		return nil, err
 	}
