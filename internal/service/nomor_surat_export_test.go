@@ -16,8 +16,9 @@ func TestEnrichSuratKeluarExportRowsNamaPanggilanDanBidang(t *testing.T) {
 		NamaPanggilan: "Kiki", SatuanKerjaAlias: "UMPEG",
 	}
 	pegawai.lengkap[12] = &entity.PegawaiLengkap{
-		ID: 12, NIP: "197608131999032004", Nama: "Tanpa Panggilan",
-		NamaPanggilan: "", SatuanKerjaNama: "Sekretariat",
+		ID: 12, NIP: "196812251998031004", Nama: "Iwan Fitriady, SH, MH",
+		NamaPanggilan: "Iwan", JabatanNama: "Kepala Dinas Pariwisata",
+		SatuanKerjaAlias: "DISPAR",
 	}
 	id11, id12 := 11, 12
 	svc := &nomorSuratService{pegawaiRepo: pegawai}
@@ -32,7 +33,7 @@ func TestEnrichSuratKeluarExportRowsNamaPanggilanDanBidang(t *testing.T) {
 		{
 			ID:               2,
 			PengajuPegawaiID: &id12,
-			PengajuNama:      "Tanpa Panggilan",
+			PengajuNama:      "Iwan Fitriady, SH, MH",
 			BidangNama:       "",
 		},
 		{
@@ -52,8 +53,8 @@ func TestEnrichSuratKeluarExportRowsNamaPanggilanDanBidang(t *testing.T) {
 	require.NotSame(t, rows[0], out[0])
 	require.Equal(t, "Kiki", out[0].Keterangan)
 	require.Equal(t, "UMPEG", out[0].BidangNama)
-	require.Equal(t, "Tanpa Panggilan", out[1].Keterangan)
-	require.Equal(t, "Sekretariat", out[1].BidangNama)
+	require.Equal(t, "Iwan", out[1].Keterangan)
+	require.Equal(t, "KADIS", out[1].BidangNama)
 	require.Equal(t, "Standalone", out[2].Keterangan)
 	require.Equal(t, "Sekretariat", out[2].BidangNama)
 	require.Equal(t, "tetap", out[3].Keterangan)

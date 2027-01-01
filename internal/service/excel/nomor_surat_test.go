@@ -40,14 +40,15 @@ func TestFormatRentangTanggalPerjalanan(t *testing.T) {
 
 func TestBuildNomorSuratExportFilePerBuku(t *testing.T) {
 	tahun := 2026
+	u1, u2 := 101, 102
 	rows := []*entity.NomorSurat{
 		{
-			ID: 1, Tahun: tahun, NomorLengkap: "800/1/NOTA/2026",
+			ID: 1, Tahun: tahun, NomorUrut: &u1, NomorLengkap: "800/1/NOTA/2026",
 			TanggalSurat: time.Date(2026, 1, 15, 0, 0, 0, 0, time.UTC),
 			Perihal:      "=BAHAYA()", BidangNama: "Sekretariat", Keterangan: "Normal", Status: "terbit",
 		},
 		{
-			ID: 2, Tahun: tahun, NomorLengkap: "800/2/NOTA/2026",
+			ID: 2, Tahun: tahun, NomorUrut: &u2, NomorLengkap: "800/2/NOTA/2026",
 			TanggalSurat: time.Date(2026, 2, 2, 0, 0, 0, 0, time.UTC),
 			Perihal:      "Kegiatan", BidangNama: "Pemasaran", Keterangan: "Dibatalkan", Status: "batal",
 		},
@@ -91,7 +92,17 @@ func TestBuildNomorSuratExportFilePerBuku(t *testing.T) {
 				require.Equal(t, "15/01/2026", tanggal)
 				nomor, err := parsed.GetCellValue("Januari", "C4")
 				require.NoError(t, err)
-				require.Equal(t, "800/1/NOTA/2026", nomor)
+				require.Equal(t, "101", nomor)
+				rawNomor, err := parsed.GetCellValue("Januari", "C4", excelize.Options{RawCellValue: true})
+				require.NoError(t, err)
+				require.Equal(t, "101", rawNomor)
+				nomorStyleID, err := parsed.GetCellStyle("Januari", "C4")
+				require.NoError(t, err)
+				nomorStyle, err := parsed.GetStyle(nomorStyleID)
+				require.NoError(t, err)
+				require.NotNil(t, nomorStyle.CustomNumFmt)
+				require.Equal(t, "0", *nomorStyle.CustomNumFmt)
+				require.Equal(t, "center", nomorStyle.Alignment.Horizontal)
 				dateStyleID, err := parsed.GetCellStyle("Januari", "A4")
 				require.NoError(t, err)
 				dateStyle, err := parsed.GetStyle(dateStyleID)

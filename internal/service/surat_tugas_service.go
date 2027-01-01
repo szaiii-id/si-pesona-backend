@@ -364,6 +364,21 @@ func formatNamaPegawaiLengkap(p *entity.PegawaiLengkap) string {
 	return strings.Join(parts, " ")
 }
 
+func formatBidangPegawai(p *entity.PegawaiLengkap) string {
+	if p == nil {
+		return ""
+	}
+	jabatan := strings.ToLower(strings.TrimSpace(p.JabatanNama))
+	if strings.HasPrefix(jabatan, "kepala dinas") {
+		return "KADIS"
+	}
+	bidang := strings.TrimSpace(p.SatuanKerjaAlias)
+	if bidang == "" {
+		bidang = strings.TrimSpace(p.SatuanKerjaNama)
+	}
+	return bidang
+}
+
 func formatNamaPanggilanBidang(p *entity.PegawaiLengkap) string {
 	if p == nil {
 		return ""
@@ -372,10 +387,7 @@ func formatNamaPanggilanBidang(p *entity.PegawaiLengkap) string {
 	if nama == "" {
 		nama = strings.TrimSpace(p.Nama)
 	}
-	bidang := strings.TrimSpace(p.SatuanKerjaAlias)
-	if bidang == "" {
-		bidang = strings.TrimSpace(p.SatuanKerjaNama)
-	}
+	bidang := formatBidangPegawai(p)
 	if bidang != "" {
 		return nama + " (" + bidang + ")"
 	}

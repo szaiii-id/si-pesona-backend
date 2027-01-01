@@ -65,18 +65,20 @@ func NomorSuratExportFilename(jenisKode string, tahun int) string {
 }
 
 type nomorSuratStyles struct {
-	title          int
-	header         int
-	data           int
-	dataZebra      int
-	number         int
-	numberZebra    int
-	batas          int
-	batasZebra     int
-	date           int
-	dateZebra      int
-	dateBatal      int
-	dateBatalZebra int
+	title            int
+	header           int
+	data             int
+	dataZebra        int
+	number           int
+	numberZebra      int
+	numberBatal      int
+	numberBatalZebra int
+	batas            int
+	batasZebra       int
+	date             int
+	dateZebra        int
+	dateBatal        int
+	dateBatalZebra   int
 }
 
 func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
@@ -134,6 +136,8 @@ func buildNomorSuratStyles(f *excelize.File) (*nomorSuratStyles, error) {
 		{&styles.dataZebra, "F2F7FB", "", false, ""},
 		{&styles.number, "", "0", false, "center"},
 		{&styles.numberZebra, "F2F7FB", "0", false, "center"},
+		{&styles.numberBatal, "D9D9D9", "0", true, "center"},
+		{&styles.numberBatalZebra, "D9D9D9", "0", true, "center"},
 		{&styles.batas, "D9D9D9", "", true, ""},
 		{&styles.batasZebra, "D9D9D9", "", true, ""},
 		{&styles.date, "", "dd/mm/yyyy", false, "center"},
@@ -249,11 +253,11 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 		}
 		if batal {
 			styleText = st.batas
-			styleNumber = st.batas
+			styleNumber = st.numberBatal
 			styleDate = st.dateBatal
 			if zebra {
 				styleText = st.batasZebra
-				styleNumber = st.batasZebra
+				styleNumber = st.numberBatalZebra
 				styleDate = st.dateBatalZebra
 			}
 		}
@@ -277,22 +281,29 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 			if err := f.SetCellStyle(sheet, cellTanggal, cellTanggal, styleDate); err != nil {
 				return err
 			}
-			nomor := strings.TrimSpace(row.NomorLengkap)
-			if nomor == "" && row.NomorUrut != nil {
-				nomor = fmt.Sprintf("%d", *row.NomorUrut)
-			}
 			values := []any{
 				SanitizeExcelString(strings.TrimSpace(row.KodeKlasifikasi)),
-				SanitizeExcelString(nomor),
+				nil, // C diisi terpisah agar nomor surat keluar tetap angka
 				perihal,
 				bidang,
 				keterangan,
 			}
 			for col, val := range values {
+				if col == 1 {
+					continue
+				}
 				cell, _ := excelize.CoordinatesToCellName(col+2, excelRow)
 				if err := f.SetCellValue(sheet, cell, val); err != nil {
 					return err
 				}
+			}
+			if row.NomorUrut != nil {
+				if err := f.SetCellValue(sheet, fmt.Sprintf("C%d", excelRow), *row.NomorUrut); err != nil {
+					return err
+				}
+			}
+			if err := f.SetCellStyle(sheet, fmt.Sprintf("C%d", excelRow), fmt.Sprintf("C%d", excelRow), styleNumber); err != nil {
+				return err
 			}
 		} else {
 			nomorCell := fmt.Sprintf("A%d", excelRow)
@@ -316,7 +327,14 @@ func fillNomorSuratSheet(f *excelize.File, sheet string, cfg nomorSuratBookConfi
 				}
 			}
 		}
-		if err := f.SetCellStyle(sheet, fmt.Sprintf("B%d", excelRow), fmt.Sprintf("%s%d", lastCol, excelRow), styleText); err != nil {
+		if cfg.judul == "SURAT KELUAR" {
+			if err := f.SetCellStyle(sheet, fmt.Sprintf("B%d", excelRow), fmt.Sprintf("B%d", excelRow), styleText); err != nil {
+				return err
+			}
+			if err := f.SetCellStyle(sheet, fmt.Sprintf("D%d", excelRow), fmt.Sprintf("%s%d", lastCol, excelRow), styleText); err != nil {
+				return err
+			}
+		} else if err := f.SetCellStyle(sheet, fmt.Sprintf("B%d", excelRow), fmt.Sprintf("%s%d", lastCol, excelRow), styleText); err != nil {
 			return err
 		}
 		height := float64(22)

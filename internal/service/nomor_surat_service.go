@@ -679,11 +679,7 @@ func (s *nomorSuratService) enrichSuratKeluarExportRows(ctx context.Context, lis
 					keterangan = nama
 				}
 				if strings.TrimSpace(cp.BidangNama) == "" {
-					bidang := strings.TrimSpace(pegawai.SatuanKerjaAlias)
-					if bidang == "" {
-						bidang = strings.TrimSpace(pegawai.SatuanKerjaNama)
-					}
-					cp.BidangNama = bidang
+					cp.BidangNama = formatBidangPegawai(pegawai)
 				}
 			}
 		}
