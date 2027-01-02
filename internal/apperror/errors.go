@@ -12,6 +12,7 @@ var (
 	ErrPasswordChangeRequired = errors.New("anda wajib mengganti password terlebih dahulu")
 	ErrTooManyRequests        = errors.New("terlalu banyak permintaan, silakan coba lagi nanti")
 	ErrServiceUnavailable     = errors.New("layanan pendukung sedang tidak tersedia")
+	ErrUnprocessable          = errors.New("dokumen belum lengkap")
 )
 
 // BadRequest membuat error bisnis dengan pesan spesifik yang aman ditampilkan.
@@ -29,4 +30,17 @@ func NewBadRequest(message string) error {
 
 func NewConflict(message string) error {
 	return &BusinessError{Message: message, Err: ErrDuplicateData}
+}
+
+// UnprocessableError membawa detail kelengkapan dokumen untuk respons 422.
+type UnprocessableError struct {
+	Message string
+	Details any
+}
+
+func (e *UnprocessableError) Error() string { return e.Message }
+func (e *UnprocessableError) Unwrap() error { return ErrUnprocessable }
+
+func NewUnprocessable(message string, details any) error {
+	return &UnprocessableError{Message: message, Details: details}
 }
