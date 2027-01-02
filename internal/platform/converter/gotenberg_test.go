@@ -1,10 +1,13 @@
 package converter_test
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -52,4 +55,43 @@ func TestGotenbergConvertDOCXToPDF(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "HTTP 502")
 	})
+}
+
+func TestGotenbergMergePDFs(t *testing.T) {
+	var receivedPath string
+	var receivedContents []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		receivedPath = r.URL.Path
+		mr, err := r.MultipartReader()
+		require.NoError(t, err)
+		for {
+			part, err := mr.NextPart()
+			if err == io.EOF {
+				break
+			}
+			require.NoError(t, err)
+			body, err := io.ReadAll(part)
+			require.NoError(t, err)
+			if part.FormName() == "files" {
+				receivedContents = append(receivedContents, string(body))
+			}
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		_, _ = w.Write([]byte("%PDF-merged"))
+	}))
+	defer server.Close()
+
+	dir := t.TempDir()
+	p1 := filepath.Join(dir, "a.pdf")
+	p2 := filepath.Join(dir, "b.pdf")
+	require.NoError(t, os.WriteFile(p1, []byte("%PDF-one"), 0o644))
+	require.NoError(t, os.WriteFile(p2, []byte("%PDF-two"), 0o644))
+
+	c := converter.NewGotenberg(server.URL, 5*time.Second)
+	var out bytes.Buffer
+	err := c.MergePDFs(context.Background(), []string{p1, p2}, &out)
+	require.NoError(t, err)
+	assert.Equal(t, "/forms/pdfengines/merge", receivedPath)
+	assert.Equal(t, []string{"%PDF-one", "%PDF-two"}, receivedContents)
+	assert.Equal(t, "%PDF-merged", out.String())
 }

@@ -197,6 +197,16 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	laporanKeuanganRepo := repository.NewLaporanKeuanganRepository(db)
 	laporanKeuanganService := service.NewLaporanKeuanganService(laporanKeuanganRepo)
 	laporanKeuanganHandler := NewLaporanKeuanganHandler(laporanKeuanganService, validate)
+	auditDokumenRepo := repository.NewAuditDokumenRepository(db)
+	var bundleConverter converter.BundleConverter
+	if cfg.GotenbergURL != "" {
+		bundleConverter = converter.NewGotenberg(cfg.GotenbergURL, 60*time.Second)
+	}
+	bundleSpjService := service.NewBundleSPJService(
+		suratTugasRepo, sppdRepo, rincianRepo, kwitansiRepo, buktiRepo,
+		laporanRepo, auditDokumenRepo, instansiService, cfg.UploadDir, bundleConverter,
+	)
+	bundleSpjHandler := NewBundleSPJHandler(bundleSpjService)
 	nomorSuratService := service.NewNomorSuratService(
 		jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir,
 		service.WithSuratTugasRepository(suratTugasRepo),
@@ -282,6 +292,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 				sppdHandler.MountReadRoutes(r)
 				sppdHandler.MountMutationRoutes(r)
 				laporanKeuanganHandler.MountReadRoutes(r)
+				bundleSpjHandler.MountReadRoutes(r)
 
 				r.Group(func(r chi.Router) {
 					r.Use(RequireRole("admin", "operator", "pimpinan"))

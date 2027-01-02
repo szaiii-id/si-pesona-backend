@@ -79,6 +79,14 @@ func Error(w http.ResponseWriter, err error) {
 		shouldLog = false
 
 	// ═══ BUSINESS ERRORS (pesan spesifik) ═══
+	case errors.As(err, new(*apperror.UnprocessableError)):
+		var ue *apperror.UnprocessableError
+		if errors.As(err, &ue) {
+			statusCode = http.StatusUnprocessableEntity
+			message = ue.Message
+		}
+		shouldLog = false
+
 	case errors.As(err, new(*apperror.BusinessError)):
 		var be *apperror.BusinessError
 		if errors.As(err, &be) {

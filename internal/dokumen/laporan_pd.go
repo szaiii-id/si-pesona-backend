@@ -8,6 +8,7 @@ import (
 
 	"si-pesona-backend/internal/docgen"
 	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/utils/imageutil"
 )
 
 const (
@@ -237,11 +238,16 @@ func RenderLaporanPD(l *entity.LaporanPD, spt *entity.SuratTugas, inst *entity.P
 			for _, f := range l.Foto[start:end] {
 				fotoIndex++
 				data := f.Data
+				mimeType := f.MimeType
 				if len(data) > 0 {
+					if normalized, normalizedMime, err := imageutil.NormalizeOrientation(data); err == nil {
+						data = normalized
+						mimeType = normalizedMime
+					}
 					w, h := laporanFotoSize(data, maxW, maxH)
 					if w > 0 && h > 0 {
 						name := fmt.Sprintf("foto_%d.png", fotoIndex)
-						if strings.Contains(strings.ToLower(f.MimeType), "jpeg") || strings.Contains(strings.ToLower(f.MimeType), "jpg") {
+						if strings.Contains(strings.ToLower(mimeType), "jpeg") || strings.Contains(strings.ToLower(mimeType), "jpg") {
 							name = fmt.Sprintf("foto_%d.jpg", fotoIndex)
 						}
 						doc.AddParagraph(docgen.Paragraph{
