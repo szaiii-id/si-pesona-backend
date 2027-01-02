@@ -404,11 +404,8 @@ func namaPegawaiCutiTx(ctx context.Context, tx pgx.Tx, pegawaiID int) (string, e
 	return strings.TrimSpace(nama), err
 }
 
-func perihalCuti(nama string) string {
-	if strings.TrimSpace(nama) == "" {
-		return "Surat Izin Cuti"
-	}
-	return "Surat Izin Cuti - " + strings.TrimSpace(nama)
+func perihalCuti() string {
+	return "Surat Izin Cuti"
 }
 
 func validateNomorSuratCutiUnikTx(ctx context.Context, tx pgx.Tx, jenisID int64, tahun int, raw string, urut *int, excludeID int64) error {
@@ -521,7 +518,7 @@ func prepareNomorSuratCutiBaruTx(ctx context.Context, tx pgx.Tx, p *entity.Penga
 				Tahun:           tahun,
 				KodeKlasifikasi: kodeKlas,
 				KodeInstansi:    kodeInst,
-				Perihal:         perihalCuti(nama),
+				Perihal:         perihalCuti(),
 				PengajuID:       p.PegawaiID,
 				PengajuNama:     nama,
 				Status:          status,
@@ -549,7 +546,7 @@ func prepareNomorSuratCutiBaruTx(ctx context.Context, tx pgx.Tx, p *entity.Penga
 		KodeKlasifikasi: kodeKlas,
 		KodeInstansi:    kodeInst,
 		NomorLengkap:    nomorLengkap,
-		Perihal:         perihalCuti(nama),
+		Perihal:         perihalCuti(),
 		PengajuID:       p.PegawaiID,
 		PengajuNama:     nama,
 		Status:          status,
@@ -691,7 +688,7 @@ func syncNomorSuratCutiUpdateTx(ctx context.Context, tx pgx.Tx, p *entity.Pengaj
 			updated_at = NOW()
 		WHERE id = $11 AND deleted_at IS NULL
 	`, p.TahunSurat, nomorUrut, kodeKlas, kodeInst, nomorLengkap,
-		p.TanggalSurat, perihalCuti(nama), p.PegawaiID, nama, status, linkedID)
+		p.TanggalSurat, perihalCuti(), p.PegawaiID, nama, status, linkedID)
 	return err
 }
 

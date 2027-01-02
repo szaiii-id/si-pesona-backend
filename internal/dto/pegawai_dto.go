@@ -54,19 +54,21 @@ type UpdatePegawaiRequest struct {
 // ==========================================
 
 type PegawaiResponse struct {
-	ID              int       `json:"id"`
-	NIP             string    `json:"nip"`
-	Nama            string    `json:"nama"`
-	GelarDepan      string    `json:"gelar_depan"`
-	GelarBelakang   string    `json:"gelar_belakang"`
-	NamaPanggilan   string    `json:"nama_panggilan"`
-	StatusPegawaiID int       `json:"status_pegawai_id"`
-	StatusPegawai   string    `json:"status_pegawai"`
-	PendidikanAkhir string    `json:"pendidikan_akhir"`
-	AvatarURL       string    `json:"avatar_url"`
-	TglBerhenti     *string   `json:"tgl_berhenti"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID               int       `json:"id"`
+	NIP              string    `json:"nip"`
+	Nama             string    `json:"nama"`
+	GelarDepan       string    `json:"gelar_depan"`
+	GelarBelakang    string    `json:"gelar_belakang"`
+	NamaPanggilan    string    `json:"nama_panggilan"`
+	SatuanKerjaAlias string    `json:"satuan_kerja_alias"`
+	SatuanKerjaNama  string    `json:"satuan_kerja_nama"`
+	StatusPegawaiID  int       `json:"status_pegawai_id"`
+	StatusPegawai    string    `json:"status_pegawai"`
+	PendidikanAkhir  string    `json:"pendidikan_akhir"`
+	AvatarURL        string    `json:"avatar_url"`
+	TglBerhenti      *string   `json:"tgl_berhenti"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 type PegawaiListResponse struct {

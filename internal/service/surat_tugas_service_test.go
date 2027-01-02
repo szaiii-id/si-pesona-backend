@@ -676,17 +676,56 @@ func TestSuratTugasService_CetakWordDanPDF(t *testing.T) {
 func TestSuratTugasService_ExportExcel(t *testing.T) {
 	repo := newFakeSuratTugasRepo()
 	pegawai, _ := sptPegawaiContoh()
+	pegawai.lengkap[11].NamaPanggilan = "Pertama"
+	pegawai.lengkap[11].SatuanKerjaAlias = "PKA"
 	svc := NewSuratTugasService(repo, pegawai, &fakeInstansiSPT{instansi: sptInstansiContoh()})
 	ctx := context.Background()
 	actor := SuratTugasActor{UserID: 1, Role: "admin"}
 	created, err := svc.Create(ctx, sptRequestContoh(), actor)
 	require.NoError(t, err)
 	require.NotZero(t, created.ID)
+
+	pengajuID := 11
+	pengajuLama := "Pengaju Lama"
+	repo.items[99] = &entity.SuratTugas{
+		ID:               99,
+		TanggalSurat:     time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
+		Perihal:          "Rapat dengan nama panggilan",
+		PengajuPegawaiID: &pengajuID,
+		PengajuNama:      &pengajuLama,
+		Peserta: []entity.SuratTugasPeserta{
+			{
+				ID:            1,
+				Nama:          "Kiki Wulandari, S.Kom",
+				NamaPanggilan: "Kiki",
+				NIP:           "199001012020011001",
+			},
+			{
+				ID:   2,
+				Nama: "Tanpa Panggilan",
+				NIP:  "199001012020011002",
+			},
+		},
+	}
+
 	f, filename, err := svc.Export(ctx, repository.SuratTugasFilter{}, actor)
 	require.NoError(t, err)
 	require.Equal(t, "SPT_semua.xlsx", filename)
 	require.NotNil(t, f)
 	require.Len(t, f.GetSheetList(), 12)
+	rows, err := f.GetRows("Oktober")
+	require.NoError(t, err)
+	var pesertaValues, keteranganValues []string
+	for _, row := range rows[3:] {
+		if len(row) >= 7 {
+			pesertaValues = append(pesertaValues, row[5])
+			keteranganValues = append(keteranganValues, row[6])
+		}
+	}
+	require.Contains(t, pesertaValues, "1. Kiki\n2. Tanpa Panggilan")
+	require.NotContains(t, pesertaValues, "1. Kiki Wulandari, S.Kom\n2. Tanpa Panggilan")
+	require.Contains(t, keteranganValues, "Pertama (PKA)")
+	require.NotContains(t, keteranganValues, "Pengaju Lama")
 	_ = f.Close()
 }
 

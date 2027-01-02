@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -249,7 +250,13 @@ func SeedPegawaiDinasPariwisata(
 	pegawaiIDs := map[string]int{} // NIP → pegawai_id (untuk insert user nanti)
 
 	for _, p := range DataPegawaiDinasPariwisata {
-		namaPanggilan := NamaPanggilanOtomatis(p.Nama)
+		namaPanggilan := strings.TrimSpace(p.NamaPanggilan)
+		if namaPanggilan == "" {
+			namaPanggilan = strings.TrimSpace(NamaPanggilanOtomatis(p.Nama))
+		}
+		if namaPanggilan == "" {
+			namaPanggilan = strings.TrimSpace(p.Nama)
+		}
 		// Cek NIP sudah ada (partial unique: WHERE deleted_at IS NULL)
 		var existingID int
 		err := tx.QueryRow(ctx, `

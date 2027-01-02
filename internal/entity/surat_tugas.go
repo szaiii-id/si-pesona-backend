@@ -45,12 +45,15 @@ type SuratTugas struct {
 
 // SuratTugasPeserta adalah snapshot pegawai yang ditugaskan dalam SPT.
 type SuratTugasPeserta struct {
-	ID              int64   `json:"id"`
-	SuratTugasID    int64   `json:"surat_tugas_id"`
-	PegawaiID       *int    `json:"pegawai_id"`
-	Nama            string  `json:"nama"`
-	NIP             string  `json:"nip"`
-	Jabatan         string  `json:"jabatan"`
-	PangkatGolongan *string `json:"pangkat_golongan"`
-	Urutan          int     `json:"urutan"`
+	ID               int64   `json:"id"`
+	SuratTugasID     int64   `json:"surat_tugas_id"`
+	PegawaiID        *int    `json:"pegawai_id"`
+	Nama             string  `json:"nama"`
+	NamaPanggilan    string  `json:"nama_panggilan,omitempty"`
+	SatuanKerjaAlias string  `json:"satuan_kerja_alias,omitempty"`
+	SatuanKerjaNama  string  `json:"satuan_kerja_nama,omitempty"`
+	NIP              string  `json:"nip"`
+	Jabatan          string  `json:"jabatan"`
+	PangkatGolongan  *string `json:"pangkat_golongan"`
+	Urutan           int     `json:"urutan"`
 }

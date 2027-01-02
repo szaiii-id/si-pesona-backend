@@ -12,6 +12,7 @@ package seeder
 type PegawaiSeed struct {
 	NIP             string
 	Nama            string
+	NamaPanggilan   string
 	PendidikanAkhir string
 	Jenis           string // "Struktural" | "JFT" | "JFU"
 	Eselon          string // "" kalau kosong
@@ -27,6 +28,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── DINAS PARIWISATA ──
 	{
 		NIP: "196812251998031004", Nama: "Iwan Fitriady, SH, MH",
+		NamaPanggilan:   "Iwan",
 		PendidikanAkhir: "Ilmu Hukum", Jenis: "Struktural",
 		Eselon: "JPT Pratama", Golongan: "IV/d", TMTGolongan: "2026-02-01",
 		Jabatan: "Kepala Dinas Pariwisata", SatuanKerja: "Dinas Pariwisata",
@@ -35,6 +37,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── SEKRETARIAT ──
 	{
 		NIP: "197608131999032004", Nama: "Dr. Tanwiriah, S.Kep, Ns, M.M.Kes",
+		NamaPanggilan:   "Tanwiriah",
 		PendidikanAkhir: "Ilmu Administrasi", Jenis: "Struktural",
 		Eselon: "Administrator", Golongan: "IV/b", TMTGolongan: "2023-04-01",
 		Jabatan: "Sekretaris Dinas Pariwisata", SatuanKerja: "Sekretariat",
@@ -43,6 +46,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── SUB BAGIAN PERENCANAAN, KEUANGAN DAN ASET ──
 	{
 		NIP: "197203121993031005", Nama: "Miftahul Chair, SE",
+		NamaPanggilan:   "Miftahul",
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/d", TMTGolongan: "2012-04-01",
 		Jabatan:     JabatanKepalaPKA,
@@ -51,6 +55,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198506082024211010", Nama: "Muchlis Ridhani, S.Kom",
+		NamaPanggilan:   "Muchlis",
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2024-03-01",
 		Jabatan:     "Ahli Pertama - Pranata Komputer",
@@ -59,6 +64,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197304051992032003", Nama: "Ririn Nurhayati Hidayat, SE",
+		NamaPanggilan:   "Ririn",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2016-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -67,6 +73,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197202181994031005", Nama: "Hafizi",
+		NamaPanggilan:   "Hafizi",
 		PendidikanAkhir: "Ilmu-Ilmu Sosial", Jenis: "JFU",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2019-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -75,6 +82,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197806112009011003", Nama: "Muhammad Yasin",
+		NamaPanggilan:   "Yasin",
 		PendidikanAkhir: "SMA A.3 / IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-06-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -83,6 +91,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199410312025211010", Nama: "Mirza Gunawan Ahmad, S.Pd",
+		NamaPanggilan:   "Mirza",
 		PendidikanAkhir: "Pendidikan Matematika", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Penata Layanan Operasional (Kelas 7)",
@@ -91,6 +100,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198112092025212031", Nama: "Nisrina, S.E",
+		NamaPanggilan:   "Nisrina",
 		PendidikanAkhir: "S-1 Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -99,6 +109,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198711152025211110", Nama: "Maulinur, S.Kom",
+		NamaPanggilan:   "Maulinur",
 		PendidikanAkhir: "S-1 Teknik Informatika", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -107,6 +118,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198904282025211112", Nama: "Rahmadiannor, S.T",
+		NamaPanggilan:   "Rahmadiannor",
 		PendidikanAkhir: "Teknik Sipil", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -115,6 +127,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199007012025212111", Nama: "Zakiah, S.Pd.",
+		NamaPanggilan:   "Zakiah",
 		PendidikanAkhir: "Pendidikan Bahasa Inggris", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -123,6 +136,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199203072025212119", Nama: "Dita Rebana Hidayat Putri, S.IP",
+		NamaPanggilan:   "Dita",
 		PendidikanAkhir: "Ilmu Pemerintahan", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -131,6 +145,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199405122025211111", Nama: "Abdillah, S.E.",
+		NamaPanggilan:   "Abdillah",
 		PendidikanAkhir: "Sarjana Ekonomi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -139,6 +154,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199612182025212079", Nama: "Desy Noor Hadijah, S.Psi",
+		NamaPanggilan:   "Desy",
 		PendidikanAkhir: "Psikologi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -147,6 +163,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199703092025212071", Nama: "Isni Andini Puteri, S.M",
+		NamaPanggilan:   "Isni",
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -157,6 +174,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── SUB BAGIAN UMUM DAN KEPEGAWAIAN ──
 	{
 		NIP: "199212312015072001", Nama: "Sofya Rizky Destiana, S.STP",
+		NamaPanggilan:   "Sofya",
 		PendidikanAkhir: "Pembangunan dan Pemberdayaan", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/c", TMTGolongan: "2023-10-01",
 		Jabatan:     JabatanKepalaUMPEG,
@@ -165,6 +183,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "200110152025031001", Nama: "Muhammad Hafizh Fuady, S.Par",
+		NamaPanggilan:   "Hafizh",
 		PendidikanAkhir: "Pariwisata", Jenis: "JFT",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Arsiparis Ahli Pertama",
@@ -173,6 +192,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199711282020121002", Nama: "Muhammad Ja'far, A.Md.Kom.",
+		NamaPanggilan:   "Ja'far",
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "II/d", TMTGolongan: "2024-08-01",
 		Jabatan:     "Pranata Komputer Terampil",
@@ -181,6 +201,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198801012010011005", Nama: "Pajrin Farisi, S.Kom",
+		NamaPanggilan:   "Pajrin",
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2025-02-01",
 		Jabatan:     "Pranata Komputer Ahli Muda",
@@ -189,6 +210,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199811272019082001", Nama: "Nurfah, S.STP",
+		NamaPanggilan:   "Nurfah",
 		PendidikanAkhir: "Pembangunan dan Pemberdayaan", Jenis: "JFU",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2024-02-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -197,6 +219,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197102252008011011", Nama: "Ahmad Rasyidi",
+		NamaPanggilan:   "Ahmad",
 		PendidikanAkhir: "SMA IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -205,6 +228,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197206062007011058", Nama: "Badrun",
+		NamaPanggilan:   "Badrun",
 		PendidikanAkhir: "Paket C", Jenis: "JFU",
 		Eselon: "", Golongan: "II/a", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -213,6 +237,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197801132008011019", Nama: "Muhammad Junaidi",
+		NamaPanggilan:   "Junaidi",
 		PendidikanAkhir: "SLTA IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "II/c", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -221,6 +246,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197307082025211054", Nama: "Syahrani",
+		NamaPanggilan:   "Syahrani",
 		PendidikanAkhir: "IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -229,6 +255,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197709242025212019", Nama: "Dina Dahliana",
+		NamaPanggilan:   "Dina",
 		PendidikanAkhir: "Pariwisata", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -237,6 +264,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198804012025211149", Nama: "Haris",
+		NamaPanggilan:   "Haris",
 		PendidikanAkhir: "SMK Teknik Mesin", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -245,6 +273,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198911282025212111", Nama: "Kiki Wulandari",
+		NamaPanggilan:   "Kiki",
 		PendidikanAkhir: "SMK Administrasi Perkantoran", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -253,6 +282,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199001272025211097", Nama: "Andi Baihaqi",
+		NamaPanggilan:   "Andi",
 		PendidikanAkhir: "IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -261,6 +291,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "196901092025211020", Nama: "Asmuni, S.E.",
+		NamaPanggilan:   "Asmuni",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -269,6 +300,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197503142025211041", Nama: "Mulyadi, S.T",
+		NamaPanggilan:   "Mulyadi",
 		PendidikanAkhir: "S-1 Teknik Mesin", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -277,6 +309,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198402272025211075", Nama: "Hairullah, S.H.",
+		NamaPanggilan:   "Hairullah",
 		PendidikanAkhir: "Ilmu Hukum", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -285,6 +318,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198811092025212104", Nama: "Ridha Amelia, S.H",
+		NamaPanggilan:   "Ridha",
 		PendidikanAkhir: "Ilmu Hukum", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -293,6 +327,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199212062025212108", Nama: "Raihanaima Sayli Resmi, SE",
+		NamaPanggilan:   "Raihanaima",
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -301,6 +336,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199605072025212103", Nama: "Arinie Saputeri, S.M.",
+		NamaPanggilan:   "Arinie",
 		PendidikanAkhir: "S-1 Manajemen", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -309,6 +345,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199806082025212109", Nama: "Nesia Nur Sofia, S.E",
+		NamaPanggilan:   "Nesia",
 		PendidikanAkhir: "S-1 Perbankan Syariah", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -319,6 +356,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── BIDANG PEMASARAN PARIWISATA ──
 	{
 		NIP: "197508222010011005", Nama: "Ahmadin, SE",
+		NamaPanggilan:   "Ahmadin",
 		PendidikanAkhir: "Manajemen", Jenis: "Struktural",
 		Eselon: "Administrator", Golongan: "IV/a", TMTGolongan: "2024-06-01",
 		Jabatan:     "Kepala Bidang Pemasaran Pariwisata",
@@ -328,6 +366,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Promosi Wisata
 	{
 		NIP: "197003251994032004", Nama: "St Milian Sari, S.AP",
+		NamaPanggilan:   "Milian",
 		PendidikanAkhir: "Administrasi Publik", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/d", TMTGolongan: "2018-04-01",
 		Jabatan:     "Kepala Seksi Promosi Wisata",
@@ -336,6 +375,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199011032025211023", Nama: "Hipniadi, S.Pd",
+		NamaPanggilan:   "Hipniadi",
 		PendidikanAkhir: "Pendidikan Guru Sekolah Dasar", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Penata Layanan Operasional (Kelas 7)",
@@ -344,6 +384,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199104282025211120", Nama: "Ade Wahyu Priandana, S.Pd",
+		NamaPanggilan:   "Ade",
 		PendidikanAkhir: "Pendidikan Seni Drama Tari dan Musik", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -352,6 +393,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199507132025212125", Nama: "Juliana Fajriati Noor Putri, S.Ak",
+		NamaPanggilan:   "Juliana",
 		PendidikanAkhir: "S-1 Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -361,6 +403,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Data dan Informasi Pariwisata
 	{
 		NIP: "198607052011012003", Nama: "Rezeki Emelia, SE, M.M.",
+		NamaPanggilan:   "Rezeki",
 		PendidikanAkhir: "Manajemen", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/d", TMTGolongan: "2023-04-01",
 		Jabatan:     "Kepala Seksi Data dan Informasi Pariwisata",
@@ -369,6 +412,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198504272010012012", Nama: "Heldayanti Fitria, S.Kom",
+		NamaPanggilan:   "Heldayanti",
 		PendidikanAkhir: "Sistem Informasi", Jenis: "JFT",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2024-04-01",
 		Jabatan:     "Pranata Komputer Mahir",
@@ -377,6 +421,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199205282023211020", Nama: "Deddy Darmawan, S.Kom",
+		NamaPanggilan:   "Deddy",
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFT",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2023-11-01",
 		Jabatan:     "Ahli Pertama - Pranata Komputer",
@@ -385,6 +430,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197710042011011004", Nama: "Muhammad Fahmi, SE",
+		NamaPanggilan:   "Fahmi",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2024-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -393,6 +439,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "200304082025212011", Nama: "Linda Mawardah",
+		NamaPanggilan:   "Linda",
 		PendidikanAkhir: "SMA IPS", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -401,6 +448,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198901222025211088", Nama: "Gunarta, S.Pd",
+		NamaPanggilan:   "Gunarta",
 		PendidikanAkhir: "Pendidikan Bahasa Sastra Indonesia dan Daerah", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -409,6 +457,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199408262025212112", Nama: "Maulida, S.Pd.",
+		NamaPanggilan:   "Maulida",
 		PendidikanAkhir: "Pendidikan Bahasa Inggris", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -417,6 +466,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199705122025211095", Nama: "Muhammad Lufi Maulana, S.P.",
+		NamaPanggilan:   "Lufi",
 		PendidikanAkhir: "S-1 Pertanian Agribisnis", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -426,6 +476,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Kerja Sama dan Kemitraan Pariwisata
 	{
 		NIP: "198106152006041020", Nama: "Abdul Karim Zaidan, M.Pd",
+		NamaPanggilan:   "Abdul",
 		PendidikanAkhir: "Linguistik Terapan", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "IV/a", TMTGolongan: "2021-10-01",
 		Jabatan:     "Kepala Seksi Kerja Sama dan Kemitraan Pariwisata",
@@ -434,6 +485,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "200204062025212016", Nama: "R. A Farah Diva Apriliani",
+		NamaPanggilan:   "Farah",
 		PendidikanAkhir: "SMA Ilmu Pengetahuan Sosial", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -442,6 +494,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199309152025211111", Nama: "Achmad Ridha Anshari, S.Kom",
+		NamaPanggilan:   "Achmad",
 		PendidikanAkhir: "Sistem Informasi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -452,6 +505,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── BIDANG PENGEMBANGAN DESTINASI ──
 	{
 		NIP: "197603152006041022", Nama: "Gusti Muhammad Yosalvina Yovani, S.Sos, M.Si",
+		NamaPanggilan:   "Yosalvina",
 		PendidikanAkhir: "Ilmu Perencanaan dan Kebijakan Publik", Jenis: "Struktural",
 		Eselon: "Administrator", Golongan: "IV/b", TMTGolongan: "2026-02-01",
 		Jabatan:     "Kepala Bidang Pengembangan Destinasi",
@@ -461,6 +515,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Pengelolaan Kawasan Pariwisata
 	{
 		NIP: "198309072010011003", Nama: "Supriadi, S.M",
+		NamaPanggilan:   "Supriadi",
 		PendidikanAkhir: "Sarjana Manajemen", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/b", TMTGolongan: "2024-04-01",
 		Jabatan:     "Kepala Seksi Pengelolaan Kawasan Pariwisata",
@@ -469,6 +524,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198809282025211077", Nama: "Fuaddi Reza, S.T",
+		NamaPanggilan:   "Fuaddi",
 		PendidikanAkhir: "S-1 Teknik Arsitektur", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -477,6 +533,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199210142025211102", Nama: "Rizaldy Firdaus, S.Pd",
+		NamaPanggilan:   "Rizaldy",
 		PendidikanAkhir: "S-1 Pendidikan Bahasa Inggris", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -486,6 +543,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Pemberdayaan Masyarakat Wisata
 	{
 		NIP: "198209252010012006", Nama: "Musrefinah Lediya, S.Kom",
+		NamaPanggilan:   "Musrefinah",
 		PendidikanAkhir: "Sistem Informasi", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/c", TMTGolongan: "2023-10-01",
 		Jabatan:     "Kepala Seksi Pemberdayaan Masyarakat Wisata",
@@ -494,6 +552,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198402102025211015", Nama: "Heriyadi",
+		NamaPanggilan:   "Heriyadi",
 		PendidikanAkhir: "SLTA Sederajat", Jenis: "JFU",
 		Eselon: "", Golongan: "II/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Pengadministrasi Perkantoran (Kelas 5)",
@@ -502,6 +561,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198704222025212074", Nama: "Arum Dwi Mida Rahayu, S.Sos",
+		NamaPanggilan:   "Arum",
 		PendidikanAkhir: "Ilmu Administrasi Niaga", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -510,6 +570,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199804252025212119", Nama: "Siti Muthia Rahmah, S.Pd",
+		NamaPanggilan:   "Siti",
 		PendidikanAkhir: "Pendidikan Biologi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -519,6 +580,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Pembinaan Usaha Pariwisata
 	{
 		NIP: "197911302011012003", Nama: "Novitta, S.Pd, M.Pd",
+		NamaPanggilan:   "Novitta",
 		PendidikanAkhir: "Manajemen Pendidikan", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/d", TMTGolongan: "2024-04-01",
 		Jabatan:     "Kepala Seksi Pembinaan Usaha Pariwisata",
@@ -527,6 +589,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198705272010012015", Nama: "Wahyu Susanti Saputri, S.Ak.",
+		NamaPanggilan:   "Wahyu",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "III/c", TMTGolongan: "2026-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -535,6 +598,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199110112025212096", Nama: "Ninda Cesaria, S.I.Kom",
+		NamaPanggilan:   "Ninda",
 		PendidikanAkhir: "S-1 Ilmu Komunikasi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -545,6 +609,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// ── BIDANG EKONOMI KREATIF, KELEMBAGAAN, DAN PENGEMBANGAN SDM PARIWISATA ──
 	{
 		NIP: "198004042008032002", Nama: "Liza Verawaty, S.Sos",
+		NamaPanggilan:   "Liza",
 		PendidikanAkhir: "Ilmu Administrasi Negara", Jenis: "Struktural",
 		Eselon: "Administrator", Golongan: "IV/a", TMTGolongan: "2026-04-01",
 		Jabatan:     "Kepala Bidang Ekonomi Kreatif, Kelembagaan, dan Pengembangan Sumber Daya Manusia Pariwisata",
@@ -554,6 +619,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Pengembangan SDM Pariwisata dan Ekonomi Kreatif
 	{
 		NIP: "197910181999121001", Nama: "Andriyadi, S.STP, MA",
+		NamaPanggilan:   "Andriyadi",
 		PendidikanAkhir: "S-2 Manajemen Pembangunan Daerah", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "IV/a", TMTGolongan: "2019-10-01",
 		Jabatan:     "Kepala Seksi Pengembangan Sumber Daya Manusia Pariwisata dan Ekonomi Kreatif",
@@ -562,6 +628,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199204112025211145", Nama: "Edo Alzeru",
+		NamaPanggilan:   "Edo",
 		PendidikanAkhir: "Sekolah Menengah Atas", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Operator Layanan Operasional",
@@ -570,6 +637,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "200004202025211010", Nama: "Muhammad Sofyan Alwan, S.Kom",
+		NamaPanggilan:   "Sofyan",
 		PendidikanAkhir: "Teknik Informatika", Jenis: "JFU",
 		Eselon: "", Golongan: "III/a", TMTGolongan: "2025-03-01",
 		Jabatan:     "Penata Layanan Operasional (Kelas 7)",
@@ -578,6 +646,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198311072025212060", Nama: "Citra Purwati, S.E.",
+		NamaPanggilan:   "Citra",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -587,6 +656,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Kelembagaan Pariwisata dan Ekonomi Kreatif
 	{
 		NIP: "198702212010012029", Nama: "Dewi Sartika, SH, MH",
+		NamaPanggilan:   "Dewi",
 		PendidikanAkhir: "Magister Ilmu Hukum", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "IV/a", TMTGolongan: "2025-04-01",
 		Jabatan:     "Kepala Seksi Kelembagaan Pariwisata dan Ekonomi Kreatif",
@@ -595,6 +665,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "197305241992032003", Nama: "Lila Marlina, S.AP",
+		NamaPanggilan:   "Lila",
 		PendidikanAkhir: "Ilmu Administrasi Publik", Jenis: "JFU",
 		Eselon: "", Golongan: "III/d", TMTGolongan: "2020-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -603,6 +674,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198603142025212070", Nama: "Indah Kurniawati Puteri, S.S",
+		NamaPanggilan:   "Indah",
 		PendidikanAkhir: "S-1 Sastra Inggris", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -611,6 +683,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199306262025211136", Nama: "Hizromi Arijadi Putera, S.Pd",
+		NamaPanggilan:   "Hizromi",
 		PendidikanAkhir: "S-1 Pendidikan Seni Pertunjukan", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",
@@ -620,6 +693,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	// - Seksi Pengembangan Ekonomi Kreatif
 	{
 		NIP: "199509082017081001", Nama: "Muhammad Fathurrahman, S.STP., M.M",
+		NamaPanggilan:   "Fathurrahman",
 		PendidikanAkhir: "Manajemen", Jenis: "Struktural",
 		Eselon: "Pengawas", Golongan: "III/c", TMTGolongan: "2024-04-01",
 		Jabatan:     "Kepala Seksi Pengembangan Ekonomi Kreatif",
@@ -628,6 +702,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "198703202022032001", Nama: "Najmi Hidayah, SE",
+		NamaPanggilan:   "Najmi",
 		PendidikanAkhir: "Akuntansi", Jenis: "JFU",
 		Eselon: "", Golongan: "III/b", TMTGolongan: "2026-04-01",
 		Jabatan:     "Penelaah Teknis Kebijakan",
@@ -636,6 +711,7 @@ var DataPegawaiDinasPariwisata = []PegawaiSeed{
 	},
 	{
 		NIP: "199309172025212141", Nama: "Srirahmi, S.P.",
+		NamaPanggilan:   "Srirahmi",
 		PendidikanAkhir: "Agribisnis", Jenis: "JFU",
 		Eselon: "", Golongan: "", TMTGolongan: "",
 		Jabatan:     "Penata Layanan Operasional",

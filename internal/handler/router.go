@@ -198,6 +198,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 		jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir,
 		service.WithSuratTugasRepository(suratTugasRepo),
 		service.WithSppdRepository(sppdRepo),
+		service.WithPegawaiRepository(pegawaiRepo),
 	)
 	nomorSuratHandler := NewNomorSuratHandler(nomorSuratService, validate)
 

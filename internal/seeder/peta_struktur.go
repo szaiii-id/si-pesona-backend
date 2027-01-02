@@ -81,22 +81,22 @@ var petaAliasSatuanKerja = map[string]string{
 	SatkerUMPEG:       AliasUMPEG,
 
 	// ── Bidang ──
-	"Bidang Pemasaran Pariwisata":   "BID-PAR",
-	"Bidang Pengembangan Destinasi": "BID-DESTINASI",
-	"Bidang Ekonomi Kreatif, Kelembagaan, dan Pengembangan Sumber Daya Manusia Pariwisata": "BID-EKRAF",
+	"Bidang Pemasaran Pariwisata":   "PEMASARAN",
+	"Bidang Pengembangan Destinasi": "DESTINASI",
+	"Bidang Ekonomi Kreatif, Kelembagaan, dan Pengembangan Sumber Daya Manusia Pariwisata": "EKRAF",
 
 	// ── Seksi di bawah Bidang Pemasaran ──
-	"Seksi Promosi Wisata":                      "SIE-PROMOSI",
-	"Seksi Data dan Informasi Pariwisata":       "SIE-DATA",
-	"Seksi Kerja Sama dan Kemitraan Pariwisata": "SIE-KS",
+	"Seksi Promosi Wisata":                      "PROMOSI",
+	"Seksi Data dan Informasi Pariwisata":       "DATA",
+	"Seksi Kerja Sama dan Kemitraan Pariwisata": "KEMITRAAN",
 
 	// ── Seksi di bawah Bidang Destinasi ──
-	"Seksi Pengelolaan Kawasan Pariwisata": "SIE-KAWASAN",
-	"Seksi Pemberdayaan Masyarakat Wisata": "SIE-PEMBERDAYAAN",
-	"Seksi Pembinaan Usaha Pariwisata":     "SIE-USAHA",
+	"Seksi Pengelolaan Kawasan Pariwisata": "KAWASAN",
+	"Seksi Pemberdayaan Masyarakat Wisata": "PEMBERDAYAAN",
+	"Seksi Pembinaan Usaha Pariwisata":     "USAHA",
 
 	// ── Seksi di bawah Bidang Ekraf ──
-	"Seksi Pengembangan Sumber Daya Manusia Pariwisata dan Ekonomi Kreatif": "SIE-SDM",
-	"Seksi Kelembagaan Pariwisata dan Ekonomi Kreatif":                      "SIE-KELEMBAGAAN",
-	"Seksi Pengembangan Ekonomi Kreatif":                                    "SIE-EKRAF",
+	"Seksi Pengembangan Sumber Daya Manusia Pariwisata dan Ekonomi Kreatif": "SDM",
+	"Seksi Kelembagaan Pariwisata dan Ekonomi Kreatif":                      "KELEMBAGAAN",
+	"Seksi Pengembangan Ekonomi Kreatif":                                    "PENGEMBANGAN EKRAF",
 }

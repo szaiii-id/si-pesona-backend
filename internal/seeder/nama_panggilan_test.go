@@ -12,6 +12,7 @@ func TestNamaPanggilanOtomatis(t *testing.T) {
 		"Gusti Muhammad Yosalvina Yovani, S.Sos, M.Si": "Yosalvina",
 		"St Milian Sari, S.AP":                         "Milian",
 		"Muchlis Ridhani, S.Kom":                       "Muchlis",
+		"Kiki Wulandari":                               "Kiki",
 	}
 	for nama, want := range cases {
 		if got := NamaPanggilanOtomatis(nama); got != want {
@@ -20,6 +21,9 @@ func TestNamaPanggilanOtomatis(t *testing.T) {
 	}
 
 	for _, p := range DataPegawaiDinasPariwisata {
+		if p.NamaPanggilan == "" {
+			t.Errorf("pegawai %s (%s) tidak memiliki nama panggilan di seeder", p.Nama, p.NIP)
+		}
 		if got := NamaPanggilanOtomatis(p.Nama); got == "" {
 			t.Errorf("pegawai %s (%s) tidak mendapat nama panggilan", p.Nama, p.NIP)
 		}

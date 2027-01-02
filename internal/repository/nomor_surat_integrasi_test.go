@@ -140,7 +140,7 @@ func TestPengajuanCutiRepository_IntegrasiNomorSurat(t *testing.T) {
 	require.Equal(t, "DIS", kodeInstansi)
 	require.Equal(t, "800.1/1/DIS/2026", nomorLengkap)
 	require.Equal(t, "terbit", status)
-	require.Contains(t, perihal, "Surat Izin Cuti - ")
+	require.Equal(t, "Surat Izin Cuti", perihal)
 
 	second := buatCuti(2026, "")
 	require.NoError(t, repo.CreateAtomic(ctx, second, nil, nil))

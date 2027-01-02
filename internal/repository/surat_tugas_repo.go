@@ -422,10 +422,23 @@ func (r *suratTugasRepository) findPesertaBySuratIDs(ctx context.Context, ids []
 		return result, nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT id, surat_tugas_id, pegawai_id, nama, nip, jabatan, pangkat_golongan, urutan
-		FROM surat_tugas_peserta
-		WHERE surat_tugas_id = ANY($1)
-		ORDER BY surat_tugas_id ASC, urutan ASC, id ASC
+		SELECT sp.id, sp.surat_tugas_id, sp.pegawai_id, sp.nama, sp.nip,
+		       sp.jabatan, sp.pangkat_golongan, sp.urutan,
+		       COALESCE(NULLIF(BTRIM(p.nama_panggilan), ''), NULLIF(BTRIM(p.nama), ''), sp.nama),
+		       COALESCE(skp.alias, ''),
+		       COALESCE(skp.nama_satuan_kerja, '')
+		FROM surat_tugas_peserta sp
+		LEFT JOIN pegawai p ON p.id = sp.pegawai_id AND p.deleted_at IS NULL
+		LEFT JOIN LATERAL (
+			SELECT rjp.satuan_kerja_id
+			FROM riwayat_jabatan rjp
+			WHERE rjp.pegawai_id = sp.pegawai_id AND rjp.is_active = true
+			ORDER BY rjp.tmt_jabatan DESC
+			LIMIT 1
+		) rjp ON true
+		LEFT JOIN satuan_kerja skp ON skp.id = rjp.satuan_kerja_id AND skp.deleted_at IS NULL
+		WHERE sp.surat_tugas_id = ANY($1)
+		ORDER BY sp.surat_tugas_id ASC, sp.urutan ASC, sp.id ASC
 	`, ids)
 	if err != nil {
 		return nil, err
@@ -436,6 +449,7 @@ func (r *suratTugasRepository) findPesertaBySuratIDs(ctx context.Context, ids []
 		if err := rows.Scan(
 			&p.ID, &p.SuratTugasID, &p.PegawaiID, &p.Nama, &p.NIP,
 			&p.Jabatan, &p.PangkatGolongan, &p.Urutan,
+			&p.NamaPanggilan, &p.SatuanKerjaAlias, &p.SatuanKerjaNama,
 		); err != nil {
 			return nil, err
 		}

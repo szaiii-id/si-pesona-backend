@@ -41,6 +41,7 @@ type nomorSuratService struct {
 	uploadDir      string
 	suratTugasRepo repository.SuratTugasRepository
 	sppdRepo       repository.SppdRepository
+	pegawaiRepo    repository.PegawaiRepository
 }
 
 type NomorSuratOption func(*nomorSuratService)
@@ -51,6 +52,10 @@ func WithSuratTugasRepository(repo repository.SuratTugasRepository) NomorSuratOp
 
 func WithSppdRepository(repo repository.SppdRepository) NomorSuratOption {
 	return func(s *nomorSuratService) { s.sppdRepo = repo }
+}
+
+func WithPegawaiRepository(repo repository.PegawaiRepository) NomorSuratOption {
+	return func(s *nomorSuratService) { s.pegawaiRepo = repo }
 }
 
 func NewNomorSuratService(
@@ -625,11 +630,63 @@ func (s *nomorSuratService) Export(ctx context.Context, jenisKode string, tahun 
 	if err != nil {
 		return nil, "", mapNomorSuratError(err)
 	}
+	if jenis.Kode == "surat_keluar" {
+		list = s.enrichSuratKeluarExportRows(ctx, list)
+	}
 	f, err := excelutil.BuildNomorSuratExportFile(jenis.Kode, tahun, list)
 	if err != nil {
 		return nil, "", err
 	}
 	return f, excelutil.NomorSuratExportFilename(jenis.Kode, tahun), nil
+}
+
+func (s *nomorSuratService) enrichSuratKeluarExportRows(ctx context.Context, list []*entity.NomorSurat) []*entity.NomorSurat {
+	if s.pegawaiRepo == nil {
+		return list
+	}
+	cache := map[int]*entity.PegawaiLengkap{}
+	lookup := func(id int) *entity.PegawaiLengkap {
+		if id <= 0 {
+			return nil
+		}
+		if v, ok := cache[id]; ok {
+			return v
+		}
+		v, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, id)
+		if err != nil {
+			v = nil
+		}
+		cache[id] = v
+		return v
+	}
+	out := make([]*entity.NomorSurat, 0, len(list))
+	for _, row := range list {
+		if row == nil {
+			continue
+		}
+		cp := *row
+		keterangan := strings.TrimSpace(cp.PengajuNama)
+		if keterangan == "" {
+			keterangan = strings.TrimSpace(cp.Keterangan)
+		}
+		if cp.PengajuPegawaiID != nil && *cp.PengajuPegawaiID > 0 {
+			if pegawai := lookup(*cp.PengajuPegawaiID); pegawai != nil {
+				if nama := strings.TrimSpace(pegawai.NamaPanggilan); nama != "" {
+					keterangan = nama
+				} else if nama := strings.TrimSpace(cp.PengajuNama); nama != "" {
+					keterangan = nama
+				} else if nama := strings.TrimSpace(pegawai.Nama); nama != "" {
+					keterangan = nama
+				}
+				if strings.TrimSpace(cp.BidangNama) == "" {
+					cp.BidangNama = formatBidangPegawai(pegawai)
+				}
+			}
+		}
+		cp.Keterangan = keterangan
+		out = append(out, &cp)
+	}
+	return out
 }
 
 func (s *nomorSuratService) exportSPPD(ctx context.Context, jenis *entity.JenisSurat, tahun int, includeBatal bool) (*excelize.File, error) {
@@ -640,7 +697,7 @@ func (s *nomorSuratService) exportSPPD(ctx context.Context, jenis *entity.JenisS
 		if err != nil {
 			return nil, mapNomorSuratError(err)
 		}
-		return excelutil.BuildSppdExportFile(tahun, list)
+		return excelutil.BuildSppdExportFile(tahun, enrichSppdExportRows(ctx, s.pegawaiRepo, list))
 	}
 	list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
 		JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,
@@ -662,7 +719,7 @@ func (s *nomorSuratService) exportSPPD(ctx context.Context, jenis *entity.JenisS
 			NomorLengkap:       ns.NomorLengkap,
 		})
 	}
-	return excelutil.BuildSppdExportFile(tahun, rows)
+	return excelutil.BuildSppdExportFile(tahun, enrichSppdExportRows(ctx, s.pegawaiRepo, rows))
 }
 
 func (s *nomorSuratService) exportSPT(ctx context.Context, jenis *entity.JenisSurat, tahun int, includeBatal bool) (*excelize.File, error) {
@@ -672,26 +729,7 @@ func (s *nomorSuratService) exportSPT(ctx context.Context, jenis *entity.JenisSu
 		if err != nil {
 			return nil, mapNomorSuratError(err)
 		}
-		for _, st := range list {
-			names := make([]string, 0, len(st.Peserta))
-			for _, p := range st.Peserta {
-				names = append(names, p.Nama)
-			}
-			pengaju := ""
-			if st.PengajuNama != nil {
-				pengaju = *st.PengajuNama
-			}
-			rows = append(rows, dto.SuratTugasExportRow{
-				ID:           st.ID,
-				NomorUrut:    st.NomorUrut,
-				TanggalSurat: st.TanggalSurat,
-				Perihal:      st.Perihal,
-				TujuanDaerah: st.TujuanDaerah,
-				TanggalMulai: st.TanggalMulai,
-				Peserta:      names,
-				PengajuNama:  pengaju,
-			})
-		}
+		rows = buildSuratTugasExportRows(ctx, s.pegawaiRepo, list)
 	} else {
 		list, err := s.repo.FindAllForExport(ctx, repository.NomorSuratFilter{
 			JenisID: jenis.ID, Tahun: &tahun, IncludeBatal: includeBatal,

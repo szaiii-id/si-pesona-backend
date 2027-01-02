@@ -119,9 +119,19 @@ const pegawaiBaseSelect = `
 		p.created_by,
 		p.updated_by,
 		p.deleted_at,
-		p.deleted_by
+		p.deleted_by,
+		COALESCE(skp.alias, '')              AS satuan_kerja_alias,
+		COALESCE(skp.nama_satuan_kerja, '')  AS satuan_kerja_nama
 	FROM pegawai p
 	LEFT JOIN status_pegawai s ON s.id = p.status_pegawai_id
+	LEFT JOIN LATERAL (
+		SELECT rjp.satuan_kerja_id
+		FROM riwayat_jabatan rjp
+		WHERE rjp.pegawai_id = p.id AND rjp.is_active = true
+		ORDER BY rjp.tmt_jabatan DESC
+		LIMIT 1
+	) rjp ON true
+	LEFT JOIN satuan_kerja skp ON skp.id = rjp.satuan_kerja_id AND skp.deleted_at IS NULL
 `
 
 // ==========================================
@@ -300,6 +310,8 @@ func (r *pegawaiRepository) FindByID(ctx context.Context, id int) (*entity.Pegaw
 		&p.UpdatedBy,
 		&p.DeletedAt,
 		&p.DeletedBy,
+		&p.SatuanKerjaAlias,
+		&p.SatuanKerjaNama,
 	)
 	if err != nil {
 		return nil, err
@@ -331,6 +343,8 @@ func (r *pegawaiRepository) FindByNIP(ctx context.Context, nip string) (*entity.
 		&p.UpdatedBy,
 		&p.DeletedAt,
 		&p.DeletedBy,
+		&p.SatuanKerjaAlias,
+		&p.SatuanKerjaNama,
 	)
 	if err != nil {
 		return nil, err
@@ -402,6 +416,8 @@ func (r *pegawaiRepository) FindAll(
 			&p.UpdatedBy,
 			&p.DeletedAt,
 			&p.DeletedBy,
+			&p.SatuanKerjaAlias,
+			&p.SatuanKerjaNama,
 		); err != nil {
 			return nil, 0, fmt.Errorf("gagal scan pegawai: %w", err)
 		}
@@ -794,6 +810,8 @@ func (r *pegawaiRepository) FindPejabatByEselon(
 		&p.UpdatedBy,
 		&p.DeletedAt,
 		&p.DeletedBy,
+		&p.SatuanKerjaAlias,
+		&p.SatuanKerjaNama,
 	)
 	if err != nil {
 		return nil, err

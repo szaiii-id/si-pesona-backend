@@ -104,13 +104,16 @@ func toSuratTugasResponse(st *entity.SuratTugas) *dto.SuratTugasResponse {
 	peserta := make([]dto.SuratTugasPesertaResponse, 0, len(st.Peserta))
 	for _, p := range st.Peserta {
 		peserta = append(peserta, dto.SuratTugasPesertaResponse{
-			ID:              p.ID,
-			PegawaiID:       p.PegawaiID,
-			Nama:            p.Nama,
-			NIP:             p.NIP,
-			Jabatan:         p.Jabatan,
-			PangkatGolongan: p.PangkatGolongan,
-			Urutan:          p.Urutan,
+			ID:               p.ID,
+			PegawaiID:        p.PegawaiID,
+			Nama:             p.Nama,
+			NamaPanggilan:    p.NamaPanggilan,
+			SatuanKerjaAlias: p.SatuanKerjaAlias,
+			SatuanKerjaNama:  p.SatuanKerjaNama,
+			NIP:              p.NIP,
+			Jabatan:          p.Jabatan,
+			PangkatGolongan:  p.PangkatGolongan,
+			Urutan:           p.Urutan,
 		})
 	}
 	nomor := ""
@@ -359,6 +362,36 @@ func formatNamaPegawaiLengkap(p *entity.PegawaiLengkap) string {
 		parts = append(parts, v)
 	}
 	return strings.Join(parts, " ")
+}
+
+func formatBidangPegawai(p *entity.PegawaiLengkap) string {
+	if p == nil {
+		return ""
+	}
+	jabatan := strings.ToLower(strings.TrimSpace(p.JabatanNama))
+	if strings.HasPrefix(jabatan, "kepala dinas") {
+		return "KADIS"
+	}
+	bidang := strings.TrimSpace(p.SatuanKerjaAlias)
+	if bidang == "" {
+		bidang = strings.TrimSpace(p.SatuanKerjaNama)
+	}
+	return bidang
+}
+
+func formatNamaPanggilanBidang(p *entity.PegawaiLengkap) string {
+	if p == nil {
+		return ""
+	}
+	nama := strings.TrimSpace(p.NamaPanggilan)
+	if nama == "" {
+		nama = strings.TrimSpace(p.Nama)
+	}
+	bidang := formatBidangPegawai(p)
+	if bidang != "" {
+		return nama + " (" + bidang + ")"
+	}
+	return nama
 }
 
 func gabungPangkatGolongan(p *entity.PegawaiLengkap) *string {
@@ -1003,15 +1036,47 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 	if err != nil {
 		return nil, "", mapSuratTugasError(err)
 	}
+	rows := buildSuratTugasExportRows(ctx, s.pegawaiRepo, list)
+	f, err := excelutil.BuildSuratTugasExportFile(rows)
+	if err != nil {
+		return nil, "", err
+	}
+	suffix := "semua"
+	if filter.Tahun != nil {
+		suffix = strconv.Itoa(*filter.Tahun)
+	}
+	return f, "SPT_" + suffix + ".xlsx", nil
+}
+
+func buildSuratTugasExportRows(ctx context.Context, pegawaiRepo repository.PegawaiRepository, list []*entity.SuratTugas) []dto.SuratTugasExportRow {
 	rows := make([]dto.SuratTugasExportRow, 0, len(list))
+	pengajuCache := map[int]string{}
 	for _, st := range list {
 		names := make([]string, 0, len(st.Peserta))
 		for _, p := range st.Peserta {
-			names = append(names, p.Nama)
+			nama := strings.TrimSpace(p.NamaPanggilan)
+			if nama == "" {
+				nama = p.Nama
+			}
+			names = append(names, nama)
 		}
 		pengaju := ""
 		if st.PengajuNama != nil {
 			pengaju = *st.PengajuNama
+		}
+		if st.PengajuPegawaiID != nil && *st.PengajuPegawaiID > 0 && pegawaiRepo != nil {
+			id := *st.PengajuPegawaiID
+			if cached, ok := pengajuCache[id]; ok {
+				if cached != "" {
+					pengaju = cached
+				}
+			} else if lengkap, err := pegawaiRepo.FindPegawaiLengkap(ctx, id); err == nil {
+				formatted := formatNamaPanggilanBidang(lengkap)
+				pengajuCache[id] = formatted
+				if formatted != "" {
+					pengaju = formatted
+				}
+			}
 		}
 		rows = append(rows, dto.SuratTugasExportRow{
 			ID:           st.ID,
@@ -1024,13 +1089,5 @@ func (s *suratTugasService) Export(ctx context.Context, filter repository.SuratT
 			PengajuNama:  pengaju,
 		})
 	}
-	f, err := excelutil.BuildSuratTugasExportFile(rows)
-	if err != nil {
-		return nil, "", err
-	}
-	suffix := "semua"
-	if filter.Tahun != nil {
-		suffix = strconv.Itoa(*filter.Tahun)
-	}
-	return f, "SPT_" + suffix + ".xlsx", nil
+	return rows
 }

@@ -677,11 +677,55 @@ func (s *sppdService) Export(ctx context.Context, tahun int, includeBatal bool, 
 	if err != nil {
 		return nil, "", mapSppdError(err)
 	}
-	f, err := excelutil.BuildSppdExportFile(tahun, list)
+	f, err := excelutil.BuildSppdExportFile(tahun, enrichSppdExportRows(ctx, s.pegawaiRepo, list))
 	if err != nil {
 		return nil, "", err
 	}
 	return f, fmt.Sprintf("SPPD_%d.xlsx", tahun), nil
+}
+
+func enrichSppdExportRows(ctx context.Context, pegawaiRepo repository.PegawaiRepository, list []*entity.Sppd) []*entity.Sppd {
+	out := make([]*entity.Sppd, 0, len(list))
+	if pegawaiRepo == nil {
+		return list
+	}
+	cache := map[int]*entity.PegawaiLengkap{}
+	lookup := func(id int) *entity.PegawaiLengkap {
+		if id <= 0 {
+			return nil
+		}
+		if v, ok := cache[id]; ok {
+			return v
+		}
+		v, err := pegawaiRepo.FindPegawaiLengkap(ctx, id)
+		if err != nil {
+			v = nil
+		}
+		cache[id] = v
+		return v
+	}
+	for _, sp := range list {
+		if sp == nil {
+			continue
+		}
+		cp := *sp
+		if pelaksana := lookup(sp.PegawaiID); pelaksana != nil {
+			if nama := strings.TrimSpace(pelaksana.NamaPanggilan); nama != "" {
+				cp.PegawaiNama = nama
+			}
+		}
+		keterangan := strings.TrimSpace(sp.PengajuNama)
+		if sp.PengajuPegawaiID != nil && *sp.PengajuPegawaiID > 0 {
+			if pengaju := lookup(*sp.PengajuPegawaiID); pengaju != nil {
+				if label := formatNamaPanggilanBidang(pengaju); label != "" {
+					keterangan = label
+				}
+			}
+		}
+		cp.KeteranganLain = keterangan
+		out = append(out, &cp)
+	}
+	return out
 }
 
 func (s *sppdService) Dokumen(ctx context.Context, id int64, format, lembar string, actor SppdActor) (*bytes.Buffer, string, error) {
