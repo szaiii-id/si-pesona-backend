@@ -28,6 +28,7 @@ func NewLaporanKeuanganHandler(svc service.LaporanKeuanganService, validate *val
 
 func (h *LaporanKeuanganHandler) MountReadRoutes(r chi.Router) {
 	r.Get("/laporan/rekap-rincian-biaya/export/excel", h.ExportRekapRincianBiaya)
+	r.Get("/laporan/buku-pengeluaran-spd/export/excel", h.ExportBukuPengeluaranSPD)
 }
 
 func parseKeuanganBool(raw, name string, def bool) (bool, error) {
@@ -83,5 +84,32 @@ func (h *LaporanKeuanganHandler) ExportRekapRincianBiaya(w http.ResponseWriter, 
 	w.Header().Set("Cache-Control", "no-store")
 	if err := f.Write(w); err != nil {
 		log.Printf("[RekapRincianBiaya Export] gagal write excel: %v", err)
+	}
+}
+
+func (h *LaporanKeuanganHandler) ExportBukuPengeluaranSPD(w http.ResponseWriter, r *http.Request) {
+	tahun, err := parseKeuanganTahun(r.URL.Query().Get("tahun"))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	includeBatal, err := parseKeuanganBool(r.URL.Query().Get("include_batal"), "include_batal", false)
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	f, filename, err := h.service.ExportBukuPengeluaranSPD(ctx, tahun, includeBatal, sppdActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", mimeXLSX)
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filename))
+	w.Header().Set("Cache-Control", "no-store")
+	if err := f.Write(w); err != nil {
+		log.Printf("[BukuPengeluaranSPD Export] gagal write excel: %v", err)
 	}
 }
