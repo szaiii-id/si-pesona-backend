@@ -636,6 +636,9 @@ func (s *kwitansiService) Batal(ctx context.Context, id int64, req *dto.BatalKwi
 	if k.Status == "batal" {
 		return nil, apperror.NewConflict("kwitansi sudah dibatalkan")
 	}
+	if k.Status == "lunas" {
+		return nil, apperror.NewConflict("kwitansi yang sudah lunas tidak dapat dibatalkan")
+	}
 	if err := s.repo.Cancel(ctx, id, alasan, actor.UserID); err != nil {
 		return nil, mapKwitansiError(err)
 	}

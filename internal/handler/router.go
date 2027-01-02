@@ -194,6 +194,9 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 	}
 	laporanService := service.NewLaporanPDService(laporanRepo, suratTugasRepo, instansiService, cfg.UploadDir, laporanOpts...)
 	laporanHandler := NewLaporanPDHandler(laporanService, validate)
+	laporanKeuanganRepo := repository.NewLaporanKeuanganRepository(db)
+	laporanKeuanganService := service.NewLaporanKeuanganService(laporanKeuanganRepo)
+	laporanKeuanganHandler := NewLaporanKeuanganHandler(laporanKeuanganService, validate)
 	nomorSuratService := service.NewNomorSuratService(
 		jenisSuratRepo, nomorSuratRepo, instansiService, cfg.UploadDir,
 		service.WithSuratTugasRepository(suratTugasRepo),
@@ -278,6 +281,7 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 				nomorSuratHandler.MountMutationRoutes(r)
 				sppdHandler.MountReadRoutes(r)
 				sppdHandler.MountMutationRoutes(r)
+				laporanKeuanganHandler.MountReadRoutes(r)
 
 				r.Group(func(r chi.Router) {
 					r.Use(RequireRole("admin", "operator", "pimpinan"))

@@ -132,7 +132,7 @@ func TestTahap4Repository_RincianKwitansiBuktiLaporan(t *testing.T) {
 		require.Equal(t, "lunas", r.Status)
 	}
 
-	// Batal melepas kwitansi_id rincian terkait.
+	// Batal melepas kwitansi_id rincian terkait dan tidak meninggalkan status lunas.
 	require.NoError(t, kwitansiRepo.Cancel(ctx, k1.ID, "Salah input", 1))
 	batal, err := kwitansiRepo.FindByID(ctx, k1.ID)
 	require.NoError(t, err)
@@ -141,6 +141,7 @@ func TestTahap4Repository_RincianKwitansiBuktiLaporan(t *testing.T) {
 		r, err := rincianRepo.FindByID(ctx, id)
 		require.NoError(t, err)
 		require.Nil(t, r.KwitansiID)
+		require.Equal(t, "disetujui", r.Status)
 	}
 
 	// Bukti perjalanan many-to-many.
