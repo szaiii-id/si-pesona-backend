@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/utils/nomorurut"
+	"si-pesona-backend/internal/utils/tanggalwita"
 )
 
 var bukuMandiri = map[string]bool{
@@ -67,14 +69,7 @@ func formatNomorSuratLengkap(ns *entity.NomorSurat, jenis *entity.JenisSurat, in
 	if template == "" {
 		template = "{klasifikasi}/{urut}/{instansi}/{tahun}"
 	}
-	urut := ""
-	if ns.NomorUrut != nil {
-		urut = strconv.Itoa(*ns.NomorUrut)
-	}
-	sisipan := ""
-	if ns.NomorSisipan != nil {
-		sisipan = strings.TrimSpace(*ns.NomorSisipan)
-	}
+	urut := nomorurut.Format(*ns.NomorUrut)
 	kodeKlasifikasi := strings.TrimSpace(ns.KodeKlasifikasi)
 	if kodeKlasifikasi == "" {
 		kodeKlasifikasi = resolveKodeKlasifikasi("", jenis, inst)
@@ -87,8 +82,7 @@ func formatNomorSuratLengkap(ns *entity.NomorSurat, jenis *entity.JenisSurat, in
 		"{klasifikasi}", kodeKlasifikasi,
 		"{urut}", urut,
 		"{instansi}", kodeInstansi,
-		"{tahun}", fmt.Sprintf("%d", ns.Tahun),
-		"{sisipan}", sisipan,
+		"{tahun}", strconv.Itoa(ns.Tahun),
 	).Replace(template)
 	// Rapikan slash ganda akibat segmen kosong.
 	parts := strings.Split(result, "/")
@@ -103,7 +97,7 @@ func formatNomorSuratLengkap(ns *entity.NomorSurat, jenis *entity.JenisSurat, in
 }
 
 func parseNomorTanggal(value string) (time.Time, error) {
-	t, err := time.Parse("2006-01-02", strings.TrimSpace(value))
+	t, err := tanggalwita.ParseDate(strings.TrimSpace(value))
 	if err != nil {
 		return time.Time{}, fmt.Errorf("tanggal surat tidak valid")
 	}

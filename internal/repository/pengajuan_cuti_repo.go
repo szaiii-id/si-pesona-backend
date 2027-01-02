@@ -102,6 +102,10 @@ const pengajuanCutiBaseSelect = `
 		carry_n1,
 		COALESCE(sisa_n_rumus, '')         AS sisa_n_rumus,
 		status,
+		COALESCE(alasan_batal, ''),
+		COALESCE(alasan_audit, ''),
+		submitted_at, submitted_by, COALESCE(catatan_revisi, ''),
+		published_at, published_by,
 		created_at,
 		updated_at,
 		created_by,
@@ -124,9 +128,14 @@ func (r *pengajuanCutiRepository) Create(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	plan, err := prepareNomorSuratCutiBaruTx(ctx, tx, pengajuan)
-	if err != nil {
-		return err
+	var plan *cutiNomorPlan
+	if pengajuan.Status != "draft" {
+		// Kompatibilitas data/lama: baris non-draft dapat dialokasikan nomor.
+		// Alur baru selalu membuat draft terlebih dahulu.
+		plan, err = prepareNomorSuratCutiBaruTx(ctx, tx, pengajuan)
+		if err != nil {
+			return err
+		}
 	}
 
 	// --- 1. Insert pengajuan ---
@@ -167,7 +176,7 @@ func (r *pengajuanCutiRepository) Create(
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
 		pengajuan.KodeKlasifikasiSurat,
-		pengajuan.NomorSuratKeluar,
+		nullableString(pengajuan.NomorSuratKeluar),
 		pengajuan.NamaInstansi,
 		tahunSurat,
 		pengajuan.TanggalSurat,
@@ -201,7 +210,6 @@ func (r *pengajuanCutiRepository) Create(
 	if err := insertNomorSuratCutiTx(ctx, tx, pengajuan, plan); err != nil {
 		return err
 	}
-
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -244,6 +252,10 @@ func (r *pengajuanCutiRepository) FindByID(ctx context.Context, id int) (*entity
 		&p.CarryN1,
 		&p.SisaNRumus,
 		&p.Status,
+		&p.AlasanBatal,
+		&p.AlasanAudit,
+		&p.SubmittedAt, &p.SubmittedBy, &p.CatatanRevisi,
+		&p.PublishedAt, &p.PublishedBy,
 		&p.CreatedAt,
 		&p.UpdatedAt,
 		&p.CreatedBy,
@@ -348,6 +360,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			pc.carry_n1,
 			COALESCE(pc.sisa_n_rumus, '')         AS sisa_n_rumus,
 			pc.status,
+			COALESCE(pc.alasan_batal, ''),
+			COALESCE(pc.alasan_audit, ''),
+			pc.submitted_at, pc.submitted_by, COALESCE(pc.catatan_revisi, ''),
+			pc.published_at, pc.published_by,
 			pc.created_at,
 			pc.updated_at,
 			pc.created_by,
@@ -398,6 +414,10 @@ func (r *pengajuanCutiRepository) FindAll(
 			&p.CarryN1,
 			&p.SisaNRumus,
 			&p.Status,
+			&p.AlasanBatal,
+			&p.AlasanAudit,
+			&p.SubmittedAt, &p.SubmittedBy, &p.CatatanRevisi,
+			&p.PublishedAt, &p.PublishedBy,
 			&p.CreatedAt,
 			&p.UpdatedAt,
 			&p.CreatedBy,
@@ -431,9 +451,7 @@ func (r *pengajuanCutiRepository) Update(
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if err := syncNomorSuratCutiUpdateTx(ctx, tx, pengajuan); err != nil {
-		return err
-	}
+	// Draft cuti tidak memiliki nomor yang perlu disinkronkan.
 
 	// --- 1. Update pengajuan ---
 	updateQuery := `
@@ -462,6 +480,7 @@ func (r *pengajuanCutiRepository) Update(
 			sisa_n_rumus = $22,
 			status = $23,
 			nomor_surat_id = $24,
+			alasan_audit = NULLIF(BTRIM($26), ''),
 			updated_at = NOW()
 		WHERE id = $25 AND deleted_at IS NULL
 	`
@@ -481,7 +500,7 @@ func (r *pengajuanCutiRepository) Update(
 		pengajuan.AlamatSelamaCuti,
 		pengajuan.TeleponSelamaCuti,
 		pengajuan.KodeKlasifikasiSurat,
-		pengajuan.NomorSuratKeluar,
+		nullableString(pengajuan.NomorSuratKeluar),
 		pengajuan.NamaInstansi,
 		tahunSurat,
 		pengajuan.TanggalSurat,
@@ -494,6 +513,7 @@ func (r *pengajuanCutiRepository) Update(
 		pengajuan.Status,
 		pengajuan.NomorSuratID,
 		pengajuan.ID,
+		pengajuan.AlasanAudit,
 	)
 	if err != nil {
 		return err
@@ -523,6 +543,11 @@ func (r *pengajuanCutiRepository) Update(
 		}
 	}
 
+	if pengajuan.Status == "dibatalkan" && pengajuan.NomorSuratID != nil {
+		if err := cancelNomorSuratCutiTx(ctx, tx, pengajuan.ID, pengajuan.NomorSuratID, 0); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -540,19 +565,32 @@ func (r *pengajuanCutiRepository) SoftDelete(ctx context.Context, id, deletedBy 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	var status string
 	var nsID *int64
-	err = tx.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
+		SELECT status, nomor_surat_id FROM pengajuan_cuti
+		WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+	`, id).Scan(&status, &nsID); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
 		UPDATE pengajuan_cuti SET
 			deleted_at = NOW(),
 			deleted_by = $1,
 			updated_at = NOW()
 		WHERE id = $2 AND deleted_at IS NULL
-		RETURNING nomor_surat_id
-	`, deletedBy, id).Scan(&nsID)
+	`, deletedBy, id)
 	if err != nil {
 		return err
 	}
-	if err := cancelNomorSuratCutiTx(ctx, tx, id, nsID, deletedBy); err != nil {
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	if status != "draft" {
+		if err := cancelNomorSuratCutiTx(ctx, tx, id, nsID, deletedBy); err != nil {
+			return err
+		}
+	} else if err := insertAuditDokumenTx(ctx, tx, "pengajuan_cuti", int64(id), nsID, "delete_draft", deletedBy, "", nil); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -663,4 +701,11 @@ func unmarshalDataTambahan(raw []byte) map[string]string {
 		out = map[string]string{}
 	}
 	return out
+}
+
+func nullableString(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
 }

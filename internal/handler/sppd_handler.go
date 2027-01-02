@@ -16,6 +16,7 @@ import (
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/service"
 	"si-pesona-backend/internal/utils/response"
+	"si-pesona-backend/internal/utils/tanggalwita"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
@@ -41,6 +42,8 @@ func (h *SppdHandler) MountMutationRoutes(r chi.Router) {
 	r.Post("/sppd", h.Create)
 	r.Put("/sppd/{id}", h.Update)
 	r.Delete("/sppd/{id}", h.Delete)
+	r.Post("/sppd/{id}/submit", h.Submit)
+	r.Post("/sppd/{id}/return", h.ReturnToDraft)
 	r.Post("/sppd/{id}/terbitkan", h.Publish)
 	r.Post("/sppd/{id}/selesai", h.Finish)
 	r.Post("/sppd/{id}/batal", h.Cancel)
@@ -188,13 +191,64 @@ func (h *SppdHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, "SPPD berhasil dihapus", nil)
 }
 
+func (h *SppdHandler) Submit(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID64(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, apperror.NewBadRequest("id tidak valid"))
+		return
+	}
+	var req dto.SubmitDokumenRequest
+	if err := decodeSppdOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	res, err := h.service.Submit(r.Context(), id, &req, sppdActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "SPPD berhasil diajukan ke TU", res)
+}
+
+func (h *SppdHandler) ReturnToDraft(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID64(chi.URLParam(r, "id"))
+	if err != nil {
+		response.Error(w, apperror.NewBadRequest("id tidak valid"))
+		return
+	}
+	var req dto.ReturnDokumenRequest
+	if err := decodeSuratTugasJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: catatan revisi wajib diisi"))
+		return
+	}
+	res, err := h.service.ReturnToDraft(r.Context(), id, &req, sppdActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "SPPD dikembalikan ke draft", res)
+}
+
 func (h *SppdHandler) Publish(w http.ResponseWriter, r *http.Request) {
 	id, err := parseID64(chi.URLParam(r, "id"))
 	if err != nil {
 		response.Error(w, apperror.NewBadRequest("id tidak valid"))
 		return
 	}
-	res, err := h.service.Publish(r.Context(), id, sppdActor(r))
+	var req dto.PublishNomorSuratRequest
+	if err := decodeSppdOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
+		return
+	}
+	res, err := h.service.Publish(r.Context(), id, &req, sppdActor(r))
 	if err != nil {
 		response.Error(w, err)
 		return
@@ -240,7 +294,7 @@ func (h *SppdHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SppdHandler) Export(w http.ResponseWriter, r *http.Request) {
-	tahun := time.Now().Year()
+	tahun := time.Now().In(tanggalwita.Location()).Year()
 	if raw := strings.TrimSpace(r.URL.Query().Get("tahun")); raw != "" {
 		v, err := strconv.Atoi(raw)
 		if err != nil || v < 1900 || v > 2200 {
@@ -249,7 +303,7 @@ func (h *SppdHandler) Export(w http.ResponseWriter, r *http.Request) {
 		}
 		tahun = v
 	}
-	includeBatal := false
+	includeBatal := true
 	if raw := strings.TrimSpace(r.URL.Query().Get("include_batal")); raw != "" {
 		v, err := strconv.ParseBool(raw)
 		if err != nil {

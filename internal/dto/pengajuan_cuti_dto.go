@@ -25,6 +25,7 @@ type CreatePengajuanCutiRequest struct {
 	NomorSuratKeluar     string  `json:"nomor_surat_keluar" validate:"omitempty,max=50"`
 	TahunSurat           *int    `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`
 	TanggalSurat         string  `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
+	AlasanAudit          string  `json:"alasan_audit" validate:"omitempty,max=2000"`
 
 	// Tanggal libur (weekend + libur nasional) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
@@ -52,6 +53,7 @@ type UpdatePengajuanCutiRequest struct {
 	NomorSuratKeluar     string  `json:"nomor_surat_keluar" validate:"omitempty,max=50"`
 	TahunSurat           *int    `json:"tahun_surat" validate:"omitempty,min=1900,max=2200"`
 	TanggalSurat         string  `json:"tanggal_surat" validate:"required,datetime=2006-01-02"`
+	AlasanAudit          string  `json:"alasan_audit" validate:"omitempty,max=2000"`
 
 	// Tanggal libur (replace semua) — dipertahankan untuk kompatibilitas.
 	TanggalLibur []PengajuanCutiLiburRequest `json:"tanggal_libur" validate:"omitempty,dive"`
@@ -112,6 +114,7 @@ type PengajuanCutiResponse struct {
 	NamaInstansi         string `json:"nama_instansi"`
 	TahunSurat           int    `json:"tahun_surat"`
 	NomorSuratLengkap    string `json:"nomor_surat_lengkap"` // 800.1.11.4/1893/DISPAR/2026
+	NomorUrutFormatted   string `json:"nomor_urut_formatted"`
 	TanggalSurat         string `json:"tanggal_surat"`
 
 	// ==========================================
@@ -130,15 +133,22 @@ type PengajuanCutiResponse struct {
 	SisaNRumus string `json:"sisa_n_rumus"`
 
 	// Status
-	Status string `json:"status"`
+	Status      string `json:"status"`
+	AlasanBatal string `json:"alasan_batal"`
+	AlasanAudit string `json:"alasan_audit"`
 
 	// Tanggal libur
 	TanggalLibur []PengajuanCutiLiburResponse `json:"tanggal_libur"`
 	Lampiran     []LampiranCutiResponse       `json:"lampiran"`
 
 	// Audit
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at"`
+	SubmittedAt   *string `json:"submitted_at"`
+	SubmittedBy   *int    `json:"submitted_by"`
+	CatatanRevisi string  `json:"catatan_revisi"`
+	PublishedAt   *string `json:"published_at"`
+	PublishedBy   *int    `json:"published_by"`
+	CreatedAt     string  `json:"created_at"`
+	UpdatedAt     string  `json:"updated_at"`
 }
 
 // PengajuanCutiLiburResponse — tanggal libur per pengajuan

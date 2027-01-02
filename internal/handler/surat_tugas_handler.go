@@ -2,7 +2,9 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -42,6 +44,10 @@ func (h *SuratTugasHandler) RegisterRoutes(r chi.Router) {
 	r.Get("/surat-tugas/{id}", h.GetByID)
 	r.Put("/surat-tugas/{id}", h.Update)
 	r.Delete("/surat-tugas/{id}", h.Delete)
+	r.Post("/surat-tugas/{id}/submit", h.Submit)
+	r.Post("/surat-tugas/{id}/return", h.ReturnToDraft)
+	r.Post("/surat-tugas/{id}/terbitkan", h.Publish)
+	r.Post("/surat-tugas/{id}/batal", h.Cancel)
 }
 
 func suratTugasActor(r *http.Request) service.SuratTugasActor {
@@ -106,7 +112,15 @@ func parseSuratTugasFilter(r *http.Request) (repository.SuratTugasFilter, error)
 	if search == "" {
 		search = strings.TrimSpace(r.URL.Query().Get("search"))
 	}
-	return repository.SuratTugasFilter{Tahun: tahun, Search: search}, nil
+	includeBatal := true
+	if raw := strings.TrimSpace(r.URL.Query().Get("include_batal")); raw != "" {
+		v, err := strconv.ParseBool(raw)
+		if err != nil {
+			return repository.SuratTugasFilter{}, apperror.NewBadRequest("parameter include_batal tidak valid")
+		}
+		includeBatal = v
+	}
+	return repository.SuratTugasFilter{Tahun: tahun, Search: search, IncludeBatal: includeBatal}, nil
 }
 
 func (h *SuratTugasHandler) List(w http.ResponseWriter, r *http.Request) {
@@ -194,7 +208,7 @@ func (h *SuratTugasHandler) Defaults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SuratTugasHandler) Create(w http.ResponseWriter, r *http.Request) {
-	if !suratTugasActor(r).CanManage() {
+	if !suratTugasActor(r).CanCreateDraft() {
 		response.Error(w, apperror.ErrForbidden)
 		return
 	}
@@ -216,7 +230,7 @@ func (h *SuratTugasHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SuratTugasHandler) Update(w http.ResponseWriter, r *http.Request) {
-	if !suratTugasActor(r).CanManage() {
+	if !suratTugasActor(r).CanCreateDraft() {
 		response.Error(w, apperror.ErrForbidden)
 		return
 	}
@@ -243,7 +257,7 @@ func (h *SuratTugasHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SuratTugasHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	if !suratTugasActor(r).CanManage() {
+	if !suratTugasActor(r).CanCreateDraft() {
 		response.Error(w, apperror.ErrForbidden)
 		return
 	}
@@ -257,6 +271,110 @@ func (h *SuratTugasHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.JSON(w, http.StatusOK, "Surat perintah tugas berhasil dihapus", nil)
+}
+
+func (h *SuratTugasHandler) Submit(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.SubmitDokumenRequest
+	if err := decodeOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	res, err := h.service.Submit(r.Context(), int64(id), &req, suratTugasActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Surat tugas berhasil diajukan ke TU", res)
+}
+
+func (h *SuratTugasHandler) ReturnToDraft(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.ReturnDokumenRequest
+	if err := decodeSuratTugasJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: catatan revisi wajib diisi"))
+		return
+	}
+	res, err := h.service.ReturnToDraft(r.Context(), int64(id), &req, suratTugasActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Surat tugas dikembalikan ke draft", res)
+}
+
+func (h *SuratTugasHandler) Publish(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.PublishNomorSuratRequest
+	if err := decodeOptionalJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: pastikan input sesuai aturan"))
+		return
+	}
+	res, err := h.service.Publish(r.Context(), int64(id), &req, suratTugasActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Surat tugas berhasil diterbitkan", res)
+}
+
+func (h *SuratTugasHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+	id, err := parseID(chi.URLParam(r, "id"), "id")
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	var req dto.BatalDokumenRequest
+	if err := decodeSuratTugasJSON(w, r, &req); err != nil {
+		response.Error(w, err)
+		return
+	}
+	if err := h.validate.Struct(req); err != nil {
+		response.Error(w, apperror.NewBadRequest("Validasi gagal: alasan batal wajib diisi"))
+		return
+	}
+	res, err := h.service.Cancel(r.Context(), int64(id), &req, suratTugasActor(r))
+	if err != nil {
+		response.Error(w, err)
+		return
+	}
+	response.JSON(w, http.StatusOK, "Surat tugas berhasil dibatalkan", res)
+}
+
+func decodeOptionalJSON(w http.ResponseWriter, r *http.Request, dst any) error {
+	if r.Body == nil {
+		return nil
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		return apperror.ErrInvalidInput
+	}
+	return nil
 }
 
 func (h *SuratTugasHandler) Cetak(w http.ResponseWriter, r *http.Request) {

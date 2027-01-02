@@ -54,7 +54,8 @@ type SppdRequest struct {
 	PenandatanganPangkat *string `json:"penandatangan_pangkat" validate:"omitempty,max=200"`
 	PenandatanganNIP     string  `json:"penandatangan_nip" validate:"omitempty,max=100"`
 
-	Status string `json:"status" validate:"omitempty,oneof=draft terbit"`
+	AlasanAudit string `json:"alasan_audit" validate:"omitempty,max=2000"`
+	Status      string `json:"status" validate:"omitempty,oneof=draft terbit"`
 }
 
 type GenerateSppdFromSptRequest struct {
@@ -98,7 +99,7 @@ type BatalSppdRequest struct {
 
 type SppdResponse struct {
 	ID                     int64                  `json:"id"`
-	NomorSuratID           int64                  `json:"nomor_surat_id"`
+	NomorSuratID           *int64                 `json:"nomor_surat_id"`
 	SuratTugasID           *int64                 `json:"surat_tugas_id"`
 	PegawaiID              int                    `json:"pegawai_id"`
 	PengajuPegawaiID       *int                   `json:"pengaju_pegawai_id"`
@@ -137,10 +138,17 @@ type SppdResponse struct {
 	PenandatanganNIP       string                 `json:"penandatangan_nip"`
 	Status                 string                 `json:"status"`
 	AlasanBatal            string                 `json:"alasan_batal"`
+	AlasanAudit            string                 `json:"alasan_audit"`
+	SubmittedAt            *string                `json:"submitted_at"`
+	SubmittedBy            *int                   `json:"submitted_by"`
+	CatatanRevisi          string                 `json:"catatan_revisi"`
+	PublishedAt            *string                `json:"published_at"`
+	PublishedBy            *int                   `json:"published_by"`
 	KodeKlasifikasi        string                 `json:"kode_klasifikasi"`
 	KodeInstansi           string                 `json:"kode_instansi,omitempty"`
 	TanggalSurat           string                 `json:"tanggal_surat"`
 	NomorUrut              *int                   `json:"nomor_urut"`
+	NomorUrutFormatted     string                 `json:"nomor_urut_formatted"`
 	NomorLengkap           string                 `json:"nomor_lengkap"`
 	NomorStatus            string                 `json:"nomor_status"`
 	CreatedBy              *int                   `json:"created_by"`

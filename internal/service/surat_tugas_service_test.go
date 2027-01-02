@@ -302,9 +302,10 @@ func TestSuratTugasService_CreateSnapshotDefaultsAndParaf(t *testing.T) {
 	req := sptRequestContoh()
 	res, err := svc.Create(ctx, req, actor)
 	require.NoError(t, err)
-	require.True(t, repo.lastCreate.AutoNomor)
-	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", res.NomorSurat)
-	require.Equal(t, 1000, *res.NomorUrut)
+	require.False(t, repo.lastCreate.AutoNomor)
+	require.Empty(t, res.NomorSurat)
+	require.Nil(t, res.NomorUrut)
+	require.Equal(t, "draft", res.Status)
 	require.Equal(t, "000.1.2.3", res.KodeKlasifikasiSPT)
 	require.Equal(t, "2026-10-02", res.TanggalSurat)
 	require.Equal(t, []string{"Dasar pertama", "Dasar kedua"}, res.Dasar)
@@ -345,53 +346,47 @@ func TestSuratTugasService_AutoNumberAndKlasifikasiInput(t *testing.T) {
 	ctx := context.Background()
 	actor := SuratTugasActor{UserID: 1, Role: "operator"}
 
-	// Nomor urut selalu otomatis (tidak ada input manual).
+	// Draft tidak mengalokasikan nomor.
 	first, err := svc.Create(ctx, sptRequestContoh(), actor)
 	require.NoError(t, err)
-	require.True(t, repo.lastCreate.AutoNomor)
-	require.Equal(t, 1000, repo.lastCreate.NomorAwal)
-	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", first.NomorSurat)
-	require.Equal(t, 1000, *first.NomorUrut)
+	require.False(t, repo.lastCreate.AutoNomor)
+	require.Empty(t, first.NomorSurat)
+	require.Nil(t, first.NomorUrut)
 
-	// Kode klasifikasi per SPT dapat diinput dan dipakai pada nomor otomatis berikutnya.
+	// Kode klasifikasi per SPT dapat diinput.
 	reqKlas := sptRequestContoh()
 	reqKlas.KodeKlasifikasiSPT = ptrStrService(" 800.1.2.3 ")
 	second, err := svc.Create(ctx, reqKlas, actor)
 	require.NoError(t, err)
 	require.Equal(t, "800.1.2.3", second.KodeKlasifikasiSPT)
-	require.Equal(t, "800.1.2.3/1001/DISPENDIK/2026", second.NomorSurat)
-	require.Equal(t, 1001, *second.NomorUrut)
+	require.Nil(t, second.NomorUrut)
 
-	// Tahun surat input dipakai pada penomoran.
+	// Tahun diturunkan dari tanggal surat (payload tahun tidak mengubahnya).
 	tahunInput := 2030
 	reqTahun := sptRequestContoh()
 	reqTahun.TahunSurat = &tahunInput
 	resTahun, err := svc.Create(ctx, reqTahun, actor)
 	require.NoError(t, err)
-	require.Equal(t, 2030, resTahun.TahunSurat)
-	require.Equal(t, "000.1.2.3/1002/DISPENDIK/2030", resTahun.NomorSurat)
+	require.Equal(t, 2026, resTahun.TahunSurat)
 
-	// Edit tidak mengubah nomor urut; nomor lengkap dihitung ulang dari klasifikasi/tahun.
+	// Edit draft tidak mengubah nomor; klasifikasi tetap dapat diubah.
 	reqEdit := sptRequestContoh()
 	reqEdit.KodeKlasifikasiSPT = ptrStrService("900.1")
 	reqEdit.Perihal = "Koordinasi Revisi"
 	edited, err := svc.Update(ctx, first.ID, reqEdit, actor)
 	require.NoError(t, err)
-	require.Equal(t, "000.1.2.3/1000/DISPENDIK/2026", first.NomorSurat)
-	require.Equal(t, 1000, *edited.NomorUrut)
-	require.Equal(t, "900.1/1000/DISPENDIK/2026", edited.NomorSurat)
+	require.Nil(t, edited.NomorUrut)
 	require.Equal(t, "900.1", edited.KodeKlasifikasiSPT)
-	require.False(t, repo.lastCreate.AutoNomor)
 
-	// Next-nomor tetap memakai klasifikasi default pengaturan instansi.
+	// Next-nomor memakai format 4 digit dan tahun dari tanggal.
 	next, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 0)
 	require.NoError(t, err)
 	require.Equal(t, 2027, next.Tahun)
-	require.Contains(t, next.NomorSurat, "/DISPENDIK/2027")
+	require.Equal(t, "1000", next.NomorUrutFormatted)
+	require.Contains(t, next.NomorSurat, "/1000/")
 	nextDenganTahun, err := svc.NextNomor(ctx, time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC), 2030)
 	require.NoError(t, err)
-	require.Equal(t, 2030, nextDenganTahun.Tahun)
-	require.Contains(t, nextDenganTahun.NomorSurat, "/DISPENDIK/2030")
+	require.Equal(t, 2027, nextDenganTahun.Tahun)
 }
 
 func TestSuratTugasService_UntukMultiPoin(t *testing.T) {
@@ -586,34 +581,30 @@ func TestSuratTugasService_RBACAccessAndExportFilter(t *testing.T) {
 	// List selalu di-scope ke pegawai terkait untuk role pegawai.
 	_, err = svc.List(ctx, repository.SuratTugasFilter{}, 1, 10, pegawaiSendiri)
 	require.NoError(t, err)
-	require.NotNil(t, repo.lastFilter.PegawaiID)
-	require.Equal(t, 11, *repo.lastFilter.PegawaiID)
+	require.Equal(t, 11, repo.lastFilter.VisiblePegawaiID)
+	require.Equal(t, 2, repo.lastFilter.VisibleUserID)
 
 	_, err = svc.List(ctx, repository.SuratTugasFilter{}, 1, 10, pegawaiLain)
 	require.NoError(t, err)
-	require.Equal(t, 12, *repo.lastFilter.PegawaiID)
+	require.Equal(t, 12, repo.lastFilter.VisiblePegawaiID)
 
-	// Semua mutasi ditolak untuk pegawai.
+	// Pegawai boleh membuat draft, tetapi bukan mengubah/menghapus dokumen milik orang lain.
 	_, err = svc.Create(ctx, req, pegawaiSendiri)
-	require.ErrorIs(t, err, apperror.ErrForbidden)
+	require.NoError(t, err)
 	_, err = svc.Update(ctx, created.ID, req, pegawaiSendiri)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 	err = svc.Delete(ctx, created.ID, pegawaiSendiri)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 	_, err = svc.NextNomor(ctx, time.Now(), 0)
-	require.NoError(t, err) // NextNomor tidak menerima actor; dijaga di handler.
-
-	// Export role pegawai juga dibatasi peserta.
-	_, _, err = svc.Export(ctx, repository.SuratTugasFilter{Tahun: ptrIntService(2026)}, pegawaiSendiri)
 	require.NoError(t, err)
-	require.NotNil(t, repo.lastExport.PegawaiID)
-	require.Equal(t, 11, *repo.lastExport.PegawaiID)
-	require.NotNil(t, repo.lastExport.Tahun)
-	require.Equal(t, 2026, *repo.lastExport.Tahun)
 
-	// Pegawai tanpa relasi pegawai_id ditolak.
-	_, err = svc.List(ctx, repository.SuratTugasFilter{}, 1, 10, SuratTugasActor{UserID: 4, Role: "pegawai"})
+	// Export penuh ditolak untuk pegawai.
+	_, _, err = svc.Export(ctx, repository.SuratTugasFilter{Tahun: ptrIntService(2026)}, pegawaiSendiri)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
+
+	// Pegawai tanpa relasi pegawai_id tetap dapat melihat daftar kosong sesuai kepemilikan.
+	_, err = svc.List(ctx, repository.SuratTugasFilter{}, 1, 10, SuratTugasActor{UserID: 4, Role: "pegawai"})
+	require.NoError(t, err)
 }
 
 func ptrIntService(v int) *int       { return &v }
@@ -634,7 +625,7 @@ func TestSuratTugasService_CetakWordDanPDF(t *testing.T) {
 
 	docx, filename, err := svc.Cetak(ctx, created.ID, "docx", actor)
 	require.NoError(t, err)
-	require.Equal(t, "surat_perintah_tugas_1000.docx", filename)
+	require.Equal(t, "surat_perintah_tugas_1.docx", filename)
 	zr, err := zip.NewReader(bytes.NewReader(docx.Bytes()), int64(docx.Len()))
 	require.NoError(t, err)
 	var xml string
@@ -656,9 +647,9 @@ func TestSuratTugasService_CetakWordDanPDF(t *testing.T) {
 	pdf, pdfName, err := svc.Cetak(ctx, created.ID, "pdf", actor)
 	require.NoError(t, err)
 	require.True(t, conv.called)
-	require.Equal(t, "surat_perintah_tugas_1000.docx", conv.filename)
+	require.Equal(t, "surat_perintah_tugas_1.docx", conv.filename)
 	require.NotEmpty(t, conv.docx)
-	require.Equal(t, "surat_perintah_tugas_1000.pdf", pdfName)
+	require.Equal(t, "surat_perintah_tugas_1.pdf", pdfName)
 	require.Equal(t, "%PDF-1.7\n", pdf.String())
 
 	conv.err = errors.New("gotenberg down")
@@ -710,7 +701,7 @@ func TestSuratTugasService_ExportExcel(t *testing.T) {
 
 	f, filename, err := svc.Export(ctx, repository.SuratTugasFilter{}, actor)
 	require.NoError(t, err)
-	require.Equal(t, "SPT_semua.xlsx", filename)
+	require.Equal(t, "SPT_2027.xlsx", filename)
 	require.NotNil(t, f)
 	require.Len(t, f.GetSheetList(), 12)
 	rows, err := f.GetRows("Oktober")

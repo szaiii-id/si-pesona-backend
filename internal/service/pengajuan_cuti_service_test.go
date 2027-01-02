@@ -858,593 +858,112 @@ func TestPengajuanCutiService_GetAll(t *testing.T) {
 // ==========================================================================
 // TEST — Create
 // ==========================================================================
-func TestPengajuanCutiService_Create(t *testing.T) {
+func TestPengajuanCutiService_CreateDraftDanUpdate(t *testing.T) {
 	ctx := context.Background()
 	const createdBy = 7
 
-	t.Run("Happy Path - Auto-create kuota baru", func(t *testing.T) {
+	setup := func() (*MockPengajuanCutiRepoForService, *MockPegawaiRepoForPengajuan, *MockJenisCutiRepoForPengajuan, *MockKuotaCutiRepoForPengajuan, *MockUserRepoForPengajuan, service.PengajuanCutiService) {
 		mockRepo := new(MockPengajuanCutiRepoForService)
 		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
 		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
 		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
 		mockUserRepo := new(MockUserRepoForPengajuan)
+		svc := service.NewPengajuanCutiService(mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo)
+		return mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo, svc
+	}
 
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
+	t.Run("Create draft tanpa nomor dan tanpa potong kuota", func(t *testing.T) {
+		mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, _, svc := setup()
 		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      10,
-			JenisCutiID:    5,
-			Alasan:         "Keperluan keluarga",
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-07",
-			TanggalSurat:   "2026-01-03",
+			PegawaiID: 10, JenisCutiID: 5, Alasan: "Keperluan keluarga",
+			TanggalMulai: "2026-01-05", TanggalSelesai: "2026-01-07", TanggalSurat: "2026-01-03",
 		}
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{
-			ID: 10, Nama: "Budi", NIP: "123",
-		}, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "TAHUNAN", Nama: "Cuti Tahunan",
-		}, nil).Once()
-
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-07", 0).Return(0, nil).Once()
-
-		// Kuota 2026 BELUM ADA → auto-create
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(nil, pgx.ErrNoRows).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Once()
-
-		mockJenisRepo.On("FindKuotaByJenisCutiID", ctx, 5).Return([]*entity.JenisCutiKuota{
-			{KategoriPegawai: "PNS", KuotaDefault: 12},
-		}, nil).Maybe()
-
-		mockKuotaRepo.On("CreateBatch", ctx, mock.MatchedBy(func(list []*entity.KuotaCuti) bool {
-			return len(list) == 1 &&
-				list[0].PegawaiID == 10 &&
-				list[0].JenisCutiID == 5 &&
-				list[0].Tahun == 2026 &&
-				list[0].KuotaAwal == 12 &&
-				list[0].Terpakai == 0
-		})).Return(nil).Once()
-
-		// Ambil ulang kuota setelah create
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(&entity.KuotaCuti{
-			ID: 100, PegawaiID: 10, JenisCutiID: 5, Tahun: 2026,
-			KuotaAwal: 12, CarryOverN1: 0, CarryOverN2: 0, Terpakai: 0,
-		}, nil).Once()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Once()
-		mockJenisRepo.On("FindKuotaByJenisCutiID", ctx, 5).Return([]*entity.JenisCutiKuota{
-			{KategoriPegawai: "PNS", KuotaDefault: 12, ButuhMasaKerjaMin: 0},
-		}, nil).Maybe()
-
+		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10, Nama: "Budi", NIP: "123"}, nil).Once()
+		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN", Nama: "Cuti Tahunan"}, nil).Maybe()
 		mockRepo.On("Create", ctx, mock.MatchedBy(func(p *entity.PengajuanCuti) bool {
-			return p.PegawaiID == 10 &&
-				p.JenisCutiID == 5 &&
-				p.JumlahHariKerja == 3 &&
-				p.SisaN == 9 &&
-				p.SisaNRumus == "12 + 0 + 0 - 3 = 9"
+			return p.PegawaiID == 10 && p.Status == "draft" && p.JumlahHariKerja == 3 &&
+				p.NomorSuratID == nil && p.NomorSuratKeluar == "" && p.TahunSurat == 2026
 		}), mock.Anything).Return(nil).Once()
-
-		mockKuotaRepo.On("IncrementTerpakai", ctx, 10, 5, 2026, 3).Return(nil).Once()
-
 		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
 			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 3,
 			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
 			TanggalSelesai: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
 			TanggalSurat:   time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC),
-			SisaN:          9, SisaNRumus: "12 + 0 + 0 - 3 = 9",
-			Status: "aktif",
+			TahunSurat:     2026, Status: "draft",
 		}, nil).Once()
-
 		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10, Nama: "Budi"}, nil)
 		mockPegawaiRepo.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{ID: 10}, nil)
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil)
 		mockRepo.On("FindLiburByPengajuanID", ctx, 1).Return([]*entity.PengajuanCutiLibur{}, nil)
 
 		res, err := svc.Create(ctx, req, createdBy)
-
 		require.NoError(t, err)
 		require.NotNil(t, res)
-		assert.Equal(t, 9, res.SisaN)
-		assert.Equal(t, "12 + 0 + 0 - 3 = 9", res.SisaNRumus)
+		assert.Equal(t, "draft", res.Status)
+		assert.Empty(t, res.NomorSuratKeluar)
+		mockKuotaRepo.AssertNotCalled(t, "IncrementTerpakai", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		mockRepo.AssertNotCalled(t, "CountOverlap", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
 
 	t.Run("Negative Path - Tanggal selesai sebelum mulai", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      10,
-			JenisCutiID:    5,
-			TanggalMulai:   "2026-01-10",
-			TanggalSelesai: "2026-01-05",
-			TanggalSurat:   "2026-01-03",
-		}
-
-		res, err := svc.Create(ctx, req, createdBy)
-
+		_, _, _, _, _, svc := setup()
+		res, err := svc.Create(ctx, &dto.CreatePengajuanCutiRequest{
+			PegawaiID: 10, JenisCutiID: 5, TanggalMulai: "2026-01-10", TanggalSelesai: "2026-01-05", TanggalSurat: "2026-01-03",
+		}, createdBy)
 		assert.ErrorIs(t, err, apperror.ErrInvalidInput)
 		assert.Nil(t, res)
-		mockRepo.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 	})
 
-	t.Run("Negative Path - Pegawai tidak ditemukan", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      999,
-			JenisCutiID:    5,
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-07",
-			TanggalSurat:   "2026-01-03",
-		}
-
-		mockPegawaiRepo.On("FindByID", ctx, 999).Return(nil, pgx.ErrNoRows).Once()
-
-		res, err := svc.Create(ctx, req, createdBy)
-
-		assert.ErrorIs(t, err, apperror.ErrNotFound)
-		assert.Nil(t, res)
-	})
-
-	t.Run("Negative Path - Jenis cuti tidak ditemukan", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      10,
-			JenisCutiID:    999,
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-07",
-			TanggalSurat:   "2026-01-03",
-		}
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil).Once()
-		mockJenisRepo.On("FindByID", ctx, 999).Return(nil, pgx.ErrNoRows).Once()
-
-		res, err := svc.Create(ctx, req, createdBy)
-
-		assert.ErrorIs(t, err, apperror.ErrNotFound)
-		assert.Nil(t, res)
-	})
-
-	t.Run("Negative Path - Overlap cuti", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      10,
-			JenisCutiID:    5,
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-07",
-			TanggalSurat:   "2026-01-03",
-		}
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil).Once()
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil).Once()
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-07", 0).Return(1, nil).Once()
-
-		res, err := svc.Create(ctx, req, createdBy)
-
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "bertabrakan")
-		assert.Nil(t, res)
-	})
-
-	t.Run("Negative Path - Kuota tidak cukup", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		req := &dto.CreatePengajuanCutiRequest{
-			PegawaiID:      10,
-			JenisCutiID:    5,
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-15",
-			TanggalSurat:   "2026-01-03",
-		}
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil).Once()
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil).Once()
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-15", 0).Return(0, nil).Once()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(&entity.KuotaCuti{
-			ID: 100, PegawaiID: 10, JenisCutiID: 5, Tahun: 2026,
-			KuotaAwal: 12, CarryOverN1: 0, CarryOverN2: 0, Terpakai: 10,
-		}, nil).Once()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Once()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Once()
-
-		res, err := svc.Create(ctx, req, createdBy)
-
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "kuota tidak cukup")
-		assert.Nil(t, res)
-	})
-}
-
-// ==========================================================================
-// TEST — Update
-// ==========================================================================
-func TestPengajuanCutiService_Update(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("Happy Path - Edit 5 hari → 7 hari", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
+	t.Run("Update draft mempertahankan status draft dan mengikuti tahun tanggal surat", func(t *testing.T) {
+		mockRepo, mockPegawaiRepo, mockJenisRepo, _, _, svc := setup()
 		existing := &entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-			JumlahHariKerja: 5,
-			TanggalMulai:    time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai:  time.Date(2026, 1, 9, 0, 0, 0, 0, time.UTC),
-			Status:          "aktif",
-		}
-
-		mockRepo.On("FindByID", ctx, 1).Return(existing, nil).Once()
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-13", 1).Return(0, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "TAHUNAN",
-		}, nil).Maybe()
-
-		mockKuotaRepo.On("IncrementTerpakai", ctx, 10, 5, 2026, 2).Return(nil).Once()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(&entity.KuotaCuti{
-			KuotaAwal: 12, Terpakai: 7,
-		}, nil).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Maybe()
-
-		mockRepo.On("Update", ctx, mock.MatchedBy(func(p *entity.PengajuanCuti) bool {
-			return p.JumlahHariKerja == 7
-		}), mock.Anything).Return(nil).Once()
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-			JumlahHariKerja: 7,
-			TanggalMulai:    time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai:  time.Date(2026, 1, 13, 0, 0, 0, 0, time.UTC),
-			TanggalSurat:    time.Now(),
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockPegawaiRepo.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{ID: 10}, nil)
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil)
-		mockRepo.On("FindLiburByPengajuanID", ctx, 1).Return([]*entity.PengajuanCutiLibur{}, nil)
-
-		res, err := svc.Update(ctx, 1, &dto.UpdatePengajuanCutiRequest{
-			JenisCutiID:    5,
-			Alasan:         "Updated",
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-13",
-			TanggalSurat:   "2026-01-03",
-		})
-
-		require.NoError(t, err)
-		require.NotNil(t, res)
-		assert.Equal(t, 7, res.JumlahHariKerja)
-	})
-
-	t.Run("Happy Path - Edit 7 hari → 5 hari", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		existing := &entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5,
-			JumlahHariKerja: 7,
-			TanggalMulai:    time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai:  time.Date(2026, 1, 13, 0, 0, 0, 0, time.UTC),
-			Status:          "aktif",
-		}
-
-		mockRepo.On("FindByID", ctx, 1).Return(existing, nil).Once()
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-09", 1).Return(0, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil).Maybe()
-
-		mockKuotaRepo.On("DecrementTerpakai", ctx, 10, 5, 2026, 2).Return(nil).Once()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(&entity.KuotaCuti{
-			KuotaAwal: 12, Terpakai: 5,
-		}, nil).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Maybe()
-
-		mockRepo.On("Update", ctx, mock.Anything, mock.Anything).Return(nil).Once()
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 5,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai: time.Date(2026, 1, 9, 0, 0, 0, 0, time.UTC),
-			TanggalSurat:   time.Now(),
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockPegawaiRepo.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{ID: 10}, nil)
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil)
-		mockRepo.On("FindLiburByPengajuanID", ctx, 1).Return([]*entity.PengajuanCutiLibur{}, nil)
-
-		res, err := svc.Update(ctx, 1, &dto.UpdatePengajuanCutiRequest{
-			JenisCutiID:    5,
-			Alasan:         "Updated",
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-09",
-			TanggalSurat:   "2026-01-03",
-		})
-
-		require.NoError(t, err)
-		assert.Equal(t, 5, res.JumlahHariKerja)
-	})
-
-	t.Run("Happy Path - Jumlah hari sama", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		existing := &entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 5,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai: time.Date(2026, 1, 9, 0, 0, 0, 0, time.UTC),
-		}
-
-		mockRepo.On("FindByID", ctx, 1).Return(existing, nil).Once()
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-05", "2026-01-09", 1).Return(0, nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil).Maybe()
-
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2026).Return(&entity.KuotaCuti{
-			KuotaAwal: 12, Terpakai: 5,
-		}, nil).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2025).Return(nil, pgx.ErrNoRows).Maybe()
-		mockKuotaRepo.On("FindByPegawaiJenisTahun", ctx, 10, 5, 2024).Return(nil, pgx.ErrNoRows).Maybe()
-
-		mockRepo.On("Update", ctx, mock.Anything, mock.Anything).Return(nil).Once()
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 5,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-			TanggalSelesai: time.Date(2026, 1, 9, 0, 0, 0, 0, time.UTC),
-			TanggalSurat:   time.Now(),
-		}, nil).Once()
-
-		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10}, nil)
-		mockPegawaiRepo.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{ID: 10}, nil)
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil)
-		mockRepo.On("FindLiburByPengajuanID", ctx, 1).Return([]*entity.PengajuanCutiLibur{}, nil)
-
-		_, err := svc.Update(ctx, 1, &dto.UpdatePengajuanCutiRequest{
-			JenisCutiID:    5,
-			Alasan:         "Updated",
-			TanggalMulai:   "2026-01-05",
-			TanggalSelesai: "2026-01-09",
-			TanggalSurat:   "2026-01-03",
-		})
-
-		require.NoError(t, err)
-
-		// Increment/Decrement TIDAK dipanggil
-		mockKuotaRepo.AssertNotCalled(t, "IncrementTerpakai",
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-		mockKuotaRepo.AssertNotCalled(t, "DecrementTerpakai",
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("Negative Path - Not Found", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		mockRepo.On("FindByID", ctx, 999).Return(nil, pgx.ErrNoRows).Once()
-
-		res, err := svc.Update(ctx, 999, &dto.UpdatePengajuanCutiRequest{})
-
-		assert.ErrorIs(t, err, apperror.ErrNotFound)
-		assert.Nil(t, res)
-		mockRepo.AssertNotCalled(t, "Update", mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("Negative Path - Overlap setelah update", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 3,
-			TanggalMulai:   time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
+			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 3, Status: "draft",
+			Alasan: "Lama", TanggalMulai: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
 			TanggalSelesai: time.Date(2026, 1, 7, 0, 0, 0, 0, time.UTC),
-		}, nil).Once()
-
-		mockRepo.On("CountOverlap", ctx, 10, "2026-01-15", "2026-01-17", 1).Return(1, nil).Once()
+			TanggalSurat:   time.Date(2026, 1, 3, 0, 0, 0, 0, time.UTC), TahunSurat: 2026,
+		}
+		mockRepo.On("FindByID", ctx, 1).Return(existing, nil).Twice()
+		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{ID: 5, Kode: "TAHUNAN"}, nil).Maybe()
+		mockRepo.On("Update", ctx, mock.MatchedBy(func(p *entity.PengajuanCuti) bool {
+			return p.Status == "draft" && p.TahunSurat == 2026 && p.NomorSuratID == nil
+		}), mock.Anything).Return(nil).Once()
+		mockPegawaiRepo.On("FindByID", ctx, 10).Return(&entity.Pegawai{ID: 10, Nama: "Budi"}, nil)
+		mockPegawaiRepo.On("FindPegawaiLengkap", ctx, 10).Return(&entity.PegawaiLengkap{ID: 10}, nil)
+		mockRepo.On("FindLiburByPengajuanID", ctx, 1).Return([]*entity.PengajuanCutiLibur{}, nil)
 
 		res, err := svc.Update(ctx, 1, &dto.UpdatePengajuanCutiRequest{
-			JenisCutiID:    5,
-			TanggalMulai:   "2026-01-15",
-			TanggalSelesai: "2026-01-17",
-			TanggalSurat:   "2026-01-03",
+			JenisCutiID: 5, Alasan: "Updated", TanggalMulai: "2026-01-05",
+			TanggalSelesai: "2026-01-07", AlamatSelamaCuti: "Jl. Contoh",
+			TeleponSelamaCuti: "081234567890", TanggalSurat: "2026-01-03",
 		})
-
-		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "bertabrakan")
-		assert.Nil(t, res)
+		require.NoError(t, err)
+		assert.Equal(t, "draft", res.Status)
+		assert.Equal(t, 2026, res.TahunSurat)
 	})
 }
 
-// ==========================================================================
-// TEST — Delete
-// ==========================================================================
-func TestPengajuanCutiService_Delete(t *testing.T) {
+func TestPengajuanCutiService_DeleteDraft(t *testing.T) {
 	ctx := context.Background()
-
-	t.Run("Happy Path - Delete + DecrementTerpakai", func(t *testing.T) {
+	newSvc := func() (*MockPengajuanCutiRepoForService, service.PengajuanCutiService) {
 		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 3,
-			TanggalMulai: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-		}, nil).Once()
-
+		svc := service.NewPengajuanCutiService(mockRepo, new(MockPegawaiRepoForPengajuan), new(MockJenisCutiRepoForPengajuan), new(MockKuotaCutiRepoForPengajuan), new(MockUserRepoForPengajuan))
+		return mockRepo, svc
+	}
+	t.Run("Draft dapat dihapus", func(t *testing.T) {
+		mockRepo, svc := newSvc()
+		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{ID: 1, Status: "draft"}, nil).Once()
 		mockRepo.On("SoftDelete", ctx, 1, 7).Return(nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "TAHUNAN",
-		}, nil).Once()
-
-		mockKuotaRepo.On("DecrementTerpakai", ctx, 10, 5, 2026, 3).Return(nil).Once()
-
-		err := svc.Delete(ctx, 1, 7)
-
-		require.NoError(t, err)
+		require.NoError(t, svc.Delete(ctx, 1, 7))
 	})
-
-	t.Run("Negative Path - Not Found", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
+	t.Run("Cuti aktif tidak dapat dihapus", func(t *testing.T) {
+		mockRepo, svc := newSvc()
+		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{ID: 1, Status: "aktif"}, nil).Once()
+		err := svc.Delete(ctx, 1, 7)
+		require.Error(t, err)
+		mockRepo.AssertNotCalled(t, "SoftDelete", mock.Anything, mock.Anything, mock.Anything)
+	})
+	t.Run("Not found", func(t *testing.T) {
+		mockRepo, svc := newSvc()
 		mockRepo.On("FindByID", ctx, 999).Return(nil, pgx.ErrNoRows).Once()
-
-		err := svc.Delete(ctx, 999, 7)
-
-		assert.ErrorIs(t, err, apperror.ErrNotFound)
-		mockRepo.AssertNotCalled(t, "SoftDelete",
-			mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("Happy Path - Cuti SAKIT tidak decrement terpakai", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{
-			ID: 1, PegawaiID: 10, JenisCutiID: 5, JumlahHariKerja: 3,
-			TanggalMulai: time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC),
-		}, nil).Once()
-
-		mockRepo.On("SoftDelete", ctx, 1, 7).Return(nil).Once()
-
-		mockJenisRepo.On("FindByID", ctx, 5).Return(&entity.JenisCuti{
-			ID: 5, Kode: "SAKIT",
-		}, nil).Once()
-
-		err := svc.Delete(ctx, 1, 7)
-
-		require.NoError(t, err)
-		mockKuotaRepo.AssertNotCalled(t, "DecrementTerpakai",
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-	})
-
-	t.Run("Negative Path - Error SoftDelete", func(t *testing.T) {
-		mockRepo := new(MockPengajuanCutiRepoForService)
-		mockPegawaiRepo := new(MockPegawaiRepoForPengajuan)
-		mockJenisRepo := new(MockJenisCutiRepoForPengajuan)
-		mockKuotaRepo := new(MockKuotaCutiRepoForPengajuan)
-		mockUserRepo := new(MockUserRepoForPengajuan)
-
-		svc := service.NewPengajuanCutiService(
-			mockRepo, mockPegawaiRepo, mockJenisRepo, mockKuotaRepo, mockUserRepo,
-		)
-
-		mockRepo.On("FindByID", ctx, 1).Return(&entity.PengajuanCuti{ID: 1}, nil).Once()
-
-		dbErr := errors.New("db down")
-		mockRepo.On("SoftDelete", ctx, 1, 7).Return(dbErr).Once()
-
-		err := svc.Delete(ctx, 1, 7)
-
-		assert.ErrorIs(t, err, dbErr)
+		assert.ErrorIs(t, svc.Delete(ctx, 999, 7), apperror.ErrNotFound)
 	})
 }

@@ -122,6 +122,7 @@ func TestSppdService_GenerateFromSptUrutanDanWarningsNonBlocking(t *testing.T) {
 	pid11, pid12 := 11, 12
 	sptRepo.items[99] = &entity.SuratTugas{
 		ID:             99,
+		Status:         "terbit",
 		TahunSurat:     2026,
 		TanggalSurat:   time.Date(2026, 10, 2, 0, 0, 0, 0, time.UTC),
 		Perihal:        "Koordinasi Sertifikasi",
@@ -184,7 +185,7 @@ func TestSppdService_ErrorMappingDanRBAC(t *testing.T) {
 	adminActor := SppdActor{UserID: 1, Role: "admin"}
 
 	_, err := svc.List(ctx, repository.SppdFilter{}, 1, 10, pegawaiActor)
-	require.ErrorIs(t, err, apperror.ErrForbidden)
+	require.NoError(t, err)
 	_, err = svc.List(ctx, repository.SppdFilter{}, 1, 10, pimpinanActor)
 	require.NoError(t, err)
 	_, err = svc.GetByID(ctx, 999, pimpinanActor)
@@ -199,7 +200,7 @@ func TestSppdService_ErrorMappingDanRBAC(t *testing.T) {
 	_, err = svc.Create(ctx, req, pimpinanActor)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 	_, err = svc.Create(ctx, req, pegawaiActor)
-	require.ErrorIs(t, err, apperror.ErrForbidden)
+	require.NoError(t, err)
 
 	created, err := svc.Create(ctx, req, adminActor)
 	require.NoError(t, err)
@@ -209,7 +210,7 @@ func TestSppdService_ErrorMappingDanRBAC(t *testing.T) {
 	require.Contains(t, *created.PegawaiPangkatGolongan, "III/a")
 	require.NotContains(t, *created.PegawaiPangkatGolongan, "  /")
 	require.ErrorIs(t, svc.Delete(ctx, created.ID, pimpinanActor), apperror.ErrForbidden)
-	_, err = svc.Publish(ctx, created.ID, pimpinanActor)
+	_, err = svc.Publish(ctx, created.ID, nil, pimpinanActor)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
 }
 
@@ -283,7 +284,7 @@ func TestSppdService_ExportExcelNamaPanggilanDanKeterangan(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{
-		"05/01/2027", "7", "Koordinasi Data Pariwisata", "Banjarbaru",
+		"05/01/2027", "0007", "Koordinasi Data Pariwisata", "Banjarbaru",
 		"7-8 Januari 2027", "Kiki", "Tanwiriah (SEK)",
 	}, byPerihal["Koordinasi Data Pariwisata"])
 	require.NotContains(t, strings.Join(byPerihal["Koordinasi Data Pariwisata"], "|"), "teks lama")
@@ -319,10 +320,10 @@ func TestSppdService_DokumenLembarDanNamaFile(t *testing.T) {
 		lembar   string
 		wantFile string
 	}{
-		{"", "sppd_7.docx"},
-		{"1", "sppd_7.docx"},
-		{"2", "sppd_7-lembar-2.docx"},
-		{"all", "sppd_7-lengkap.docx"},
+		{"", "sppd_0007.docx"},
+		{"1", "sppd_0007.docx"},
+		{"2", "sppd_0007-lembar-2.docx"},
+		{"all", "sppd_0007-lengkap.docx"},
 	}
 	for _, tc := range cases {
 		buf, filename, err := svc.Dokumen(ctx, 1, "docx", tc.lembar, admin)
@@ -333,13 +334,51 @@ func TestSppdService_DokumenLembarDanNamaFile(t *testing.T) {
 
 	buf, filename, err := svc.Dokumen(ctx, 1, "pdf", "all", admin)
 	require.NoError(t, err)
-	require.Equal(t, "sppd_7-lengkap.pdf", filename)
+	require.Equal(t, "sppd_0007-lengkap.pdf", filename)
 	require.Contains(t, buf.String(), "%PDF")
 	require.True(t, conv.called)
-	require.Equal(t, "sppd_7-lengkap.docx", conv.filename)
+	require.Equal(t, "sppd_0007-lengkap.docx", conv.filename)
 
 	_, _, err = svc.Dokumen(ctx, 1, "pdf", "foo", admin)
 	require.ErrorIs(t, err, apperror.ErrInvalidInput)
 	_, _, err = svc.Dokumen(ctx, 1, "docx", "2", pegawai)
 	require.ErrorIs(t, err, apperror.ErrForbidden)
+}
+
+func TestSppdService_UpdatePascaTerbitMengunciKodeKlasifikasi(t *testing.T) {
+	ctx := context.Background()
+	repo := newFakeSppdRepo()
+	tgl, _ := parseTanggalWajib("2026-10-02", "tanggal_dikeluarkan")
+	repo.items[1] = &entity.Sppd{
+		ID:                 1,
+		PegawaiID:          11,
+		Status:             "terbit",
+		TahunSurat:         2026,
+		TanggalDikeluarkan: tgl,
+		TanggalBerangkat:   tgl.AddDate(0, 0, 6),
+		TanggalKembali:     tgl.AddDate(0, 0, 8),
+		KodeKlasifikasi:    "800",
+		NomorLengkap:       "800/0001/DIS/2026",
+		Perihal:            "Lama",
+	}
+	pegawai, _ := sptPegawaiContoh()
+	svc := NewSppdService(repo, newFakeSuratTugasRepo(), pegawai, &fakeInstansiSPT{instansi: sptInstansiContoh()})
+	actor := SppdActor{UserID: 1, Role: "admin"}
+	req := &dto.SppdRequest{
+		PegawaiID:          11,
+		KodeKlasifikasi:    "999",
+		TanggalDikeluarkan: "2026-10-02",
+		TanggalBerangkat:   "2026-10-08",
+		TanggalKembali:     "2026-10-10",
+	}
+	_, err := svc.Update(ctx, 1, req, actor)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "kode klasifikasi terkunci")
+
+	req.KodeKlasifikasi = "800"
+	req.Perihal = "Perbaikan typo"
+	updated, err := svc.Update(ctx, 1, req, actor)
+	require.NoError(t, err)
+	require.Equal(t, "800/0001/DIS/2026", updated.NomorLengkap)
+	require.Equal(t, "Perbaikan typo", updated.Perihal)
 }

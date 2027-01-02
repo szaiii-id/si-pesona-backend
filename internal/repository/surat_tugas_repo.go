@@ -6,19 +6,25 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"si-pesona-backend/internal/entity"
+	"si-pesona-backend/internal/utils/nomorurut"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type SuratTugasFilter struct {
-	Tahun     *int
-	Search    string
-	PegawaiID *int
-	Limit     int
-	Offset    int
+	Tahun            *int
+	Search           string
+	PegawaiID        *int
+	IncludeBatal     bool
+	IncludeDraft     bool
+	VisibleUserID    int
+	VisiblePegawaiID int
+	Limit            int
+	Offset           int
 }
 
 type SuratTugasCreateOptions struct {
@@ -52,6 +58,11 @@ const suratTugasSelect = `
 	SELECT
 		s.id,
 		s.nomor_surat_id,
+		COALESCE(s.status, 'draft'),
+		COALESCE(s.alasan_batal, ''),
+		COALESCE(s.alasan_audit, ''),
+		s.submitted_at, s.submitted_by, COALESCE(s.catatan_revisi, ''),
+		s.published_at, s.published_by,
 		s.tahun_surat,
 		COALESCE(s.kode_klasifikasi_spt, ''),
 		s.nomor_urut,
@@ -91,6 +102,11 @@ func scanSuratTugas(row pgx.Row) (*entity.SuratTugas, error) {
 	err := row.Scan(
 		&st.ID,
 		&st.NomorSuratID,
+		&st.Status,
+		&st.AlasanBatal,
+		&st.AlasanAudit,
+		&st.SubmittedAt, &st.SubmittedBy, &st.CatatanRevisi,
+		&st.PublishedAt, &st.PublishedBy,
 		&st.TahunSurat,
 		&st.KodeKlasifikasiSPT,
 		&st.NomorUrut,
@@ -171,6 +187,22 @@ func buildSuratTugasWhere(filter SuratTugasFilter) (string, []any) {
 			idx,
 		))
 	}
+	if filter.VisibleUserID > 0 || filter.VisiblePegawaiID > 0 {
+		args = append(args, filter.VisibleUserID, filter.VisiblePegawaiID)
+		u, p := len(args)-1, len(args)
+		where = append(where, fmt.Sprintf(`(
+			s.created_by = $%d OR s.pengaju_pegawai_id = $%d OR EXISTS (
+				SELECT 1 FROM surat_tugas_peserta vp
+				WHERE vp.surat_tugas_id = s.id AND vp.pegawai_id = $%d
+			)
+		)`, u, p, p))
+	}
+	if !filter.IncludeDraft {
+		where = append(where, "s.status <> 'draft'")
+	}
+	if !filter.IncludeBatal {
+		where = append(where, "s.status <> 'batal'")
+	}
 	if search := strings.TrimSpace(filter.Search); search != "" {
 		args = append(args, "%"+escapeLike(search)+"%")
 		idx := len(args)
@@ -196,7 +228,7 @@ func (r *suratTugasRepository) NextNomorUrut(ctx context.Context, tahun, nomorAw
 	}
 	jenis, err := findJenisSuratTx(ctx, r.db, "spt")
 	if err == nil {
-		return peekNextNomor(ctx, r.db, jenis.ID, tahun, "", effectiveNomorAwal(jenis, nomorAwal))
+		return peekNextNomor(ctx, r.db, jenis.ID, tahun, effectiveNomorAwal(jenis, nomorAwal))
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return 0, err
@@ -262,14 +294,6 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var plan *sptNomorPlan
-	if opts.AutoNomor {
-		var err error
-		plan, err = allocateNomorSptTx(ctx, tx, surat, opts)
-		if err != nil {
-			return err
-		}
-	}
 	dasarRaw, err := marshalStringArray(surat.Dasar)
 	if err != nil {
 		return err
@@ -282,19 +306,39 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 	if err != nil {
 		return err
 	}
+	var plan *sptNomorPlan
+	if opts.AutoNomor {
+		var err error
+		plan, err = allocateNomorSptTx(ctx, tx, surat, opts)
+		if err != nil {
+			return err
+		}
+	}
+	status := strings.TrimSpace(surat.Status)
+	if status == "" {
+		if surat.NomorUrut != nil || (surat.NomorSurat != nil && strings.TrimSpace(*surat.NomorSurat) != "") {
+			status = "terbit"
+		} else {
+			status = "draft"
+		}
+	}
+	if opts.AutoNomor {
+		status = "terbit"
+	}
+	surat.Status = status
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO surat_tugas (
 			tahun_surat, kode_klasifikasi_spt, nomor_urut, nomor_surat, tanggal_surat, perihal, dasar, untuk, untuk_items,
 			tujuan_daerah, tempat_tujuan, tanggal_mulai, tanggal_selesai,
 			pengaju_pegawai_id, pengaju_nama, pengaju_nip,
 			ditetapkan_di, penandatangan_label, penandatangan_nama, penandatangan_pangkat,
-			penandatangan_nip, paraf_hierarki, created_by, updated_by
+			penandatangan_nip, paraf_hierarki, status, alasan_audit, created_by, updated_by
 		) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9,
 			$10, $11, $12, $13,
 			$14, $15, $16,
 			$17, $18, $19, $20,
-			$21, $22, $23, $23
+			$21, $22, $23, NULLIF(BTRIM($24), ''), $25, $25
 		)
 		RETURNING id, created_at, updated_at
 	`,
@@ -303,7 +347,7 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 		surat.TanggalSelesai, surat.PengajuPegawaiID, surat.PengajuNama, surat.PengajuNIP,
 		surat.DitetapkanDi, surat.PenandatanganLabel,
 		surat.PenandatanganNama, surat.PenandatanganPangkat, surat.PenandatanganNIP, parafRaw,
-		surat.CreatedBy,
+		surat.Status, surat.AlasanAudit, surat.CreatedBy,
 	).Scan(&surat.ID, &surat.CreatedAt, &surat.UpdatedAt); err != nil {
 		return err
 	}
@@ -319,20 +363,13 @@ func (r *suratTugasRepository) Create(ctx context.Context, surat *entity.SuratTu
 }
 
 func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTugas, opts SuratTugasCreateOptions) error {
+	_ = opts
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var plan *sptNomorPlan
-	if opts.AutoNomor {
-		var err error
-		plan, err = allocateNomorSptTx(ctx, tx, surat, opts)
-		if err != nil {
-			return err
-		}
-	}
 	dasarRaw, err := marshalStringArray(surat.Dasar)
 	if err != nil {
 		return err
@@ -345,40 +382,50 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 	if err != nil {
 		return err
 	}
+	var existingStatus string
+	var submittedAt *time.Time
+	if err := tx.QueryRow(ctx, `SELECT status, submitted_at FROM surat_tugas WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, surat.ID).Scan(&existingStatus, &submittedAt); err != nil {
+		return err
+	}
+	if submittedAt != nil {
+		return ErrInvalidNomorSuratState
+	}
+	if existingStatus != "draft" {
+		// Edit pasca-terbit hanya non-kunci; kunci divalidasi service.
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE surat_tugas SET
 			tahun_surat = $1,
 			kode_klasifikasi_spt = $2,
-			nomor_urut = $3,
-			nomor_surat = $4,
-			tanggal_surat = $5,
-			perihal = $6,
-			dasar = $7,
-			untuk = $8,
-			untuk_items = $9,
-			tujuan_daerah = $10,
-			tempat_tujuan = $11,
-			tanggal_mulai = $12,
-			tanggal_selesai = $13,
-			pengaju_pegawai_id = $14,
-			pengaju_nama = $15,
-			pengaju_nip = $16,
-			ditetapkan_di = $17,
-			penandatangan_label = $18,
-			penandatangan_nama = $19,
-			penandatangan_pangkat = $20,
-			penandatangan_nip = $21,
-			paraf_hierarki = $22,
-			updated_by = $23,
+			tanggal_surat = $3,
+			perihal = $4,
+			dasar = $5,
+			untuk = $6,
+			untuk_items = $7,
+			tujuan_daerah = $8,
+			tempat_tujuan = $9,
+			tanggal_mulai = $10,
+			tanggal_selesai = $11,
+			pengaju_pegawai_id = $12,
+			pengaju_nama = $13,
+			pengaju_nip = $14,
+			ditetapkan_di = $15,
+			penandatangan_label = $16,
+			penandatangan_nama = $17,
+			penandatangan_pangkat = $18,
+			penandatangan_nip = $19,
+			paraf_hierarki = $20,
+			alasan_audit = NULLIF(BTRIM($21), ''),
+			updated_by = $22,
 			updated_at = NOW()
-		WHERE id = $24 AND deleted_at IS NULL
+		WHERE id = $23 AND deleted_at IS NULL
 	`,
-		surat.TahunSurat, surat.KodeKlasifikasiSPT, surat.NomorUrut, surat.NomorSurat, surat.TanggalSurat, surat.Perihal,
+		surat.TahunSurat, surat.KodeKlasifikasiSPT, surat.TanggalSurat, surat.Perihal,
 		dasarRaw, surat.Untuk, untukItemsRaw, surat.TujuanDaerah, surat.TempatTujuan, surat.TanggalMulai,
 		surat.TanggalSelesai, surat.PengajuPegawaiID, surat.PengajuNama, surat.PengajuNIP,
 		surat.DitetapkanDi, surat.PenandatanganLabel,
 		surat.PenandatanganNama, surat.PenandatanganPangkat, surat.PenandatanganNIP, parafRaw,
-		surat.UpdatedBy, surat.ID,
+		surat.AlasanAudit, surat.UpdatedBy, surat.ID,
 	)
 	if err != nil {
 		return err
@@ -392,12 +439,29 @@ func (r *suratTugasRepository) Update(ctx context.Context, surat *entity.SuratTu
 	if err := insertSuratTugasPeserta(ctx, tx, surat.ID, surat.Peserta); err != nil {
 		return err
 	}
-	if opts.IntegrasiNomorSurat || opts.AutoNomor || surat.NomorSuratID != nil {
-		if err := syncNomorSuratSptTx(ctx, tx, surat, opts, plan); err != nil {
+	if surat.NomorSuratID != nil && existingStatus == "terbit" {
+		_, err = tx.Exec(ctx, `
+			UPDATE nomor_surat SET
+				perihal = $1, pengaju_pegawai_id = $2, pengaju_nama = $3,
+				alasan_audit = COALESCE(NULLIF(BTRIM($4), ''), alasan_audit),
+				updated_by = $5, updated_at = NOW()
+			WHERE id = $6 AND deleted_at IS NULL
+		`, surat.Perihal, surat.PengajuPegawaiID, surat.PengajuNama, surat.AlasanAudit, surat.UpdatedBy, *surat.NomorSuratID)
+		if err != nil {
+			return err
+		}
+		if err := insertAuditNomorSuratTx(ctx, tx, *surat.NomorSuratID, "update_post_publish", derefInt(surat.UpdatedBy), surat.AlasanAudit, map[string]any{"source": "surat_tugas"}); err != nil {
 			return err
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+func derefInt(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
 }
 
 func (r *suratTugasRepository) FindByID(ctx context.Context, id int64) (*entity.SuratTugas, error) {
@@ -526,22 +590,220 @@ func (r *suratTugasRepository) SoftDelete(ctx context.Context, id int64, deleted
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-
 	var nsID *int64
-	err = tx.QueryRow(ctx, `
+	var status string
+	var submittedAt *time.Time
+	if err := tx.QueryRow(ctx, `
+		SELECT nomor_surat_id, status, submitted_at FROM surat_tugas
+		WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+	`, id).Scan(&nsID, &status, &submittedAt); err != nil {
+		return err
+	}
+	if submittedAt != nil {
+		return ErrInvalidNomorSuratState
+	}
+	tag, err := tx.Exec(ctx, `
 		UPDATE surat_tugas SET
 			deleted_at = NOW(),
 			deleted_by = NULLIF($2, 0),
 			updated_by = NULLIF($2, 0),
 			updated_at = NOW()
 		WHERE id = $1 AND deleted_at IS NULL
-		RETURNING nomor_surat_id
-	`, id, deletedBy).Scan(&nsID)
+	`, id, deletedBy)
 	if err != nil {
 		return err
 	}
-	if err := cancelNomorSuratSumberTx(ctx, tx, nsID, "surat_tugas", id, "Surat tugas dihapus", deletedBy); err != nil {
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidNomorSuratState
+	}
+	if nsID != nil {
+		if err := cancelNomorSuratSumberTx(ctx, tx, nsID, "surat_tugas", id, "Surat tugas dihapus", deletedBy); err != nil {
+			return err
+		}
+	}
+	if err := insertAuditDokumenTx(ctx, tx, "surat_tugas", id, nsID, "delete_draft", deletedBy, "", nil); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *suratTugasRepository) Submit(ctx context.Context, id int64, actorID int, alasan string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
+		UPDATE surat_tugas SET
+			submitted_at = NOW(), submitted_by = NULLIF($2, 0),
+			alasan_audit = COALESCE(NULLIF(BTRIM($3), ''), alasan_audit),
+			catatan_revisi = NULL, updated_by = NULLIF($2, 0), updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL AND status = 'draft' AND submitted_at IS NULL
+	`, id, actorID, alasan)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidNomorSuratState
+	}
+	if err := insertAuditDokumenTx(ctx, tx, "surat_tugas", id, nil, "submit_draft", actorID, alasan, nil); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *suratTugasRepository) ReturnToDraft(ctx context.Context, id int64, actorID int, catatan string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx, `
+		UPDATE surat_tugas SET
+			submitted_at = NULL, submitted_by = NULL, catatan_revisi = $3,
+			updated_by = NULLIF($2, 0), updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL AND status = 'draft' AND submitted_at IS NOT NULL
+	`, id, actorID, catatan)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidNomorSuratState
+	}
+	if err := insertAuditDokumenTx(ctx, tx, "surat_tugas", id, nil, "return_draft", actorID, catatan, nil); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *suratTugasRepository) Publish(ctx context.Context, id int64, actorID int, alasanAudit string, isBackdate, isSusulan bool, nomorAwal int) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var status string
+	var surat entity.SuratTugas
+	var dasarRaw, untukItemsRaw, parafRaw []byte
+	err = tx.QueryRow(ctx, suratTugasSelect+` WHERE s.id = $1 AND s.deleted_at IS NULL FOR UPDATE OF s`, id).Scan(
+		&surat.ID, &surat.NomorSuratID, &surat.Status, &surat.AlasanBatal, &surat.AlasanAudit,
+		&surat.SubmittedAt, &surat.SubmittedBy, &surat.CatatanRevisi, &surat.PublishedAt, &surat.PublishedBy,
+		&surat.TahunSurat, &surat.KodeKlasifikasiSPT, &surat.NomorUrut, &surat.NomorSurat, &surat.TanggalSurat,
+		&surat.Perihal, &dasarRaw, &surat.Untuk, &untukItemsRaw, &surat.TujuanDaerah, &surat.TempatTujuan,
+		&surat.TanggalMulai, &surat.TanggalSelesai, &surat.PengajuPegawaiID, &surat.PengajuNama, &surat.PengajuNIP,
+		&surat.DitetapkanDi, &surat.PenandatanganLabel, &surat.PenandatanganNama, &surat.PenandatanganPangkat,
+		&surat.PenandatanganNIP, &parafRaw, &surat.CreatedBy, &surat.UpdatedBy, &surat.CreatedAt, &surat.UpdatedAt,
+	)
+	if err != nil {
+		return err
+	}
+	status = surat.Status
+	if status != "draft" {
+		return ErrInvalidNomorSuratState
+	}
+	jenis, err := findJenisSuratTx(ctx, tx, "spt")
+	if err != nil {
+		return err
+	}
+	tahun := surat.TanggalSurat.Year()
+	if err := lockNomorSurat(ctx, tx, jenis.Kode, tahun); err != nil {
+		return err
+	}
+	urut, err := peekNextNomor(ctx, tx, jenis.ID, tahun, effectiveNomorAwal(jenis, nomorAwal))
+	if err != nil {
+		return err
+	}
+	kodeInstansi := resolveKodeInstansiIntegrasi(jenis, "")
+	if kodeInstansi == "" {
+		var instKode string
+		_ = tx.QueryRow(ctx, `SELECT COALESCE(BTRIM(kode_instansi_surat), '') FROM pengaturan_instansi WHERE id = 1`).Scan(&instKode)
+		kodeInstansi = resolveKodeInstansiIntegrasi(jenis, instKode)
+	}
+	kodeKlasifikasi := resolveKodeKlasifikasiIntegrasi(jenis, surat.KodeKlasifikasiSPT, "")
+	nomor := formatNomorSuratIntegrasi(jenis, kodeKlasifikasi, kodeInstansi, nomorurut.Format(urut), tahun)
+	pengaju := ""
+	if surat.PengajuNama != nil {
+		pengaju = *surat.PengajuNama
+	}
+	var nsID int64
+	err = tx.QueryRow(ctx, `
+		INSERT INTO nomor_surat (
+			jenis_id, tahun, nomor_urut, kode_klasifikasi, kode_instansi, nomor_lengkap, tanggal_surat,
+			perihal, bidang_nama, pengaju_pegawai_id, pengaju_nama, keterangan,
+			source_type, source_id, status, alasan_batal, alasan_audit,
+			is_backdate, is_susulan, published_at, published_by, created_by, updated_by
+		) VALUES (
+			$1, $2, $3, $4, $5, $6, $7,
+			$8, '', $9, $10, '',
+			'surat_tugas', $11, 'terbit', '', NULLIF(BTRIM($12), ''),
+			$13, $14, NOW(), NULLIF($15, 0), $15, $15
+		) RETURNING id
+	`, jenis.ID, tahun, urut, kodeKlasifikasi, kodeInstansi, nomor, surat.TanggalSurat,
+		surat.Perihal, surat.PengajuPegawaiID, pengaju, surat.ID, alasanAudit,
+		isBackdate, isSusulan, actorID).Scan(&nsID)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE surat_tugas SET
+			status = 'terbit', nomor_surat_id = $1, nomor_urut = $2, nomor_surat = $3,
+			tahun_surat = $4, alasan_audit = NULLIF(BTRIM($5), ''),
+			submitted_at = NULL, submitted_by = NULL,
+			published_at = NOW(), published_by = NULLIF($6, 0),
+			updated_by = NULLIF($6, 0), updated_at = NOW()
+		WHERE id = $7 AND deleted_at IS NULL
+	`, nsID, urut, nomor, tahun, alasanAudit, actorID, id); err != nil {
+		return err
+	}
+	if err := insertAuditNomorSuratTx(ctx, tx, nsID, "publish", actorID, alasanAudit, map[string]any{
+		"nomor_urut": urut, "is_backdate": isBackdate, "is_susulan": isSusulan,
+	}); err != nil {
+		return err
+	}
+	if isBackdate {
+		if err := insertAuditNomorSuratTx(ctx, tx, nsID, "backdate_override", actorID, alasanAudit, nil); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *suratTugasRepository) Cancel(ctx context.Context, id int64, actorID int, alasan string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var status string
+	var nsID *int64
+	if err := tx.QueryRow(ctx, `SELECT status, nomor_surat_id FROM surat_tugas WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, id).Scan(&status, &nsID); err != nil {
+		return err
+	}
+	if status != "terbit" {
+		return ErrInvalidNomorSuratState
+	}
+	if _, err := tx.Exec(ctx, `UPDATE surat_tugas SET status = 'batal', alasan_batal = $2, updated_by = NULLIF($3, 0), updated_at = NOW() WHERE id = $1`, id, alasan, actorID); err != nil {
+		return err
+	}
+	if err := cancelNomorSuratSumberTx(ctx, tx, nsID, "surat_tugas", id, alasan, actorID); err != nil {
+		return err
+	}
+	if nsID != nil {
+		if err := insertAuditNomorSuratTx(ctx, tx, *nsID, "cancel", actorID, alasan, nil); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *suratTugasRepository) HasActiveSppd(ctx context.Context, id int64) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM sppd
+			WHERE surat_tugas_id = $1 AND deleted_at IS NULL AND status <> 'batal'
+		)
+	`, id).Scan(&exists)
+	return exists, err
 }

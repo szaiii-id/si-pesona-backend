@@ -17,6 +17,7 @@ import (
 	"si-pesona-backend/internal/platform/converter"
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/utils/cuti"
+	"si-pesona-backend/internal/utils/nomorurut"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -396,7 +397,7 @@ func (s *laporanPDService) Dokumen(ctx context.Context, sptID int64, format stri
 	}
 	base := "laporan_pd"
 	if spt.NomorUrut != nil && *spt.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *spt.NomorUrut)
+		base += "_" + nomorurut.Format(*spt.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", spt.ID)
 	}

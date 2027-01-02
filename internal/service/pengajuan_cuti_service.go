@@ -12,6 +12,8 @@ import (
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/repository"
 	"si-pesona-backend/internal/utils/cuti"
+	"si-pesona-backend/internal/utils/nomorurut"
+	"si-pesona-backend/internal/utils/tanggalwita"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -27,12 +29,22 @@ const MaxCarryOver = 6
 // ==========================================
 // 1. KONTRAK INTERFACE
 // ==========================================
+type CutiActor struct {
+	UserID    int
+	PegawaiID int
+	Role      string
+}
+
 type PengajuanCutiService interface {
 	Create(ctx context.Context, req *dto.CreatePengajuanCutiRequest, createdBy int) (*dto.PengajuanCutiResponse, error)
 	GetAll(ctx context.Context, filter repository.PengajuanCutiFilter, page, limit int) (*dto.PengajuanCutiListResponse, error)
 	GetByID(ctx context.Context, id int) (*dto.PengajuanCutiResponse, error)
 	Update(ctx context.Context, id int, req *dto.UpdatePengajuanCutiRequest) (*dto.PengajuanCutiResponse, error)
 	Delete(ctx context.Context, id, deletedBy int) error
+	Submit(ctx context.Context, id int, req *dto.SubmitDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error)
+	ReturnToDraft(ctx context.Context, id int, req *dto.ReturnDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error)
+	Publish(ctx context.Context, id int, req *dto.PublishNomorSuratRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error)
+	Cancel(ctx context.Context, id int, req *dto.BatalDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error)
 	GetPegawaiIDByUserID(ctx context.Context, userID int) (int, error)
 }
 
@@ -116,6 +128,12 @@ func mapPengajuanCutiError(err error) error {
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return apperror.ErrNotFound
+	}
+	if errors.Is(err, repository.ErrNomorManualWajib) {
+		return apperror.NewBadRequest("mode manual wajib mengisi nomor urut saat menerbitkan")
+	}
+	if errors.Is(err, repository.ErrInvalidNomorSuratState) {
+		return apperror.NewConflict("status pengajuan cuti tidak mengizinkan aksi ini")
 	}
 
 	var pgErr *pgconn.PgError
@@ -223,7 +241,6 @@ func (s *pengajuanCutiService) Create(
 	req *dto.CreatePengajuanCutiRequest,
 	createdBy int,
 ) (*dto.PengajuanCutiResponse, error) {
-	// --- 1. Parse tanggal ---
 	tanggalMulai, err := parseTanggal(req.TanggalMulai)
 	if err != nil {
 		return nil, apperror.ErrInvalidInput
@@ -236,19 +253,13 @@ func (s *pengajuanCutiService) Create(
 	if err != nil {
 		return nil, apperror.ErrInvalidInput
 	}
-
-	// --- 2. Validasi tanggal ---
 	if tanggalSelesai.Before(tanggalMulai) {
 		return nil, apperror.ErrInvalidInput
 	}
-
-	// --- 3. Cek pegawai ada ---
 	pegawai, err := s.pegawaiRepo.FindByID(ctx, req.PegawaiID)
 	if err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
-
-	// --- 4. Cek jenis cuti ada ---
 	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
 	if err != nil {
 		return nil, mapPengajuanCutiError(err)
@@ -261,177 +272,15 @@ func (s *pengajuanCutiService) Create(
 	if err := s.validasiLampiranCreate(rule, req.Lampiran); err != nil {
 		return nil, err
 	}
-
-	// --- 5. Cek overlap cuti ---
-	overlapCount, err := s.repo.CountOverlap(
-		ctx,
-		req.PegawaiID,
-		tanggalMulai.Format("2006-01-02"),
-		tanggalSelesai.Format("2006-01-02"),
-		0,
-	)
-	if err != nil {
-		return nil, mapPengajuanCutiError(err)
-	}
-	if overlapCount > 0 {
-		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
-	}
-
-	// --- 6. Hitung libur & durasi sesuai jenis cuti ---
 	liburList, hasilDurasi, err := s.hitungDurasiPengajuan(ctx, rule, tanggalMulai, tanggalSelesai, req.TanggalLibur)
 	if err != nil {
 		return nil, err
 	}
-	jumlahHari := hasilDurasi.JumlahHari
-
-	// --- 7. Ambil kuota tahun berjalan ---
-	tahun := tanggalMulai.Year()
-	kuota, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return nil, mapPengajuanCutiError(err)
-	}
-
-	// ==========================================
-	// ✅ AUTO-CREATE KUOTA + AUTO-TRIGGER CARRY OVER
-	// ==========================================
-	if kuota == nil {
-		// Ambil kuota default sesuai kategori pegawai (dari golongan aktif).
-		kategori := "PNS"
-		if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawai.ID); err == nil && lengkap != nil {
-			if k := strings.ToUpper(strings.TrimSpace(lengkap.GolonganKategori)); k != "" {
-				kategori = k
-			}
-		}
-		defaultKuota := 12 // fallback
-		if kuotaList, err := s.jenisCutiRepo.FindKuotaByJenisCutiID(ctx, req.JenisCutiID); err == nil {
-			found := false
-			for _, k := range kuotaList {
-				if strings.EqualFold(k.KategoriPegawai, kategori) {
-					defaultKuota = k.KuotaDefault
-					found = true
-					break
-				}
-			}
-			if !found {
-				for _, k := range kuotaList {
-					if strings.EqualFold(k.KategoriPegawai, "PNS") {
-						defaultKuota = k.KuotaDefault
-						break
-					}
-				}
-			}
-		}
-
-		// Hitung carry over dari tahun lalu & 2 tahun lalu
-		var carryN1, carryN2 int
-
-		// Sisa N-1 (tahun lalu)
-		if kuotaN1, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun-1); err == nil && kuotaN1 != nil {
-			sisaN1 := kuotaN1.KuotaAwal + kuotaN1.CarryOverN1 + kuotaN1.CarryOverN2 - kuotaN1.Terpakai
-			if sisaN1 < 0 {
-				sisaN1 = 0
-			}
-			carryN1 = sisaN1
-			if carryN1 > MaxCarryOver {
-				carryN1 = MaxCarryOver
-			}
-		}
-
-		// Sisa N-2 (2 tahun lalu)
-		if kuotaN2, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun-2); err == nil && kuotaN2 != nil {
-			sisaN2 := kuotaN2.KuotaAwal + kuotaN2.CarryOverN1 + kuotaN2.CarryOverN2 - kuotaN2.Terpakai
-			if sisaN2 < 0 {
-				sisaN2 = 0
-			}
-			carryN2 = sisaN2
-			if carryN2 > MaxCarryOver {
-				carryN2 = MaxCarryOver
-			}
-		}
-
-		newKuota := &entity.KuotaCuti{
-			PegawaiID:   req.PegawaiID,
-			JenisCutiID: req.JenisCutiID,
-			Tahun:       tahun,
-			KuotaAwal:   defaultKuota,
-			CarryOverN1: carryN1,
-			CarryOverN2: carryN2,
-			Terpakai:    0,
-		}
-
-		if err := s.kuotaRepo.CreateBatch(ctx, []*entity.KuotaCuti{newKuota}); err != nil {
-			return nil, fmt.Errorf("gagal auto-create kuota: %w", err)
-		}
-
-		// Ambil ulang kuota setelah di-create
-		kuota, _ = s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun)
-	}
-
-	// --- 8. Ambil kuota N-1 dan N-2 (untuk snapshot) ---
-	kuotaN1, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun-1)
-	kuotaN2, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, req.PegawaiID, req.JenisCutiID, tahun-2)
-
-	// ==========================================
-	// ✅ FIX: Hitung snapshot SETELAH pengajuan
-	// ==========================================
-	// Buat salinan kuota dengan terpakai + jumlahHari
-	// supaya snapshot mencerminkan sisa SETELAH cuti diambil.
-	kuotaSetelahPakai := kuota
-	if kuota != nil {
-		copyKuota := *kuota
-		copyKuota.Terpakai += jumlahHari
-		kuotaSetelahPakai = &copyKuota
-	}
-
-	// --- 9. Hitung snapshot (sisa murni + carry + rumus) ---
-	sisaN2, sisaN1, sisaN, carryN2, carryN1, sisaNRumus := hitungSnapshotKuota(kuotaN2, kuotaN1, kuotaSetelahPakai)
-
-	// --- 10. Validasi kuota cukup (Cuti Sakit tidak memakai kuota) ---
-	// Total tersedia = kuota + carry_n1 + carry_n2 - terpakai
-	if kuota != nil && jenisCuti.Kode != "SAKIT" {
-		totalTersedia := kuota.KuotaAwal + kuota.CarryOverN1 + kuota.CarryOverN2 - kuota.Terpakai
-		if totalTersedia < 0 {
-			totalTersedia = 0
-		}
-		if totalTersedia < jumlahHari {
-			return nil, apperror.NewBadRequest(fmt.Sprintf("kuota tidak cukup: sisa %d hari, diminta %d hari", totalTersedia, jumlahHari))
-		}
-	}
-
-	// --- 11. Validasi masa kerja (khusus Cuti Besar & CLTN) ---
-	kuotaList, _ := s.jenisCutiRepo.FindKuotaByJenisCutiID(ctx, req.JenisCutiID)
-	for _, k := range kuotaList {
-		if k.ButuhMasaKerjaMin > 0 {
-			masaKerjaTahun := 0
-			if mk, err := cuti.HitungMasaKerjaDariNIP(pegawai.NIP, tanggalSurat); err == nil {
-				masaKerjaTahun = mk.Tahun
-			} else {
-				if pegawaiLengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawai.ID); err == nil && pegawaiLengkap != nil {
-					if pegawaiLengkap.TMTJabatan != "" {
-						if tmtJabatan, err := time.Parse("2006-01-02", pegawaiLengkap.TMTJabatan); err == nil {
-							mk := cuti.HitungMasaKerjaDariTMT(tmtJabatan, tanggalSurat)
-							masaKerjaTahun = mk.Tahun
-						}
-					}
-				}
-			}
-
-			if masaKerjaTahun < k.ButuhMasaKerjaMin {
-				return nil, apperror.NewBadRequest(fmt.Sprintf(
-					"masa kerja minimal %d tahun untuk %s, saat ini %d tahun",
-					k.ButuhMasaKerjaMin, jenisCuti.Nama, masaKerjaTahun,
-				))
-			}
-			break
-		}
-	}
-
-	// --- 12. Susun entity ---
 	kodeKlasifikasiDefault, namaInstansi := s.instansiSnapshot(ctx)
 	kodeKlasifikasi := resolveKodeKlasifikasiSurat(req.KodeKlasifikasiSurat, kodeKlasifikasiDefault)
-	tahunSurat, err := resolveTahunSurat(req.TahunSurat, tanggalSurat.Year())
-	if err != nil {
-		return nil, err
+	tahunSurat := tanggalwita.Normalize(tanggalSurat).Year()
+	if tahunSurat < 1900 || tahunSurat > 2200 {
+		return nil, apperror.NewBadRequest("tahun surat harus antara 1900 dan 2200")
 	}
 	pengajuan := &entity.PengajuanCuti{
 		PegawaiID:            req.PegawaiID,
@@ -439,7 +288,7 @@ func (s *pengajuanCutiService) Create(
 		Alasan:               strings.TrimSpace(req.Alasan),
 		TanggalMulai:         tanggalMulai,
 		TanggalSelesai:       tanggalSelesai,
-		JumlahHariKerja:      jumlahHari,
+		JumlahHariKerja:      hasilDurasi.JumlahHari,
 		DataTambahan:         dataTambahan,
 		FormSchemaVersion:    rule.SchemaVersion,
 		DurasiNilai:          hasilDurasi.DurasiNilai,
@@ -447,49 +296,22 @@ func (s *pengajuanCutiService) Create(
 		AlamatSelamaCuti:     strings.TrimSpace(req.AlamatSelamaCuti),
 		TeleponSelamaCuti:    strings.TrimSpace(req.TeleponSelamaCuti),
 		KodeKlasifikasiSurat: kodeKlasifikasi,
-		NomorSuratKeluar:     strings.TrimSpace(req.NomorSuratKeluar),
+		NomorSuratKeluar:     "",
 		NamaInstansi:         namaInstansi,
 		TahunSurat:           tahunSurat,
 		TanggalSurat:         tanggalSurat,
-		SisaN2:               sisaN2,
-		SisaN1:               sisaN1,
-		SisaN:                sisaN,
-		CarryN2:              carryN2,
-		CarryN1:              carryN1,
-		SisaNRumus:           sisaNRumus,
-		Status:               "aktif",
+		Status:               "draft",
+		AlasanAudit:          strings.TrimSpace(req.AlasanAudit),
 		CreatedBy:            &createdBy,
 	}
-
-	var quotaChange *repository.QuotaChange
-	if kuota != nil && jenisCuti.Kode != "SAKIT" {
-		quotaChange = &repository.QuotaChange{
-			PegawaiID: req.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari,
-		}
+	if err := s.repo.Create(ctx, pengajuan, liburList); err != nil {
+		return nil, mapPengajuanCutiError(err)
 	}
-
-	// --- 13-14. Insert pengajuan + libur + kuota secara atomik ---
-	if atomicRepo, ok := s.repo.(atomicPengajuanCutiRepository); ok {
-		if err := atomicRepo.CreateAtomic(ctx, pengajuan, liburList, quotaChange); err != nil {
-			return nil, mapPengajuanCutiError(err)
-		}
-	} else {
-		if err := s.repo.Create(ctx, pengajuan, liburList); err != nil {
-			return nil, mapPengajuanCutiError(err)
-		}
-		if quotaChange != nil {
-			if err := s.kuotaRepo.IncrementTerpakai(ctx, req.PegawaiID, req.JenisCutiID, tahun, jumlahHari); err != nil {
-				return nil, mapPengajuanCutiError(err)
-			}
-		}
-	}
-
 	if err := s.simpanLampiranPengajuan(ctx, pengajuan.ID, req.Lampiran, createdBy); err != nil {
-		_ = s.Delete(ctx, pengajuan.ID, createdBy)
+		_ = s.repo.SoftDelete(ctx, pengajuan.ID, createdBy)
 		return nil, err
 	}
-
-	// --- 15. Ambil ulang data ---
+	_ = pegawai
 	return s.GetByID(ctx, pengajuan.ID)
 }
 
@@ -581,8 +403,16 @@ func (s *pengajuanCutiService) enrichResponse(
 		NamaInstansi:         p.NamaInstansi,
 		TahunSurat:           tahunSurat,
 		NomorSuratLengkap:    formatNomorSuratDariKode(p.KodeKlasifikasiSurat, p.NamaInstansi, p.NomorSuratKeluar, tahunSurat),
+		NomorUrutFormatted:   nomorUrutFormattedDariKomponen(p.NomorSuratKeluar),
 		TanggalSurat:         p.TanggalSurat.Format("2006-01-02"),
 		Status:               p.Status,
+		AlasanBatal:          p.AlasanBatal,
+		AlasanAudit:          p.AlasanAudit,
+		SubmittedAt:          formatOptionalTime(p.SubmittedAt),
+		SubmittedBy:          p.SubmittedBy,
+		CatatanRevisi:        p.CatatanRevisi,
+		PublishedAt:          formatOptionalTime(p.PublishedAt),
+		PublishedBy:          p.PublishedBy,
 		CreatedAt:            p.CreatedAt.Format("2006-01-02 15:04:05"),
 		UpdatedAt:            p.UpdatedAt.Format("2006-01-02 15:04:05"),
 	}
@@ -689,20 +519,16 @@ func (s *pengajuanCutiService) Update(
 	id int,
 	req *dto.UpdatePengajuanCutiRequest,
 ) (*dto.PengajuanCutiResponse, error) {
-	// --- 1. Cek pengajuan ada ---
 	existing, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
-
-	// ==========================================
-	// ✅ SIMPAN nilai LAMA sebelum diubah
-	// ==========================================
-	jumlahHariLama := existing.JumlahHariKerja
-	jenisCutiIDLama := existing.JenisCutiID
-	tahunLama := existing.TanggalMulai.Year()
-
-	// --- 2. Parse tanggal ---
+	if existing.Status != "draft" {
+		return nil, apperror.NewConflict("hanya pengajuan cuti draft yang dapat diubah")
+	}
+	if existing.SubmittedAt != nil {
+		return nil, apperror.NewConflict("draft yang sudah diajukan terkunci; minta operator mengembalikan ke draft")
+	}
 	tanggalMulai, err := parseTanggal(req.TanggalMulai)
 	if err != nil {
 		return nil, apperror.ErrInvalidInput
@@ -715,31 +541,14 @@ func (s *pengajuanCutiService) Update(
 	if err != nil {
 		return nil, apperror.ErrInvalidInput
 	}
-
 	if tanggalSelesai.Before(tanggalMulai) {
 		return nil, apperror.ErrInvalidInput
 	}
-
-	// --- 3. Cek overlap (exclude pengajuan ini) ---
-	overlapCount, err := s.repo.CountOverlap(
-		ctx,
-		existing.PegawaiID,
-		tanggalMulai.Format("2006-01-02"),
-		tanggalSelesai.Format("2006-01-02"),
-		id,
-	)
+	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
 	if err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
-	if overlapCount > 0 {
-		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain")
-	}
-
-	jenisCutiBaru, err := s.jenisCutiRepo.FindByID(ctx, req.JenisCutiID)
-	if err != nil {
-		return nil, mapPengajuanCutiError(err)
-	}
-	rule := cuti.CariRule(jenisCutiBaru.Kode)
+	rule := cuti.CariRule(jenisCuti.Kode)
 	dataTambahan, err := rule.ValidateData(req.DataTambahan)
 	if err != nil {
 		return nil, apperror.NewBadRequest(err.Error())
@@ -747,181 +556,309 @@ func (s *pengajuanCutiService) Update(
 	if err := s.validasiLampiranUpdate(ctx, id, rule, req.Lampiran); err != nil {
 		return nil, err
 	}
-
-	// --- 4. Hitung libur & durasi BARU sesuai jenis cuti ---
 	liburList, hasilDurasi, err := s.hitungDurasiPengajuan(ctx, rule, tanggalMulai, tanggalSelesai, req.TanggalLibur)
 	if err != nil {
 		return nil, err
 	}
-	jumlahHari := hasilDurasi.JumlahHari
-
-	// --- 5. Update field dasar ---
 	kodeKlasifikasiDefault, namaInstansiDefault := s.instansiSnapshot(ctx)
 	kodeKlasifikasiFallback := existing.KodeKlasifikasiSurat
 	if kodeKlasifikasiFallback == "" {
 		kodeKlasifikasiFallback = kodeKlasifikasiDefault
 	}
-	kodeKlasifikasi := resolveKodeKlasifikasiSurat(req.KodeKlasifikasiSurat, kodeKlasifikasiFallback)
-	tahunSuratFallback := existing.TahunSurat
-	if tahunSuratFallback == 0 {
-		tahunSuratFallback = tanggalSurat.Year()
-	}
-	tahunSurat, err := resolveTahunSurat(req.TahunSurat, tahunSuratFallback)
-	if err != nil {
-		return nil, err
-	}
-	namaInstansi := existing.NamaInstansi
-	if namaInstansi == "" {
-		namaInstansi = namaInstansiDefault
-	}
-
 	existing.JenisCutiID = req.JenisCutiID
 	existing.Alasan = strings.TrimSpace(req.Alasan)
 	existing.TanggalMulai = tanggalMulai
 	existing.TanggalSelesai = tanggalSelesai
-	existing.JumlahHariKerja = jumlahHari
+	existing.JumlahHariKerja = hasilDurasi.JumlahHari
 	existing.DataTambahan = dataTambahan
 	existing.FormSchemaVersion = rule.SchemaVersion
 	existing.DurasiNilai = hasilDurasi.DurasiNilai
 	existing.SatuanDurasi = string(hasilDurasi.Satuan)
 	existing.AlamatSelamaCuti = strings.TrimSpace(req.AlamatSelamaCuti)
 	existing.TeleponSelamaCuti = strings.TrimSpace(req.TeleponSelamaCuti)
-	existing.KodeKlasifikasiSurat = kodeKlasifikasi
-	existing.NomorSuratKeluar = strings.TrimSpace(req.NomorSuratKeluar)
-	existing.NamaInstansi = namaInstansi
-	existing.TahunSurat = tahunSurat
+	existing.KodeKlasifikasiSurat = resolveKodeKlasifikasiSurat(req.KodeKlasifikasiSurat, kodeKlasifikasiFallback)
+	if existing.NamaInstansi == "" {
+		existing.NamaInstansi = namaInstansiDefault
+	}
+	existing.TahunSurat = tanggalwita.Normalize(tanggalSurat).Year()
 	existing.TanggalSurat = tanggalSurat
-
-	// ==========================================
-	// ✅ FIX UTAMA: SUSUN PERUBAHAN KUOTA
-	// ==========================================
-	jenisCutiLama, _ := s.jenisCutiRepo.FindByID(ctx, jenisCutiIDLama)
-
-	lamaPakaiKuota := jenisCutiLama != nil && jenisCutiLama.Kode != "SAKIT"
-	baruPakaiKuota := jenisCutiBaru != nil && jenisCutiBaru.Kode != "SAKIT"
-
-	tahun := tanggalMulai.Year()
-	changes := make([]repository.QuotaChange, 0, 2)
-
-	// ── Skenario 1: Lama & baru sama-sama pakai kuota ──
-	if lamaPakaiKuota && baruPakaiKuota {
-		if jenisCutiIDLama == req.JenisCutiID && tahunLama == tahun {
-			if jumlahHariLama != jumlahHari {
-				changes = append(changes, repository.QuotaChange{
-					PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun,
-					Delta: jumlahHari - jumlahHariLama,
-				})
-			}
-		} else {
-			changes = append(changes,
-				repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: jenisCutiIDLama, Tahun: tahunLama, Delta: -jumlahHariLama},
-				repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari},
-			)
-		}
-	}
-	// ── Skenario 2: Lama pakai kuota, baru tidak ──
-	if lamaPakaiKuota && !baruPakaiKuota {
-		changes = append(changes, repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: jenisCutiIDLama, Tahun: tahunLama, Delta: -jumlahHariLama})
-	}
-	// ── Skenario 3: Lama tidak, baru pakai ──
-	if !lamaPakaiKuota && baruPakaiKuota {
-		changes = append(changes, repository.QuotaChange{PegawaiID: existing.PegawaiID, JenisCutiID: req.JenisCutiID, Tahun: tahun, Delta: jumlahHari})
-	}
-
-	atomicRepo, isAtomic := s.repo.(atomicPengajuanCutiRepository)
-	if !isAtomic {
-		for _, c := range changes {
-			var applyErr error
-			if c.Delta > 0 {
-				applyErr = s.kuotaRepo.IncrementTerpakai(ctx, c.PegawaiID, c.JenisCutiID, c.Tahun, c.Delta)
-			} else {
-				applyErr = s.kuotaRepo.DecrementTerpakai(ctx, c.PegawaiID, c.JenisCutiID, c.Tahun, -c.Delta)
-			}
-			if applyErr != nil {
-				return nil, mapPengajuanCutiError(applyErr)
-			}
-		}
-	}
-
-	// --- Hitung snapshot berdasarkan kuota setelah perubahan ---
-	kuota, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun)
-	kuotaN1, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun-1)
-	kuotaN2, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, existing.PegawaiID, existing.JenisCutiID, tahun-2)
-	if isAtomic {
-		applyQuotaToSnapshot(kuota, changes)
-		applyQuotaToSnapshot(kuotaN1, changes)
-		applyQuotaToSnapshot(kuotaN2, changes)
-	}
-
-	sisaN2, sisaN1, sisaN, carryN2, carryN1, sisaNRumus := hitungSnapshotKuota(kuotaN2, kuotaN1, kuota)
-	existing.SisaN2 = sisaN2
-	existing.SisaN1 = sisaN1
-	existing.SisaN = sisaN
-	existing.CarryN2 = carryN2
-	existing.CarryN1 = carryN1
-	existing.SisaNRumus = sisaNRumus
-
-	// --- 6. Update pengajuan + kuota secara atomik ---
-	if isAtomic {
-		if err := atomicRepo.UpdateAtomic(ctx, existing, liburList, changes); err != nil {
-			return nil, mapPengajuanCutiError(err)
-		}
-	} else if err := s.repo.Update(ctx, existing, liburList); err != nil {
+	existing.AlasanAudit = strings.TrimSpace(req.AlasanAudit)
+	existing.Status = "draft"
+	existing.NomorSuratKeluar = ""
+	existing.NomorSuratID = nil
+	if err := s.repo.Update(ctx, existing, liburList); err != nil {
 		return nil, mapPengajuanCutiError(err)
 	}
-
 	if err := s.simpanLampiranPengajuan(ctx, id, req.Lampiran, 0); err != nil {
 		return nil, err
 	}
-
-	// --- 7. Ambil ulang data ---
 	return s.GetByID(ctx, id)
 }
 
-// ==========================================
-// 11. DELETE (soft delete)
-// ==========================================
 func (s *pengajuanCutiService) Delete(ctx context.Context, id, deletedBy int) error {
-	// --- 1. Cek ada ---
 	pengajuan, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return mapPengajuanCutiError(err)
 	}
-
-	tahun := pengajuan.TanggalMulai.Year()
-
-	// --- 2. Implementasi atomik (repository nyata) ---
-	if atomicRepo, ok := s.repo.(atomicPengajuanCutiRepository); ok {
-		jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
-		var quota *repository.QuotaChange
-		if err == nil && jenisCuti != nil && jenisCuti.Kode != "SAKIT" {
-			quota = &repository.QuotaChange{
-				PegawaiID: pengajuan.PegawaiID, JenisCutiID: pengajuan.JenisCutiID,
-				Tahun: tahun, Delta: -pengajuan.JumlahHariKerja,
-			}
-		}
-		if err := atomicRepo.SoftDeleteAtomic(ctx, id, deletedBy, quota); err != nil {
-			return mapPengajuanCutiError(err)
-		}
-		return nil
+	if pengajuan.Status != "draft" {
+		return apperror.NewConflict("hanya pengajuan cuti draft yang dapat dihapus; gunakan pembatalan untuk cuti aktif")
 	}
-
-	// --- 3. Fallback untuk repository non-atomik (mock/legacy) ---
+	if pengajuan.SubmittedAt != nil {
+		return apperror.NewConflict("draft yang sudah diajukan tidak dapat dihapus")
+	}
 	if err := s.repo.SoftDelete(ctx, id, deletedBy); err != nil {
 		return mapPengajuanCutiError(err)
 	}
-	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, pengajuan.JenisCutiID)
-	if err == nil && jenisCuti != nil && jenisCuti.Kode != "SAKIT" {
-		if err := s.kuotaRepo.DecrementTerpakai(ctx, pengajuan.PegawaiID, pengajuan.JenisCutiID, tahun, pengajuan.JumlahHariKerja); err != nil {
-			return mapPengajuanCutiError(err)
-		}
-	}
 	return nil
+}
+
+func (s *pengajuanCutiService) Submit(ctx context.Context, id int, req *dto.SubmitDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error) {
+	if !canMutateDraftRole(actor.Role) {
+		return nil, apperror.ErrForbidden
+	}
+	p, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	if p.Status != "draft" {
+		return nil, apperror.NewConflict("hanya draft yang dapat diajukan")
+	}
+	if p.SubmittedAt != nil {
+		return nil, apperror.NewConflict("draft sudah diajukan")
+	}
+	if isPegawai(actor.Role) && (actor.PegawaiID <= 0 || p.PegawaiID != actor.PegawaiID) {
+		return nil, apperror.ErrForbidden
+	}
+	alasan := strings.TrimSpace(p.AlasanAudit)
+	if req != nil && strings.TrimSpace(req.AlasanAudit) != "" {
+		alasan = strings.TrimSpace(req.AlasanAudit)
+	}
+	decision := EvaluateTemporal(p.TanggalSurat, nil)
+	if decision.NeedsAuditReason() && alasan == "" {
+		return nil, apperror.NewBadRequest("alasan_audit wajib diisi untuk backdate atau penugasan susulan")
+	}
+	repo, ok := s.repo.(interface {
+		SubmitDraft(context.Context, int, int, string) error
+	})
+	if !ok {
+		return nil, apperror.ErrServiceUnavailable
+	}
+	if err := repo.SubmitDraft(ctx, id, actor.UserID, alasan); err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	return s.GetByID(ctx, id)
+}
+
+func (s *pengajuanCutiService) ReturnToDraft(ctx context.Context, id int, req *dto.ReturnDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error) {
+	if !canPublishRole(actor.Role) {
+		return nil, apperror.ErrForbidden
+	}
+	p, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	if p.Status != "draft" || p.SubmittedAt == nil {
+		return nil, apperror.NewConflict("hanya draft yang sudah diajukan yang dapat dikembalikan")
+	}
+	catatan := ""
+	if req != nil {
+		catatan = strings.TrimSpace(req.CatatanRevisi)
+	}
+	if catatan == "" {
+		return nil, apperror.NewBadRequest("catatan_revisi wajib diisi")
+	}
+	repo, ok := s.repo.(interface {
+		ReturnDraft(context.Context, int, int, string) error
+	})
+	if !ok {
+		return nil, apperror.ErrServiceUnavailable
+	}
+	if err := repo.ReturnDraft(ctx, id, actor.UserID, catatan); err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	return s.GetByID(ctx, id)
+}
+
+func (s *pengajuanCutiService) Publish(ctx context.Context, id int, req *dto.PublishNomorSuratRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error) {
+	if !canPublishRole(actor.Role) {
+		return nil, apperror.ErrForbidden
+	}
+	p, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	if p.Status != "draft" {
+		return nil, apperror.NewConflict("hanya draft cuti yang dapat diterbitkan")
+	}
+	alasan := strings.TrimSpace(p.AlasanAudit)
+	if req != nil && strings.TrimSpace(req.AlasanAudit) != "" {
+		alasan = strings.TrimSpace(req.AlasanAudit)
+	}
+	decision, err := validateTemporalPublish(actor.Role, p.TanggalSurat, nil, alasan)
+	if err != nil {
+		return nil, err
+	}
+	overlap, err := s.repo.CountOverlap(ctx, p.PegawaiID, p.TanggalMulai.Format("2006-01-02"), p.TanggalSelesai.Format("2006-01-02"), p.ID)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	if overlap > 0 {
+		return nil, apperror.NewBadRequest("tanggal cuti bertabrakan dengan pengajuan lain yang sudah aktif")
+	}
+	jenisCuti, err := s.jenisCutiRepo.FindByID(ctx, p.JenisCutiID)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	tahun := p.TanggalMulai.Year()
+	var quotaChange *repository.QuotaChange
+	var kuotaSetelah *entity.KuotaCuti
+	if jenisCuti.Kode != "SAKIT" {
+		kuota, err := s.pastikanKuotaCuti(ctx, p.PegawaiID, p.JenisCutiID, jenisCuti, tahun)
+		if err != nil {
+			return nil, err
+		}
+		totalTersedia := kuota.KuotaAwal + kuota.CarryOverN1 + kuota.CarryOverN2 - kuota.Terpakai
+		if totalTersedia < 0 {
+			totalTersedia = 0
+		}
+		if totalTersedia < p.JumlahHariKerja {
+			return nil, apperror.NewBadRequest(fmt.Sprintf("kuota tidak cukup: sisa %d hari, diminta %d hari", totalTersedia, p.JumlahHariKerja))
+		}
+		quotaChange = &repository.QuotaChange{PegawaiID: p.PegawaiID, JenisCutiID: p.JenisCutiID, Tahun: tahun, Delta: p.JumlahHariKerja}
+		cp := *kuota
+		cp.Terpakai += p.JumlahHariKerja
+		kuotaSetelah = &cp
+	} else {
+		kuotaSetelah, _ = s.kuotaRepo.FindByPegawaiJenisTahun(ctx, p.PegawaiID, p.JenisCutiID, tahun)
+	}
+	kuotaN1, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, p.PegawaiID, p.JenisCutiID, tahun-1)
+	kuotaN2, _ := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, p.PegawaiID, p.JenisCutiID, tahun-2)
+	p.SisaN2, p.SisaN1, p.SisaN, p.CarryN2, p.CarryN1, p.SisaNRumus = hitungSnapshotKuota(kuotaN2, kuotaN1, kuotaSetelah)
+	var manual *int
+	if req != nil && strings.TrimSpace(req.NomorUrut) != "" {
+		v, parseErr := nomorurut.Parse(req.NomorUrut)
+		if parseErr != nil {
+			return nil, apperror.NewBadRequest("nomor urut tidak valid")
+		}
+		manual = &v
+	}
+	repo, ok := s.repo.(interface {
+		PublishDraft(context.Context, *entity.PengajuanCuti, *repository.QuotaChange, *int, int, string, bool, bool) error
+	})
+	if !ok {
+		return nil, apperror.ErrServiceUnavailable
+	}
+	if err := repo.PublishDraft(ctx, p, quotaChange, manual, actor.UserID, alasan, decision.IsBackdate, decision.IsSusulan); err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	return s.GetByID(ctx, id)
+}
+
+func (s *pengajuanCutiService) Cancel(ctx context.Context, id int, req *dto.BatalDokumenRequest, actor CutiActor) (*dto.PengajuanCutiResponse, error) {
+	if !canPublishRole(actor.Role) {
+		return nil, apperror.ErrForbidden
+	}
+	alasan := ""
+	if req != nil {
+		alasan = strings.TrimSpace(req.AlasanBatal)
+	}
+	if alasan == "" {
+		return nil, apperror.NewBadRequest("alasan_batal wajib diisi")
+	}
+	p, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	if p.Status != "aktif" {
+		return nil, apperror.NewConflict("hanya cuti aktif yang dapat dibatalkan")
+	}
+	jenisCuti, _ := s.jenisCutiRepo.FindByID(ctx, p.JenisCutiID)
+	var quota *repository.QuotaChange
+	if jenisCuti != nil && jenisCuti.Kode != "SAKIT" {
+		quota = &repository.QuotaChange{PegawaiID: p.PegawaiID, JenisCutiID: p.JenisCutiID, Tahun: p.TanggalMulai.Year(), Delta: -p.JumlahHariKerja}
+	}
+	repo, ok := s.repo.(interface {
+		CancelActive(context.Context, int, int, string, *repository.QuotaChange) error
+	})
+	if !ok {
+		return nil, apperror.ErrServiceUnavailable
+	}
+	if err := repo.CancelActive(ctx, id, actor.UserID, alasan, quota); err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	return s.GetByID(ctx, id)
 }
 
 // ==========================================
 // 12. HELPER: KOMPONEN & FORMAT NOMOR SURAT
 // ==========================================
+func (s *pengajuanCutiService) pastikanKuotaCuti(ctx context.Context, pegawaiID, jenisCutiID int, jenisCuti *entity.JenisCuti, tahun int) (*entity.KuotaCuti, error) {
+	kuota, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, pegawaiID, jenisCutiID, tahun)
+	if err == nil && kuota != nil {
+		return kuota, nil
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, mapPengajuanCutiError(err)
+	}
+	kategori := "PNS"
+	if lengkap, err := s.pegawaiRepo.FindPegawaiLengkap(ctx, pegawaiID); err == nil && lengkap != nil {
+		if k := strings.ToUpper(strings.TrimSpace(lengkap.GolonganKategori)); k != "" {
+			kategori = k
+		}
+	}
+	defaultKuota := 12
+	if list, err := s.jenisCutiRepo.FindKuotaByJenisCutiID(ctx, jenisCutiID); err == nil {
+		found := false
+		for _, k := range list {
+			if strings.EqualFold(k.KategoriPegawai, kategori) {
+				defaultKuota = k.KuotaDefault
+				found = true
+				break
+			}
+		}
+		if !found {
+			for _, k := range list {
+				if strings.EqualFold(k.KategoriPegawai, "PNS") {
+					defaultKuota = k.KuotaDefault
+					break
+				}
+			}
+		}
+	}
+	var carryN1, carryN2 int
+	if k, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, pegawaiID, jenisCutiID, tahun-1); err == nil && k != nil {
+		sisa := k.KuotaAwal + k.CarryOverN1 + k.CarryOverN2 - k.Terpakai
+		if sisa > 0 {
+			carryN1 = sisa
+			if carryN1 > MaxCarryOver {
+				carryN1 = MaxCarryOver
+			}
+		}
+	}
+	if k, err := s.kuotaRepo.FindByPegawaiJenisTahun(ctx, pegawaiID, jenisCutiID, tahun-2); err == nil && k != nil {
+		sisa := k.KuotaAwal + k.CarryOverN1 + k.CarryOverN2 - k.Terpakai
+		if sisa > 0 {
+			carryN2 = sisa
+			if carryN2 > MaxCarryOver {
+				carryN2 = MaxCarryOver
+			}
+		}
+	}
+	newKuota := &entity.KuotaCuti{
+		PegawaiID: pegawaiID, JenisCutiID: jenisCutiID, Tahun: tahun,
+		KuotaAwal: defaultKuota, CarryOverN1: carryN1, CarryOverN2: carryN2, Terpakai: 0,
+	}
+	if err := s.kuotaRepo.CreateBatch(ctx, []*entity.KuotaCuti{newKuota}); err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	kuota, err = s.kuotaRepo.FindByPegawaiJenisTahun(ctx, pegawaiID, jenisCutiID, tahun)
+	if err != nil {
+		return nil, mapPengajuanCutiError(err)
+	}
+	_ = jenisCuti
+	return kuota, nil
+}
+
 func (s *pengajuanCutiService) instansiSnapshot(ctx context.Context) (kodeKlasifikasi, namaInstansi string) {
 	if s.instansi == nil {
 		return "", ""
@@ -953,10 +890,23 @@ func resolveTahunSurat(input *int, fallback int) (int, error) {
 	return tahun, nil
 }
 
+func nomorUrutFormattedDariKomponen(nomor string) string {
+	raw := strings.TrimSpace(nomor)
+	if raw == "" {
+		return ""
+	}
+	if v, err := nomorurut.Parse(raw); err == nil {
+		return nomorurut.Format(v)
+	}
+	return ""
+}
+
 func formatNomorSuratDariKode(kodeKlasifikasi, kodeInstansi, nomorUrut string, tahun int) string {
 	nomorDisplay := strings.TrimSpace(nomorUrut)
 	if nomorDisplay == "" {
 		nomorDisplay = "..........."
+	} else if v, err := nomorurut.Parse(nomorDisplay); err == nil {
+		nomorDisplay = nomorurut.Format(v)
 	}
 	parts := make([]string, 0, 4)
 	if v := strings.TrimSpace(kodeKlasifikasi); v != "" {

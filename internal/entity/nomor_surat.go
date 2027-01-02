@@ -7,7 +7,6 @@ type NomorSurat struct {
 	JenisID          int64      `json:"jenis_id"`
 	Tahun            int        `json:"tahun"`
 	NomorUrut        *int       `json:"nomor_urut"`
-	NomorSisipan     *string    `json:"nomor_sisipan"`
 	KodeKlasifikasi  string     `json:"kode_klasifikasi"`
 	KodeInstansi     string     `json:"kode_instansi"`
 	NomorLengkap     string     `json:"nomor_lengkap"`
@@ -21,6 +20,14 @@ type NomorSurat struct {
 	SourceID         *int64     `json:"source_id"`
 	Status           string     `json:"status"`
 	AlasanBatal      string     `json:"alasan_batal"`
+	AlasanAudit      string     `json:"alasan_audit"`
+	IsBackdate       bool       `json:"is_backdate"`
+	IsSusulan        bool       `json:"is_susulan"`
+	SubmittedAt      *time.Time `json:"submitted_at"`
+	SubmittedBy      *int       `json:"submitted_by"`
+	CatatanRevisi    string     `json:"catatan_revisi"`
+	PublishedAt      *time.Time `json:"published_at"`
+	PublishedBy      *int       `json:"published_by"`
 	LampiranNamaAsli *string    `json:"lampiran_nama_asli"`
 	LampiranPath     *string    `json:"lampiran_path"`
 	LampiranMime     *string    `json:"lampiran_mime"`

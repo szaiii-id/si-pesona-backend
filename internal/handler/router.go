@@ -271,12 +271,16 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 				// mutasi dan next-nomor diperiksa di handler/service.
 				suratTugasHandler.RegisterRoutes(r)
 
-				// Penomoran Surat: pimpinan read-only + export; pegawai ditolak.
+				// Penomoran Surat dan SPPD: otorisasi halus (draft, kepemilikan,
+				// publish/backdate, export penuh) diperiksa di service.
+				jenisSuratHandler.MountReadRoutes(r)
+				nomorSuratHandler.MountReadRoutes(r)
+				nomorSuratHandler.MountMutationRoutes(r)
+				sppdHandler.MountReadRoutes(r)
+				sppdHandler.MountMutationRoutes(r)
+
 				r.Group(func(r chi.Router) {
 					r.Use(RequireRole("admin", "operator", "pimpinan"))
-					jenisSuratHandler.MountReadRoutes(r)
-					nomorSuratHandler.MountReadRoutes(r)
-					sppdHandler.MountReadRoutes(r)
 					rincianHandler.MountReadRoutes(r)
 					buktiHandler.MountReadRoutes(r)
 					kwitansiHandler.MountReadRoutes(r)
@@ -284,8 +288,6 @@ func SetupRouter(db *pgxpool.Pool, cfg *config.Config, holidayServices ...servic
 					r.Group(func(r chi.Router) {
 						r.Use(RequireRole("admin", "operator"))
 						jenisSuratHandler.MountMutationRoutes(r)
-						nomorSuratHandler.MountMutationRoutes(r)
-						sppdHandler.MountMutationRoutes(r)
 						rincianHandler.MountMutationRoutes(r)
 						buktiHandler.MountMutationRoutes(r)
 						kwitansiHandler.MountMutationRoutes(r)

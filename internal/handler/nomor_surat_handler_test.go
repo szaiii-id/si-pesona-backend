@@ -21,35 +21,48 @@ import (
 
 type fakeNomorSuratService struct{}
 
-func (f *fakeNomorSuratService) List(context.Context, string, repository.NomorSuratFilter, int, int) (*dto.NomorSuratListResponse, error) {
+func (f *fakeNomorSuratService) List(context.Context, string, repository.NomorSuratFilter, int, int, service.NomorSuratActor) (*dto.NomorSuratListResponse, error) {
 	return &dto.NomorSuratListResponse{Data: []dto.NomorSuratResponse{}, Pagination: dto.Pagination{Page: 1, Limit: 10}}, nil
 }
-func (f *fakeNomorSuratService) GetByID(context.Context, string, int64) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) GetByID(context.Context, string, int64, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1, Status: "draft"}, nil
 }
-func (f *fakeNomorSuratService) NextNumber(context.Context, string, int, string) (*dto.NextNomorSuratResponse, error) {
+func (f *fakeNomorSuratService) NextNumber(context.Context, string, int) (*dto.NextNomorSuratResponse, error) {
 	return &dto.NextNomorSuratResponse{NomorLengkap: "800/1/NOTA/2026", Tahun: 2026}, nil
 }
-func (f *fakeNomorSuratService) Create(context.Context, string, *dto.CreateNomorSuratRequest, int) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) Create(context.Context, string, *dto.CreateNomorSuratRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1, Status: "draft"}, nil
 }
-func (f *fakeNomorSuratService) Update(context.Context, string, int64, *dto.UpdateNomorSuratRequest, int) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) Update(context.Context, string, int64, *dto.UpdateNomorSuratRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1}, nil
 }
-func (f *fakeNomorSuratService) Delete(context.Context, string, int64, int) error { return nil }
-func (f *fakeNomorSuratService) Publish(context.Context, string, int64, int) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) Delete(context.Context, string, int64, service.NomorSuratActor) error {
+	return nil
+}
+func (f *fakeNomorSuratService) Publish(context.Context, string, int64, *dto.PublishNomorSuratRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1, Status: "terbit"}, nil
 }
-func (f *fakeNomorSuratService) Cancel(context.Context, string, int64, string, int) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) Cancel(context.Context, string, int64, *dto.BatalNomorSuratRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1, Status: "batal"}, nil
 }
-func (f *fakeNomorSuratService) UploadLampiran(context.Context, string, int64, string, []byte, int) (*dto.NomorSuratResponse, error) {
+func (f *fakeNomorSuratService) UploadLampiran(context.Context, string, int64, string, []byte, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
 	return &dto.NomorSuratResponse{ID: 1}, nil
 }
-func (f *fakeNomorSuratService) GetLampiran(context.Context, string, int64) (*entity.NomorSurat, []byte, error) {
+func (f *fakeNomorSuratService) GetLampiran(context.Context, string, int64, service.NomorSuratActor) (*entity.NomorSurat, []byte, error) {
 	return nil, nil, nil
 }
-func (f *fakeNomorSuratService) DeleteLampiran(context.Context, string, int64, int) error { return nil }
+func (f *fakeNomorSuratService) DeleteLampiran(context.Context, string, int64, service.NomorSuratActor) error {
+	return nil
+}
+func (f *fakeNomorSuratService) Submit(context.Context, string, int64, *dto.SubmitDokumenRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
+	return &dto.NomorSuratResponse{ID: 1, Status: "draft"}, nil
+}
+func (f *fakeNomorSuratService) ReturnToDraft(context.Context, string, int64, *dto.ReturnDokumenRequest, service.NomorSuratActor) (*dto.NomorSuratResponse, error) {
+	return &dto.NomorSuratResponse{ID: 1, Status: "draft"}, nil
+}
+func (f *fakeNomorSuratService) AuditInternal(context.Context, string, int64, service.NomorSuratActor) ([]*entity.AuditInternal, error) {
+	return []*entity.AuditInternal{}, nil
+}
 func (f *fakeNomorSuratService) Export(context.Context, string, int, bool) (*excelize.File, string, error) {
 	fi := excelize.NewFile()
 	return fi, "Nota_Dinas_2026.xlsx", nil

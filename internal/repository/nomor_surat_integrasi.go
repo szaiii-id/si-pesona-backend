@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"si-pesona-backend/internal/utils/nomorurut"
+
 	"si-pesona-backend/internal/entity"
 
 	"github.com/jackc/pgx/v5"
@@ -41,7 +43,7 @@ func resolveKodeKlasifikasiIntegrasi(jenis *entity.JenisSurat, input, fallback s
 	return strings.TrimSpace(fallback)
 }
 
-func formatNomorSuratIntegrasi(jenis *entity.JenisSurat, kodeKlasifikasi, kodeInstansi, urut string, tahun int, sisipan string) string {
+func formatNomorSuratIntegrasi(jenis *entity.JenisSurat, kodeKlasifikasi, kodeInstansi, urut string, tahun int) string {
 	if jenis == nil || strings.TrimSpace(urut) == "" {
 		return ""
 	}
@@ -54,7 +56,6 @@ func formatNomorSuratIntegrasi(jenis *entity.JenisSurat, kodeKlasifikasi, kodeIn
 		"{urut}", strings.TrimSpace(urut),
 		"{instansi}", strings.TrimSpace(kodeInstansi),
 		"{tahun}", strconv.Itoa(tahun),
-		"{sisipan}", strings.TrimSpace(sisipan),
 	).Replace(template)
 	parts := strings.Split(result, "/")
 	clean := make([]string, 0, len(parts))
@@ -124,7 +125,7 @@ func allocateNomorSptTx(ctx context.Context, tx pgx.Tx, surat *entity.SuratTugas
 		return nil, err
 	}
 	nomorAwal := effectiveNomorAwal(jenis, opts.NomorAwal)
-	urut, err := peekNextNomor(ctx, tx, jenis.ID, surat.TahunSurat, "", nomorAwal)
+	urut, err := peekNextNomor(ctx, tx, jenis.ID, surat.TahunSurat, nomorAwal)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func allocateNomorSptTx(ctx context.Context, tx pgx.Tx, surat *entity.SuratTugas
 		nomor = opts.FormatNomor(urut, surat.TahunSurat)
 	}
 	if nomor == "" {
-		nomor = formatNomorSuratIntegrasi(jenis, kodeKlasifikasi, kodeInstansi, strconv.Itoa(urut), surat.TahunSurat, "")
+		nomor = formatNomorSuratIntegrasi(jenis, kodeKlasifikasi, kodeInstansi, nomorurut.Format(urut), surat.TahunSurat)
 	}
 	surat.NomorUrut = &urut
 	surat.NomorSurat = &nomor
@@ -167,13 +168,13 @@ func insertNomorSuratSptTx(ctx context.Context, tx pgx.Tx, surat *entity.SuratTu
 	var nsID int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO nomor_surat (
-			jenis_id, tahun, nomor_urut, nomor_sisipan,
+			jenis_id, tahun, nomor_urut,
 			kode_klasifikasi, kode_instansi, nomor_lengkap, tanggal_surat,
 			perihal, bidang_nama, pengaju_pegawai_id, pengaju_nama, keterangan,
 			source_type, source_id, status, alasan_batal,
 			created_by, updated_by
 		) VALUES (
-			$1, $2, $3, NULL,
+			$1, $2, $3,
 			$4, $5, $6, $7,
 			$8, '', $9, $10, '',
 			'surat_tugas', $11, $12, '',
@@ -279,7 +280,7 @@ func syncNomorSuratSptTx(ctx context.Context, tx pgx.Tx, surat *entity.SuratTuga
 		nomorLengkap = strings.TrimSpace(*surat.NomorSurat)
 	}
 	if nomorLengkap == "" && urutPtr != nil {
-		nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlasifikasi, kodeInstansi, strconv.Itoa(nomorUrut), surat.TahunSurat, "")
+		nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlasifikasi, kodeInstansi, nomorurut.Format(nomorUrut), surat.TahunSurat)
 	}
 	plan := &sptNomorPlan{
 		JenisID:         jenis.ID,
@@ -305,13 +306,13 @@ func syncNomorSuratSptTx(ctx context.Context, tx pgx.Tx, surat *entity.SuratTuga
 	var nsID int64
 	err = tx.QueryRow(ctx, `
 		INSERT INTO nomor_surat (
-			jenis_id, tahun, nomor_urut, nomor_sisipan,
+			jenis_id, tahun, nomor_urut,
 			kode_klasifikasi, kode_instansi, nomor_lengkap, tanggal_surat,
 			perihal, bidang_nama, pengaju_pegawai_id, pengaju_nama, keterangan,
 			source_type, source_id, status, alasan_batal,
 			created_by, updated_by
 		) VALUES (
-			$1, $2, $3, NULL,
+			$1, $2, $3,
 			$4, $5, $6, $7,
 			$8, '', $9, $10, '',
 			'surat_tugas', $11, $12, '',
@@ -424,8 +425,7 @@ func validateNomorSuratCutiUnikTx(ctx context.Context, tx pgx.Tx, jenisID int64,
 				  AND deleted_at IS NULL
 				  AND ($3 = 0 OR id <> $3)
 				  AND (
-					(nomor_urut = $4 AND COALESCE(nomor_sisipan, '') = '')
-					OR nomor_lengkap = $5
+					(nomor_urut = $4 OR nomor_lengkap = $5)
 				  )
 			)
 		`, jenisID, tahun, excludeID, *urut, raw).Scan(&exists)
@@ -503,7 +503,7 @@ func prepareNomorSuratCutiBaruTx(ctx context.Context, tx pgx.Tx, p *entity.Penga
 		}
 		nomorUrut = parsed
 		if parsed != nil {
-			nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, raw, tahun, "")
+			nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, raw, tahun)
 		} else {
 			nomorLengkap = raw
 		}
@@ -526,13 +526,13 @@ func prepareNomorSuratCutiBaruTx(ctx context.Context, tx pgx.Tx, p *entity.Penga
 				Skip:            true,
 			}, nil
 		}
-		urut, err := peekNextNomor(ctx, tx, jenis.ID, tahun, "", jenis.NomorAwal)
+		urut, err := peekNextNomor(ctx, tx, jenis.ID, tahun, jenis.NomorAwal)
 		if err != nil {
 			return nil, err
 		}
-		p.NomorSuratKeluar = strconv.Itoa(urut)
+		p.NomorSuratKeluar = nomorurut.Format(urut)
 		nomorUrut = &urut
-		nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, strconv.Itoa(urut), tahun, "")
+		nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, nomorurut.Format(urut), tahun)
 	}
 
 	nama, err := namaPegawaiCutiTx(ctx, tx, p.PegawaiID)
@@ -569,13 +569,13 @@ func insertNomorSuratCutiTx(ctx context.Context, tx pgx.Tx, p *entity.PengajuanC
 	var nsID int64
 	err := tx.QueryRow(ctx, `
 		INSERT INTO nomor_surat (
-			jenis_id, tahun, nomor_urut, nomor_sisipan,
+			jenis_id, tahun, nomor_urut,
 			kode_klasifikasi, kode_instansi, nomor_lengkap, tanggal_surat,
 			perihal, bidang_nama, pengaju_pegawai_id, pengaju_nama, keterangan,
 			source_type, source_id, status, alasan_batal,
 			created_by, updated_by
 		) VALUES (
-			$1, $2, $3, NULL,
+			$1, $2, $3,
 			$4, $5, $6, $7,
 			$8, '', $9, $10, '',
 			'pengajuan_cuti', $11, $12, $13,
@@ -658,7 +658,7 @@ func syncNomorSuratCutiUpdateTx(ctx context.Context, tx pgx.Tx, p *entity.Pengaj
 			}
 			nomorUrut = parsed
 			if parsed != nil {
-				nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, raw, p.TahunSurat, "")
+				nomorLengkap = formatNomorSuratIntegrasi(jenis, kodeKlas, kodeInst, raw, p.TahunSurat)
 			} else {
 				nomorLengkap = raw
 			}

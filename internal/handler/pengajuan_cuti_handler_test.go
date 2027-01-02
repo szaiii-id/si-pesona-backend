@@ -87,6 +87,38 @@ func (m *MockPengajuanCutiService) Delete(
 	return args.Error(0)
 }
 
+func (m *MockPengajuanCutiService) Submit(ctx context.Context, id int, req *dto.SubmitDokumenRequest, actor service.CutiActor) (*dto.PengajuanCutiResponse, error) {
+	args := m.Called(ctx, id, req, actor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*dto.PengajuanCutiResponse), args.Error(1)
+}
+
+func (m *MockPengajuanCutiService) ReturnToDraft(ctx context.Context, id int, req *dto.ReturnDokumenRequest, actor service.CutiActor) (*dto.PengajuanCutiResponse, error) {
+	args := m.Called(ctx, id, req, actor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*dto.PengajuanCutiResponse), args.Error(1)
+}
+
+func (m *MockPengajuanCutiService) Publish(ctx context.Context, id int, req *dto.PublishNomorSuratRequest, actor service.CutiActor) (*dto.PengajuanCutiResponse, error) {
+	args := m.Called(ctx, id, req, actor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*dto.PengajuanCutiResponse), args.Error(1)
+}
+
+func (m *MockPengajuanCutiService) Cancel(ctx context.Context, id int, req *dto.BatalDokumenRequest, actor service.CutiActor) (*dto.PengajuanCutiResponse, error) {
+	args := m.Called(ctx, id, req, actor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*dto.PengajuanCutiResponse), args.Error(1)
+}
+
 func (m *MockPengajuanCutiService) GetPegawaiIDByUserID(
 	ctx context.Context,
 	userID int,

@@ -133,7 +133,7 @@ func TestNomorSuratRepository_ConcurrencyIsolationDanBatal(t *testing.T) {
 	require.Equal(t, 2, *nsBerikut.NomorUrut)
 
 	// next-number juga mempertimbangkan batal.
-	next, err := repo.NextNomor(ctx, nota, 2027, "")
+	next, err := repo.NextNomor(ctx, nota, 2027)
 	require.NoError(t, err)
 	require.Equal(t, 3, next)
 }

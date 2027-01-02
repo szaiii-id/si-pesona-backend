@@ -16,6 +16,7 @@ import (
 	"si-pesona-backend/internal/entity"
 	"si-pesona-backend/internal/platform/converter"
 	"si-pesona-backend/internal/repository"
+	"si-pesona-backend/internal/utils/nomorurut"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -414,7 +415,7 @@ func (s *rincianBiayaService) Dokumen(ctx context.Context, sppdID int64, format 
 	}
 	base := "rincian_biaya"
 	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *sp.NomorUrut)
+		base += "_" + nomorurut.Format(*sp.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", sp.ID)
 	}
@@ -486,7 +487,7 @@ func (s *rincianBiayaService) DokumenDPR(ctx context.Context, sppdID int64, form
 	}
 	base := "dpr"
 	if sp.NomorUrut != nil && *sp.NomorUrut > 0 {
-		base += fmt.Sprintf("_%d", *sp.NomorUrut)
+		base += "_" + nomorurut.Format(*sp.NomorUrut)
 	} else {
 		base += fmt.Sprintf("_%d", sp.ID)
 	}
