@@ -812,7 +812,14 @@ func (r *kwitansiRepository) Cancel(ctx context.Context, id int64, alasan string
 	if tag.RowsAffected() == 0 {
 		return pgx.ErrNoRows
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sppd_rincian_biaya SET kwitansi_id = NULL WHERE kwitansi_id = $1`, id); err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE sppd_rincian_biaya SET
+			kwitansi_id = NULL,
+			status = CASE WHEN status = 'lunas' THEN 'disetujui' ELSE status END,
+			updated_by = COALESCE(NULLIF($2,0), updated_by),
+			updated_at = NOW()
+		WHERE kwitansi_id = $1
+	`, id, updatedBy); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
